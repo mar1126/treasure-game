@@ -188,9 +188,9 @@ function renderParty() {
           <div style="display:flex;justify-content:center;">${renderSprite(disp, 42, '8px')}</div>
           <div style="font-size:10.5px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}${plusBadge}</div>
           <div style="font-size:9.5px;color:#0284c7;font-weight:bold;">Lv.${m.lv || 1}</div>
-          <div style="font-size:9px;color:#64748b;">HP${st.maxHp} 攻${st.atk}</div>
         </div>
       `;
+
     } else {
       html += `
         <div style="border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:18px 4px;text-align:center;color:#94a3b8;font-size:11px;font-weight:bold;">
