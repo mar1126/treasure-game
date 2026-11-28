@@ -354,8 +354,9 @@ function performEnemyTurn(enemyIdx) {
 }
 
 function handleWaveCleared() {
-  const isBoss = state.wave >= 3;
+  const isBoss = state.wave >= 5;
   const stageNum = Number(state.stage) || 1;
+
   const floorNum = Number(state.floor) || 1;
   const mult = Math.pow(1.38, stageNum - 1) * (1 + (floorNum - 1) * 0.14) * (isBoss ? 2.5 : 1);
 
