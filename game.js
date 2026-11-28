@@ -1,9 +1,78 @@
-window.onerror = function(msg, url, line) {
-  const errBox = document.createElement('div');
-  errBox.style.cssText = 'position:fixed;top:0;left:0;right:0;background:#d32f2f;color:#fff;font-size:11px;padding:8px;z-index:99999;word-break:break-all;';
-  errBox.textContent = 'エラー発生: ' + msg + ' (' + (url || '').split('/').pop() + ':' + line + ')';
-  document.body.appendChild(errBox);
+window._lastGameActions = [];
+window._lastGameError = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('click', (e) => {
+    try {
+      const targetDesc = e.target.tagName + (e.target.id ? '#' + e.target.id : '') + (e.target.className ? '.' + e.target.className.toString().split(' ')[0] : '');
+      window._lastGameActions.push(`Click: ${targetDesc} at ${new Date().toLocaleTimeString()}`);
+      if (window._lastGameActions.length > 10) window._lastGameActions.shift();
+    } catch (_) {}
+  }, true);
+}
+
+window.onerror = function(msg, url, line, col, error) {
+  const errDetail = {
+    message: msg,
+    file: (url || '').split('/').pop(),
+    line: line,
+    col: col,
+    stack: error && error.stack ? error.stack : 'No stack trace',
+    time: new Date().toLocaleTimeString(),
+    actions: [...window._lastGameActions]
+  };
+  window._lastGameError = errDetail;
+  console.error('GameError Captured:', errDetail);
+
+  if (typeof isDevAdminUser === 'function' && isDevAdminUser()) {
+    showSelfRepairBadge();
+  }
 };
+
+window.addEventListener('unhandledrejection', function(event) {
+  const err = event.reason;
+  const errDetail = {
+    message: err ? err.message : String(event),
+    stack: err && err.stack ? err.stack : 'No unhandled rejection stack',
+    time: new Date().toLocaleTimeString(),
+    actions: [...window._lastGameActions]
+  };
+  window._lastGameError = errDetail;
+  console.error('UnhandledRejection Captured:', errDetail);
+
+  if (typeof isDevAdminUser === 'function' && isDevAdminUser()) {
+    showSelfRepairBadge();
+  }
+});
+
+function showSelfRepairBadge() {
+  if (document.getElementById('ai-self-repair-badge')) return;
+  const badge = document.createElement('button');
+  badge.id = 'ai-self-repair-badge';
+  badge.innerHTML = '🛠️ AI自己修復：エラー検知';
+  badge.style.cssText = 'position:fixed;bottom:100px;right:10px;z-index:9995;padding:8px 12px;border-radius:20px;border:2px solid #ef4444;background:#991b1b;color:#ffffff;font-size:11.5px;font-weight:bold;box-shadow:0 0 12px #ef4444;cursor:pointer;animation:pulseBadge 1.2s infinite alternate;';
+  
+  if (!document.getElementById('self-repair-style')) {
+    const st = document.createElement('style');
+    st.id = 'self-repair-style';
+    st.textContent = '@keyframes pulseBadge { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(1.05); opacity: 1; box-shadow: 0 0 18px #f87171; } }';
+    document.head.appendChild(st);
+  }
+
+  badge.onclick = () => {
+    if (typeof window.triggerAiSelfRepair === 'function') {
+      window.triggerAiSelfRepair();
+    }
+  };
+  document.body.appendChild(badge);
+}
+
+function hideSelfRepairBadge() {
+  const b = document.getElementById('ai-self-repair-badge');
+  if (b) b.remove();
+}
+window.hideSelfRepairBadge = hideSelfRepairBadge;
+
 
 // グローバル変数・基本UI・画面演出・サブタブ管理 (game.js)
 let userId = localStorage.getItem('treasure_uid');

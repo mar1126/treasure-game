@@ -422,6 +422,7 @@ async function runDevChatSubmit(actionType) {
 
       previewArea.style.display = 'block';
       statusEl.textContent = `✅ 全${data.scannedCount || '?'}ファイルを解析し、${devBatchFiles.length}個の修正案を作成しました！`;
+      if (typeof hideSelfRepairBadge === 'function') hideSelfRepairBadge();
     }
 
     if (instructionEl) instructionEl.value = '';
@@ -435,6 +436,36 @@ async function runDevChatSubmit(actionType) {
     if (genBtn) genBtn.disabled = false;
   }
 }
+
+window.triggerAiSelfRepair = function() {
+  if (typeof openDevConsoleModal === 'function') {
+    openDevConsoleModal();
+  }
+  
+  const err = window._lastGameError;
+  if (!err) {
+    alert('保持されているゲームエラー情報がありません。');
+    return;
+  }
+
+  const instructionEl = document.getElementById('dev-instruction');
+  if (instructionEl) {
+    const actionsStr = Array.isArray(err.actions) && err.actions.length > 0 
+      ? err.actions.join('\n  - ') 
+      : 'なし';
+
+    instructionEl.value = `【自動検知されたゲームエラーの自己修復依頼】\n以下のバグ・エラーの原因を解析し、修正差分パッチ（<<<PATCH>>>）を作成してください。\n\n・エラーメッセージ: ${err.message}\n・発生箇所: ${err.file || 'unknown'}:${err.line || '?'}\n・スタックトレース:\n${err.stack}\n\n・直近のプレイヤー操作ログ:\n  - ${actionsStr}`;
+  }
+
+  if (typeof hideSelfRepairBadge === 'function') {
+    hideSelfRepairBadge();
+  }
+
+  if (typeof runDevChatSubmit === 'function') {
+    runDevChatSubmit('generate_batch');
+  }
+};
+
 
 async function runDevUiPreview() {
   const container = document.getElementById('dev-iframe-container');
@@ -526,6 +557,7 @@ async function runDevBatchCommit() {
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}: 保存失敗`);
 
     statusEl.textContent = '🎉 ' + data.message;
+    if (typeof hideSelfRepairBadge === 'function') hideSelfRepairBadge();
     alert(data.message);
   } catch (e) {
     statusEl.textContent = '❌ 保存エラー: ' + e.message;
@@ -534,6 +566,7 @@ async function runDevBatchCommit() {
     commitBtn.textContent = '🚀 修正ファイルをGitHubへ一括保存する';
   }
 }
+
 
 if (typeof window !== 'undefined') {
   window.addEventListener('DOMContentLoaded', initDevConsoleButton);
