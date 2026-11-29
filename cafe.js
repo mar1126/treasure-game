@@ -44,6 +44,7 @@ function upgradeCafe() {
   showToast(`酒場ランクが Lv.${cafeLv} に上がりました！`);
 }
 
+
 function openStaffSelectModal(slotIdx) {
   let modal = document.getElementById('staff-modal');
   let listEl = document.getElementById('staff-select-list');
@@ -164,5 +165,6 @@ function renderCafe() {
   if (typeof renderTavernRecipesSection === 'function') {
     renderTavernRecipesSection();
   }
+
 }
 

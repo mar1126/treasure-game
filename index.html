@@ -259,21 +259,22 @@
     <div class="tab-pane" id="tab-cafe">
       <div class="card">
         <div class="card-title">
-          <span>リゾートカフェ経営 Lv.<span id="cafe-lv">1</span></span>
+          <span>冒険者の酒場（放置収益） Lv.<span id="cafe-lv">1</span></span>
           <span>+<span id="cafe-rate">0</span> G/秒</span>
         </div>
 
         <div id="cafe-live-stage" style="position:relative;height:140px;border-radius:12px;border:2px solid #81d4fa;overflow:hidden;margin-bottom:10px;background:linear-gradient(180deg,#b3e5fc 0%,#e0f7fa 50%,#dcedc8 51%,#c5e1a5 100%);"></div>
 
         <div style="font-size:11px;color:#546e7a;margin-bottom:6px;">
-          店員配置（タップで外す / 家具ボーナス: +<span id="garden-bonus">0</span>%）
+          看板モンスター店員配置（タップで外す / 家具ボーナス: +<span id="garden-bonus">0</span>%）
         </div>
         <div class="grid-3" id="staff-slots" style="margin-bottom:10px;"></div>
         <button class="btn-coral" onclick="upgradeCafe()">
-          カフェ拡張アップグレード（費用: <span id="cafe-cost">80</span> G）
+          酒場拡張アップグレード（費用: <span id="cafe-cost">80</span> G）
         </button>
       </div>
     </div>
+
 
     <div class="tab-pane" id="tab-shop">
       <div class="card">
@@ -498,12 +499,13 @@
 
   <nav class="bottom-nav">
     <button class="nav-item active" onclick="switchTab('ship', this)">編成・育成</button>
-    <button class="nav-item" onclick="switchTab('cafe', this)">カフェ</button>
+    <button class="nav-item" onclick="switchTab('cafe', this)">酒場</button>
     <button class="nav-item" onclick="switchTab('shop', this)">ショップ</button>
     <button class="nav-item" onclick="switchTab('ai', this)">アトリエ</button>
     <button class="nav-item" onclick="switchTab('chat', this)">チャット</button>
     <button class="nav-item" onclick="switchTab('rank', this)">マイページ</button>
   </nav>
+
   <script src="/monsters.js?v=48"></script>
   <script src="/traits.js?v=48"></script>
   <script src="/skills.js?v=48"></script>
