@@ -115,14 +115,8 @@ function renderCafe() {
   const pane = document.getElementById('tab-cafe');
   if (!pane) return;
 
-  // 旧ガーデン装飾ショップのカードを確実に削除
-  pane.querySelectorAll('.card').forEach(c => {
-    if (c.id !== 'tavern-recipe-card' && c.textContent.includes('ガーデン装飾')) {
-      c.remove();
-    }
-  });
-
   const firstCard = pane.querySelector('.card');
+
   const income = getCafeIncome();
   const lv = Number(cafeLv) || 1;
   const cost = Number(typeof cafeUpgradeCost !== 'undefined' ? cafeUpgradeCost : (typeof cafeCost !== 'undefined' ? cafeCost : 80)) || 80;
@@ -171,8 +165,4 @@ function renderCafe() {
     renderTavernRecipesSection();
   }
 }
-window.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('#tab-cafe .card').forEach(c => {
-    if (c.id !== 'tavern-recipe-card' && c.textContent.includes('ガーデン装飾')) c.remove();
-  });
-});
+

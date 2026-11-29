@@ -90,11 +90,12 @@ async function sendChatReaction(msgId, stampImg) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'react',
-        target_id: msgId,
+        message_id: msgId,
         user_id: userId,
         stamp_img: stampImg
       })
     });
+
     if (!res.ok) throw new Error();
     cancelChatReaction();
     loadChat(false);
@@ -190,10 +191,11 @@ async function loadChat(silent = false) {
               <span style="font-size:10px;color:#94a3b8;">${timeStr}</span>
             </div>
             ${bodyHtml}
-            ${renderReactionBadges(m.id, m.reactions_json)}
+            ${renderReactionBadges(m.id, m.reactions)}
           </div>
         </div>
       `;
+
     }).join('');
 
     if (!silent || wasNearBottom) {
