@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（全26ファイル完全読み込み＋差分パッチ高速合体版）
+// ゲーム内AI開発コンソール API（gemini-3.5-flash-lite 統一＋柔軟フォールバックパーサー搭載版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -103,6 +103,7 @@ export async function onRequestPost(context) {
       const historyBlock = Array.isArray(chatHistory) && chatHistory.length > 0
         ? '\n【これまでの会話履歴】\n' + chatHistory.slice(-4).map(h => (h.role === 'user' ? 'ユーザー: ' : 'AI: ') + h.text).join('\n')
         : '';
+
       const isConsult = action === 'chat' || mode === 'consult';
       const promptLines = [
         'あなたはWebブラウザRPG（フロントエンド: ' + mainRepo + ' / セーブ・通信サーバー: ' + (extraRepos.join(', ') || 'なし') + '）の熟練エンジニアです。',
@@ -124,7 +125,7 @@ export async function onRequestPost(context) {
           '- <<<SEARCH>>> には元ファイルに存在するコードと一字一句完全に一致する箇所（前後数行を含む）を記載すること。',
           '- 1ファイル内に複数箇所の変更がある場合は <<<PATCH>>> ... <<<END_PATCH>>> を複数並べること。',
           '- 新規ファイル作成時のみ <<<NEW_FILE>>> の中に全文を書くこと。',
-          '- JSONは使わず、必ず以下の専用ブロック形式のみで出力すること（マークダウンのコードブロックは付けない）：',
+          '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
           '全体の変更要約（日本語）',
@@ -165,14 +166,8 @@ export async function onRequestPost(context) {
           }
         });
       }
-
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = [
-        'gemini-3.8-flash',
-        'gemini-3.5-flash-lite',
-        'gemini-3.1-flash-lite',
-        'gemini-3.6-flash'
-      ];
+      const models = ['gemini-3.5-flash-lite'];
       let aiJson = null;
       let lastErr = '';
 
@@ -185,8 +180,7 @@ export async function onRequestPost(context) {
             body: JSON.stringify({
               contents: [{ parts }],
               generationConfig: {
-                maxOutputTokens: 8192,
-                temperature: 0.2
+                maxOutputTokens: 32768
               }
             })
           });
@@ -196,11 +190,8 @@ export async function onRequestPost(context) {
             break;
           }
           lastErr = await aiRes.text();
-          if (aiRes.status === 404) {
-            break;
-          }
-          if (aiRes.status === 429 || aiRes.status === 500 || aiRes.status === 503) {
-            await new Promise(r => setTimeout(r, 800));
+          if (aiRes.status === 503 || aiRes.status === 429) {
+            await new Promise(r => setTimeout(r, 1200));
             continue;
           }
           break;
@@ -209,204 +200,209 @@ export async function onRequestPost(context) {
       }
 
       if (!aiJson) {
-        return jsonRes({ error: 'Gemini APIエラー: ' + lastErr.slice(0, 220) }, 502);
+        return jsonRes({ error: 'Gemini APIエラー: ' + lastErr.slice(0, 180) }, 500);
       }
 
-      const cand0 = aiJson && aiJson.candidates ? aiJson.candidates.at(0) : null;
-      const part0 = cand0 && cand0.content && cand0.content.parts ? cand0.content.parts.at(0) : null;
-      const rawText = part0 && part0.text ? part0.text : '';
-      if (!rawText) {
-        return jsonRes({ error: 'AIからの応答が空でした' }, 502);
-      }
+      const candList = Array.isArray(aiJson.candidates) ? aiJson.candidates : [];
+      const cand0 = candList.length > 0 ? candList.at(0) : null;
+      const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
+      const part0 = partList.length > 0 ? partList.at(0) : null;
+      const rawText = (part0 && typeof part0.text === 'string') ? part0.text : '';
 
       if (isConsult) {
         return jsonRes({
           ok: true,
-          success: true,
-          reply: rawText.trim(),
-          summary: rawText.trim(),
-          changes: [],
-          loadedCount: validFiles.length
+          scannedCount: validFiles.length,
+          reply: rawText.trim()
         });
       }
-      // パッチ形式を高速パースして元ファイルに安全に合体
-      const summaryMatch = rawText.match(/<<<SUMMARY>>>([\s\S]*?)<<<END_SUMMARY>>>/);
-      const summary = summaryMatch ? summaryMatch.at(1).trim() : '修正パッチを作成しました';
 
-      const fileMap = new Map();
-      validFiles.forEach(f => fileMap.set(f.repo + ':' + f.path, f.content));
+      const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\(\S\)]*?)(?:<<<END_SUMMARY>>>|<<<FILE|```)/);
+      const summary = sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました';
 
-      const changesList = [];
-      const fileRegex = /<<<FILE:([^:>]+):([^>]+)>>>([\s\S]*?)<<<END_FILE>>>/g;
-      let fMatch;
+      const resultFiles = [];
+      const fileRegex = /<<<FILE\s*:\s*([^:>]+?)\s*:\s*([^>]+?)\s*>>>([\s\S]*?)(?:<<<END_FILE>>>|(?=<<<FILE\s*:)|$)/g;
+      let m;
+      while ((m = fileRegex.exec(rawText)) !== null) {
+        const rawRepoStr = String(m.at(1) || '').trim();
+        const fPath = String(m.at(2) || '').trim();
+        if (!rawRepoStr || !fPath || rawRepoStr.includes('リポジトリ名') || rawRepoStr.includes('+') || fPath.includes('ファイルパス')) {
+          continue;
+        }
+        const fRepo = cleanRepo(rawRepoStr) || mainRepo;
+        let bodyText = String(m.at(3) || '');
+        let reason = '';
+        const rMatch = bodyText.match(/<<<REASON>>>([\s\S]*?)<<<END_REASON>>>/);
+        if (rMatch) {
+          reason = rMatch.at(1).trim();
+          bodyText = bodyText.replace(rMatch.at(0), '');
+        }
 
-      while ((fMatch = fileRegex.exec(rawText)) !== null) {
-        const targetRepo = (fMatch.at(1) || '').trim() || mainRepo;
-        const targetPath = (fMatch.at(2) || '').trim();
-        const blockBody = fMatch.at(3) || '';
+        const origObj = validFiles.find(vf => vf.repo === fRepo && vf.path === fPath);
+        const newFileMatch = bodyText.match(/<<<NEW_FILE>>>([\s\S]*?)(?:<<<END_NEW_FILE>>>|$)/);
 
-        const reasonMatch = blockBody.match(/<<<REASON>>>([\s\S]*?)<<<END_REASON>>>/);
-        const reason = reasonMatch ? reasonMatch.at(1).trim() : 'コードを修正';
-
-        const newFileMatch = blockBody.match(/<<<NEW_FILE>>>([\s\S]*?)(?:<<<END_NEW_FILE>>>|$)/);
-        const origKey = targetRepo + ':' + targetPath;
-        const hasOrig = fileMap.has(origKey);
-
-        if (newFileMatch && !hasOrig) {
-          changesList.push({
-            repo: targetRepo,
-            path: targetPath,
-            reason,
-            newContent: newFileMatch.at(1).replace(/^\n+|\n+$/g, '') + '\n'
-          });
+        if (newFileMatch) {
+          const cleanNew = stripMdFence(newFileMatch.at(1));
+          if (cleanNew) resultFiles.push({ repo: fRepo, path: fPath, reason, code: cleanNew });
           continue;
         }
 
-        if (!hasOrig) continue;
-        let updatedContent = fileMap.get(origKey);
-        let patchApplied = false;
-
-        const patchRegex = /<<<PATCH>>>[\s\S]*?<<<SEARCH>>>\n?([\s\S]*?)\n?<<<REPLACE>>>\n?([\s\S]*?)\n?<<<END_PATCH>>>/g;
-        let pMatch;
-        while ((pMatch = patchRegex.exec(blockBody)) !== null) {
-          const searchStr = pMatch.at(1);
-          const replaceStr = pMatch.at(2);
-          if (searchStr && updatedContent.includes(searchStr)) {
-            updatedContent = updatedContent.replace(searchStr, replaceStr);
-            patchApplied = true;
+        if (origObj) {
+          let mergedCode = origObj.content;
+          const patchRegex = /<<<PATCH>>>([\s\S]*?)<<<END_PATCH>>>/g;
+          let pm;
+          let appliedCount = 0;
+          while ((pm = patchRegex.exec(bodyText)) !== null) {
+            const pBlock = String(pm.at(1) || '');
+            const srMatch = pBlock.match(/<<<SEARCH>>>\r?\n?([\s\S]*?)\r?\n?<<<REPLACE>>>\r?\n?([\s\S]*)$/);
+            if (srMatch) {
+              const searchTxt = stripMdFence(srMatch.at(1));
+              const replaceTxt = stripMdFence(srMatch.at(2));
+              if (searchTxt && mergedCode.includes(searchTxt)) {
+                mergedCode = mergedCode.replace(searchTxt, replaceTxt);
+                appliedCount++;
+              }
+            }
           }
-        }
-
-        if (patchApplied) {
-          changesList.push({
-            repo: targetRepo,
-            path: targetPath,
-            reason,
-            newContent: updatedContent
-          });
+          if (appliedCount > 0) {
+            resultFiles.push({ repo: fRepo, path: fPath, reason, code: mergedCode });
+          } else {
+            const fallbackCode = stripMdFence(bodyText);
+            if (fallbackCode && !fallbackCode.includes('<<<PATCH>>>')) {
+              resultFiles.push({ repo: fRepo, path: fPath, reason, code: fallbackCode });
+            }
+          }
         }
       }
 
-      // もしAIがパッチ形式を守らず通常テキストで返した場合もエラーにせず返信として表示
-      if (changesList.length === 0 && !summaryMatch) {
-        return jsonRes({
-          ok: true,
-          success: true,
-          reply: rawText.trim(),
-          summary: 'AIからの提案メッセージ',
-          changes: [],
-          loadedCount: validFiles.length
-        });
+      if (resultFiles.length === 0) {
+        const mdBlockRegex = /(?:^|\n)(?:#+\s*|\*\*|`|【)?(?:([a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+)\/)?([a-zA-Z0-9_./-]+\.(?:js|html|css|json|sql|md|toml))(?:`|\*\*|】)?[^\n]*\n+```[a-zA-Z0-9_-]*\(\r?\n([\s\S]*?)\r\)?\n```/g;
+        let mdm;
+        while ((mdm = mdBlockRegex.exec(rawText)) !== null) {
+          const mdRepo = cleanRepo(mdm.at(1)) || '';
+          const mdPath = String(mdm.at(2) || '').trim();
+          const mdCode = String(mdm.at(3) || '').replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+          if (!mdPath || !mdCode) continue;
+          const matchedOrig = validFiles.find(vf =>
+            (mdRepo ? vf.repo === mdRepo : true) &&
+            (vf.path === mdPath || vf.path.endsWith('/' + mdPath))
+          );
+          const targetRepo = matchedOrig ? matchedOrig.repo : (mdRepo || mainRepo);
+          const targetPath = matchedOrig ? matchedOrig.path : mdPath;
+          if (!resultFiles.some(rf => rf.repo === targetRepo && rf.path === targetPath)) {
+            resultFiles.push({
+              repo: targetRepo,
+              path: targetPath,
+              reason: 'マークダウン形式の出力から自動抽出しました',
+              code: mdCode
+            });
+          }
+        }
       }
 
       return jsonRes({
         ok: true,
-        success: true,
+        scannedCount: validFiles.length,
         summary,
-        changes: changesList,
-        loadedCount: validFiles.length
+        files: resultFiles
       });
     }
 
     if (action === 'commit_batch') {
       if (!Array.isArray(changes) || changes.length === 0) {
-        return jsonRes({ error: 'コミットする変更がありません' }, 400);
+        return jsonRes({ error: '保存する変更ファイルがありません' }, 400);
       }
 
       const byRepo = {};
-      changes.forEach(c => {
-        const r = cleanRepo(c.repo || mainRepo);
+      changes.forEach(ch => {
+        const r = cleanRepo(ch.repo) || mainRepo;
         if (!byRepo[r]) byRepo[r] = [];
-        byRepo[r].push(c);
+        byRepo[r].push(ch);
       });
 
-      const results = [];
+      const savedList = [];
       for (const [repo, repoChanges] of Object.entries(byRepo)) {
         const repoInfoRes = await fetch(ghApi('/repos/' + repo), { headers: ghHeaders });
-        if (!repoInfoRes.ok) throw new Error(repo + ' 情報取得失敗');
+        if (!repoInfoRes.ok) return jsonRes({ error: repo + ' の情報取得に失敗しました' }, 500);
         const repoInfo = await repoInfoRes.json();
         const branch = repoInfo.default_branch || 'main';
 
         const refRes = await fetch(ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch)), { headers: ghHeaders });
-        if (!refRes.ok) throw new Error(repo + ' ブランチ参照失敗');
+        if (!refRes.ok) return jsonRes({ error: repo + ' のブランチ取得に失敗しました' }, 500);
         const refData = await refRes.json();
-        const baseCommitSha = refData.object.sha;
+        const latestCommitSha = refData.object.sha;
 
-        const commitRes = await fetch(ghApi('/repos/' + repo + '/git/commits/' + baseCommitSha), { headers: ghHeaders });
+        const commitRes = await fetch(ghApi('/repos/' + repo + '/git/commits/' + latestCommitSha), { headers: ghHeaders });
         const commitData = await commitRes.json();
         const baseTreeSha = commitData.tree.sha;
 
-        const treeItems = [];
-        for (const ch of repoChanges) {
-          const blobRes = await fetch(ghApi('/repos/' + repo + '/git/blobs'), {
-            method: 'POST',
-            headers: ghHeaders,
-            body: JSON.stringify({ content: ch.newContent, encoding: 'utf-8' })
-          });
-          if (!blobRes.ok) throw new Error(ch.path + ' Blob作成失敗');
-          const blobData = await blobRes.json();
-          treeItems.push({
-            path: ch.path,
-            mode: '100644',
-            type: 'blob',
-            sha: blobData.sha
-          });
-        }
+        const treeItems = repoChanges.map(ch => ({
+          path: ch.path,
+          mode: '100644',
+          type: 'blob',
+          content: ch.code
+        }));
 
-        const newTreeRes = await fetch(ghApi('/repos/' + repo + '/git/trees'), {
+        const treeRes = await fetch(ghApi('/repos/' + repo + '/git/trees'), {
           method: 'POST',
-          headers: ghHeaders,
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
         });
-        if (!newTreeRes.ok) throw new Error(repo + ' Tree作成失敗');
-        const newTreeData = await newTreeRes.json();
+        if (!treeRes.ok) return jsonRes({ error: repo + ' のGit Tree作成に失敗しました' }, 500);
+        const newTreeData = await treeRes.json();
 
         const newCommitRes = await fetch(ghApi('/repos/' + repo + '/git/commits'), {
           method: 'POST',
-          headers: ghHeaders,
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            message: commitMessage || 'AI Dev Agent による一括アップデート',
+            message: commitMessage || 'AI DevConsole Batch (' + repoChanges.map(c => c.path).join(', ') + ')',
             tree: newTreeData.sha,
-            parents: [baseCommitSha]
+            parents: [latestCommitSha]
           })
         });
-        if (!newCommitRes.ok) throw new Error(repo + ' Commit作成失敗');
+        if (!newCommitRes.ok) return jsonRes({ error: repo + ' のコミット作成に失敗しました' }, 500);
         const newCommitData = await newCommitRes.json();
 
         const updateRefRes = await fetch(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
           method: 'PATCH',
-          headers: ghHeaders,
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({ sha: newCommitData.sha })
         });
-        if (!updateRefRes.ok) throw new Error(repo + ' ブランチ更新失敗');
+        if (!updateRefRes.ok) return jsonRes({ error: repo + ' のブランチ更新に失敗しました' }, 500);
 
-        results.push({ repo, sha: newCommitData.sha, count: repoChanges.length });
+        repoChanges.forEach(c => savedList.push(repo + '/' + c.path));
       }
 
-      return jsonRes({ ok: true, success: true, results });
+      return jsonRes({
+        ok: true,
+        message: savedList.length + 'ファイル（' + savedList.join(', ') + '）をGitHubへ一括保存しました！約30秒後に自動反映されます。'
+      });
     }
 
-    return jsonRes({ error: '不明なアクションです' }, 400);
-  } catch (err) {
-    return jsonRes({ error: err.message || 'サーバー内部エラーが発生しました' }, 500);
+    return jsonRes({ error: '不明なactionです' }, 400);
+  } catch (e) {
+    return jsonRes({ error: e.message || 'サーバーエラーが発生しました' }, 500);
   }
 }
 
-function decodeBase64Utf8(b64) {
-  const clean = String(b64 || '').replace(/\s+/g, '');
-  const binStr = atob(clean);
-  const bytes = new Uint8Array(binStr.length);
-  for (let i = 0; i < binStr.length; i++) {
-    bytes[i] = binStr.charCodeAt(i);
-  }
-  return new TextDecoder('utf-8').decode(bytes);
+function stripMdFence(txt) {
+  return String(txt || '')
+    .replace(/^\r?\n/, '')
+    .replace(/^```[a-zA-Z0-9_-]*\(\r?\n/, '') .replace(/\r\)?\n```\s*$/, '')
+    .replace(/\r?\n$/, '');
 }
 
 function jsonRes(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8'
-    }
+    headers: { 'Content-Type': 'application/json' }
   });
+}
+
+function decodeBase64Utf8(b64) {
+  const clean = b64.replace(/\s/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(bytes);
 }
