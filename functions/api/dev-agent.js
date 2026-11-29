@@ -429,8 +429,8 @@ function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
 
   const srcLines = normSource.split('\n');
   const schLines = normSearch.split('\n');
-  while (schLines.length > 0 && schLines[0].trim() === '') schLines.shift();
-  while (schLines.length > 0 && schLines[schLines.length - 1].trim() === '') schLines.pop();
+  while (schLines.length > 0 && schLines.at(0).trim() === '') schLines.shift();
+  while (schLines.length > 0 && schLines.at(-1).trim() === '') schLines.pop();
   if (schLines.length === 0) return null;
 
   const trimmedSch = schLines.map(l => l.trim());
@@ -465,10 +465,10 @@ function hasBrokenMarkers(code) {
 
 function stripMdFence(txt) {
   const lines = String(txt || '').replace(/\r\n/g, '\n').split('\n');
-  while (lines.length > 0 && lines[0].trim() === '') lines.shift();
-  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
-  if (lines.length > 0 && lines[0].trim().startsWith('```')) lines.shift();
-  if (lines.length > 0 && lines[lines.length - 1].trim() === '```') lines.pop();
+  while (lines.length > 0 && lines.at(0).trim() === '') lines.shift();
+  while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop();
+  if (lines.length > 0 && lines.at(0).trim().startsWith('```')) lines.shift();
+  if (lines.length > 0 && lines.at(-1).trim() === '```') lines.pop();
   return lines.join('\n');
 }
 
