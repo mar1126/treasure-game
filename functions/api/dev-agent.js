@@ -217,7 +217,7 @@ export async function onRequestPost(context) {
         });
       }
 
-      const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\(\S\)]*?)(?:<<<END_SUMMARY>>>|<<<FILE|```)/);
+      const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\S]*?)(?:<<<END_SUMMARY>>>|<<<FILE)/);
       const summary = sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました';
 
       const resultFiles = [];
@@ -293,7 +293,12 @@ export async function onRequestPost(context) {
         }
       }
       if (resultFiles.length === 0) {
-        const mdBlockRegex = /(?:^|\n)(?:#+\s*|\*\*|`|【)?(?:([a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+)\/)?([a-zA-Z0-9_./-]+\.(?:js|html|css|json|sql|md|toml))(?:`|\*\*|】)?[^\n]*\n+```[a-zA-Z0-9_-]*\(\r?\n([\s\S]*?)\r\)?\n```/g;
+        const fence = '```';
+        const mdBlockRegex = new RegExp(
+          '(?:^|\\n)(?:#+\\s*|\\*\\*|`|【)?(?:([a-zA-Z0-9_-]+\\/[a-zA-Z0-9_.-]+)\\/)?([a-zA-Z0-9_.\\/-]+\\.(?:js|html|css|json|sql|md|toml))(?:`|\\*\\*|】)?[^\\n]*\\n+' +
+            fence + '[a-zA-Z0-9_-]*\\r?\\n([\\s\\S]*?)\\r?\\n' + fence,
+          'g'
+        );
         let mdm;
         while ((mdm = mdBlockRegex.exec(rawText)) !== null) {
           const mdRepo = cleanRepo(mdm.at(1)) || '';
@@ -459,10 +464,12 @@ function hasBrokenMarkers(code) {
 }
 
 function stripMdFence(txt) {
-  return String(txt || '')
-    .replace(/^\r?\n/, '')
-    .replace(/^```[a-zA-Z0-9_-]*\(\r?\n/, '') .replace(/\r\)?\n```\s*$/, '')
-    .replace(/\r?\n$/, '');
+  const lines = String(txt || '').replace(/\r\n/g, '\n').split('\n');
+  while (lines.length > 0 && lines[0].trim() === '') lines.shift();
+  while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop();
+  if (lines.length > 0 && lines[0].trim().startsWith('```')) lines.shift();
+  if (lines.length > 0 && lines[lines.length - 1].trim() === '```') lines.pop();
+  return lines.join('\n');
 }
 
 function jsonRes(obj, status = 200) {
