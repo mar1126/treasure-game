@@ -130,10 +130,9 @@ async function extractDetailedFaceAndOutfit(ai, imgBytes) {
 
 export async function onRequestPost({ request, env }) {
   try {
-    const ai = env.AI || Object.values(env).find(v => v && typeof v.run === "function");
-    if (!ai) {
+    if (!env.GEMINI_API_KEY) {
       return new Response(JSON.stringify({
-        error: "Cloudflareの「設定 → バインディング」から Workers AI（変数名: AI）を追加してください"
+        error: "環境変数 GEMINI_API_KEY が未設定です"
       }), { status: 500, headers: { "Content-Type": "application/json" } });
     }
 
@@ -142,109 +141,77 @@ export async function onRequestPost({ request, env }) {
     const species = String(body.species || "スライム");
     const rawPrompt = String(body.prompt || "").slice(0, 500);
     const stampText = String(body.stamp_text || "").slice(0, 20);
-    const sourceImg = String(body.source_img || "");
 
-    const webContext = await fetchJapaneseWebContext(rawPrompt || species);
-    let visualContext = "";
-    const wikiImgBytes = await fetchWikipediaImageUrl(rawPrompt || species);
-    if (wikiImgBytes && wikiImgBytes.length > 0) {
-      visualContext = await extractDetailedFaceAndOutfit(ai, wikiImgBytes);
-    }
-    const combinedContext = webContext + (visualContext ? ` / Visual Features: ${visualContext}` : "");
-    const understoodTags = await understandJapanesePromptWithAI(ai, type, species, rawPrompt, combinedContext);
+    const apiKey = env.GEMINI_API_KEY.trim();
 
-    const jpStyle = "Japanese JRPG character and monster illustration style, clean bold black outlines, vibrant cel shading, isolated on solid pure white background #FFFFFF, no western comic style, no 3D render, no text";
+    // ステップ1: Gemini 1.5 Flash によるプロンプト最適化
+    let optimizedPrompt = rawPrompt;
+    try {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const sysInstruction = type === 'bg'
+        ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
+        : type === 'stamp'
+        ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
+        : "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime character illustration. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).";
 
+      const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''} (Species: ${species})`;
 
-    if (type === "stamp") {
-      let imgBytes = null;
-      if (sourceImg.startsWith("data:image")) {
-        const match = sourceImg.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
-        if (match) {
-          const rawB64 = match.slice(1, 2).pop() || "";
-          const binStr = atob(rawB64);
-          imgBytes = Array.from(new Uint8Array(binStr.length), (_, i) => binStr.charCodeAt(i));
-        }
-      }
-
-      if (imgBytes && imgBytes.length > 0) {
-        const identityTraits = await extractDetailedFaceAndOutfit(ai, imgBytes);
-        const traitPart = identityTraits ? `${identityTraits}, ` : "";
-
-        const img2imgRes = await ai.run("@cf/runwayml/stable-diffusion-v1-5-img2img", {
-          prompt: `cute Japanese anime sticker of this exact same character, ${traitPart}preserve exact face, eye color, bangs, hair accessories and outfit colors, ${understoodTags}, thick white sticker outline, solid pure white background #FFFFFF, Japanese LINE sticker art, masterpiece`,
-          negative_prompt: "different face, different eye color, different hair color, different bangs, different outfit, realistic, 3d, western comic, text, watermark, dark background",
-          image: imgBytes,
-          strength: 0.45,
-          guidance: 9.0,
-          num_steps: 16
-        });
-        if (img2imgRes) {
-          let base64Str = '';
-          if (typeof img2imgRes.image === 'string') {
-            base64Str = img2imgRes.image;
-          } else {
-            const buf = img2imgRes instanceof ReadableStream
-              ? await new Response(img2imgRes).arrayBuffer()
-              : img2imgRes;
-            const bytes = new Uint8Array(buf);
-            let binary = '';
-            const chunkSize = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunkSize) {
-              binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-            }
-            base64Str = btoa(binary);
-          }
-          return new Response(JSON.stringify({
-            ok: true,
-            image: `data:image/png;base64,${base64Str}`,
-            type,
-            species,
-            stamp_text: stampText
-          }), { headers: { "Content-Type": "application/json" } });
-        }
-
-      }
-
-      const fallbackRes = await ai.run("@cf/black-forest-labs/flux-1-schnell", {
-        prompt: `Cute chibi SD anime sticker illustration of ${understoodTags}, expressive face, upper body pose, thick clean white sticker border, isolated on solid pure white background #FFFFFF, Japanese LINE sticker style, no text`,
-        steps: 6
+      const geminiRes = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${sysInstruction}\n\n${userPrompt}` }] }]
+        })
       });
-      if (!fallbackRes || !fallbackRes.image) {
-        return new Response(JSON.stringify({ error: "スタンプ生成に失敗しました" }), { status: 500, headers: { "Content-Type": "application/json" } });
+      if (geminiRes.ok) {
+        const gemData = await geminiRes.json();
+        const translated = gemData?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (translated) {
+          optimizedPrompt = translated.trim().replace(/^["']|["']$/g, '');
+        }
       }
-      return new Response(JSON.stringify({
-        ok: true,
-        image: `data:image/jpeg;base64,${fallbackRes.image}`,
-        type,
-        species,
-        stamp_text: stampText
-      }), { headers: { "Content-Type": "application/json" } });
+    } catch (e) {}
+
+    // ステップ2: Imagen 3 による画像生成
+    let finalPrompt = '';
+    if (type === 'bg') {
+      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
+    } else if (type === 'stamp') {
+      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background`;
+    } else {
+      finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, solid pure white background`;
     }
 
-    let fullPrompt = "";
-    if (type === "monster") {
-      fullPrompt = `masterpiece, best quality, ${understoodTags}, centered full body game sprite, ${jpStyle}`;
-    } else if (type === "bg") {
-      fullPrompt = `masterpiece, best quality, ${understoodTags}, Japanese anime fantasy RPG scenery background art, vibrant lighting, detailed digital painting, scenic view, no characters, no text`;
-    }
-
-
-    const result = await ai.run("@cf/black-forest-labs/flux-1-schnell", {
-      prompt: fullPrompt,
-      steps: 6
+    const imagenUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
+    const imagenRes = await fetch(imagenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        instances: [
+          { prompt: finalPrompt }
+        ],
+        parameters: {
+          sampleCount: 1,
+          aspectRatio: "1:1",
+          outputMimeType: "image/jpeg"
+        }
+      })
     });
 
+    if (!imagenRes.ok) {
+      const errText = await imagenRes.text();
+      throw new Error(`Imagen 3 APIエラー: ${errText.slice(0, 150)}`);
+    }
 
-    if (!result || !result.image) {
-      return new Response(JSON.stringify({
-        error: "画像生成に失敗しました。表現を少し変えて再試行してください。"
-      }), { status: 500, headers: { "Content-Type": "application/json" } });
+    const imagenData = await imagenRes.json();
+    const base64Bytes = imagenData?.predictions?.[0]?.bytesBase64Encoded;
+    if (!base64Bytes) {
+      throw new Error('Imagen 3 からの画像データ取得に失敗しました');
     }
 
     return new Response(JSON.stringify({
       ok: true,
-      image: `data:image/jpeg;base64,${result.image}`,
+      image: `data:image/jpeg;base64,${base64Bytes}`,
       type,
       species,
       stamp_text: stampText
@@ -257,3 +224,4 @@ export async function onRequestPost({ request, env }) {
     }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
 }
+
