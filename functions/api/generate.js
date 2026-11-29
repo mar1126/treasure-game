@@ -59,6 +59,7 @@ async function fetchWikipediaImageUrl(queryText) {
 async function understandJapanesePromptWithAI(ai, type, species, rawPrompt, webContext) {
   const isHumanize = /擬人化|美少女|美女|イケメン|女の子|男の子|人型|メイド|巫女/.test(rawPrompt);
   const isHumanoidSpecies = HUMANOID_SPECIES.some(h => String(species || "").includes(h));
+  const isBg = (type === 'bg');
 
   const MONSTER_VISUAL_DICTS = {
     "ホブゴブリン": "muscular humanoid goblin warrior, green or brown skin, pointy ears, rugged leather armor, heroic JRPG fantasy art style",
@@ -70,21 +71,27 @@ async function understandJapanesePromptWithAI(ai, type, species, rawPrompt, webC
   };
 
   try {
-    const presetVisual = MONSTER_VISUAL_DICTS[species] || "";
-    const sys =
-      "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime illustration. " +
-      "CRITICAL: You must faithfully and prominently translate and incorporate the user's specific Japanese instructions into concrete English visual tags. Do not ignore user details. " +
-      "Output ONLY a comma-separated list of concrete English visual tags (max 75 words, no sentences). " +
-      "Mandatory Rules: " +
-      "1. Style: JRPG 2D anime illustration, clean bold outlines, vibrant colors. " +
-      "2. User Prompt Priority: The user's specific instructions ('Japanese User Prompt') must take highest priority and be fully detailed in the tags. " +
-      (presetVisual ? `3. Species Base for '${species}': ${presetVisual}\n` : "");
+    const presetVisual = isBg ? "" : (MONSTER_VISUAL_DICTS[species] || "");
+    const sys = isBg
+      ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. " +
+        "CRITICAL: You must translate the user's Japanese scenery/background instructions into concrete English visual tags. " +
+        "Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 75 words, no characters, no monsters, no text)."
+      : "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime illustration. " +
+        "CRITICAL: You must faithfully and prominently translate and incorporate the user's specific Japanese instructions into concrete English visual tags. Do not ignore user details. " +
+        "Output ONLY a comma-separated list of concrete English visual tags (max 75 words, no sentences). " +
+        "Mandatory Rules: " +
+        "1. Style: JRPG 2D anime illustration, clean bold outlines, vibrant colors. " +
+        "2. User Prompt Priority: The user's specific instructions ('Japanese User Prompt') must take highest priority and be fully detailed in the tags. " +
+        (presetVisual ? `3. Species Base for '${species}': ${presetVisual}\n` : "");
 
-    const userMsg =
-      `Task Type: ${type}\n` +
-      `Monster Species: ${species}\n` +
-      `Japanese User Prompt (MUST INCORPORATE): ${rawPrompt}\n` +
-      (webContext ? `Reference Info: ${webContext}` : "");
+    const userMsg = isBg
+      ? `Task Type: ${type}\n` +
+        `Japanese User Prompt (Scenery/Background): ${rawPrompt}\n` +
+        (webContext ? `Reference Info: ${webContext}` : "")
+      : `Task Type: ${type}\n` +
+        `Monster Species: ${species}\n` +
+        `Japanese User Prompt (MUST INCORPORATE): ${rawPrompt}\n` +
+        (webContext ? `Reference Info: ${webContext}` : "");
 
     const res = await ai.run("@cf/qwen/qwen2.5-7b-instruct", {
       messages: [
@@ -101,9 +108,10 @@ async function understandJapanesePromptWithAI(ai, type, species, rawPrompt, webC
     }
   } catch (e) {}
 
-  const dictFallback = MONSTER_VISUAL_DICTS[species] || `${species}, JRPG fantasy art style`;
+  const dictFallback = isBg ? `scenic landscape, fantasy background art` : (MONSTER_VISUAL_DICTS[species] || `${species}, JRPG fantasy art style`);
   return `${rawPrompt}, ${dictFallback}`;
 }
+
 
 
 
