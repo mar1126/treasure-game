@@ -96,7 +96,9 @@ function toggleAssetLock(kind, idPart, idx) {
   if (kind === 'skin') renderSpeciesGallery();
   else if (kind === 'bg') renderBgGallery();
   else if (kind === 'stamp') renderStamps();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
+
 
 function shiftAssetLocksAfterRemove(kind, idPart, removedIdx) {
   try {
