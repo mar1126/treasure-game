@@ -476,6 +476,10 @@ function getBattleSpeed() {
 
 // --- 公式デフォルトアセット（モンスター・ステージ背景）管理 ---
 let officialAssets = {};
+try {
+  const cachedAssets = localStorage.getItem('ff_official_assets_cache');
+  if (cachedAssets) officialAssets = JSON.parse(cachedAssets);
+} catch (e) {}
 
 async function loadOfficialAssets() {
   try {
@@ -484,13 +488,16 @@ async function loadOfficialAssets() {
       const map = await res.json();
       if (map && typeof map === 'object') {
         officialAssets = map;
+        try { localStorage.setItem('ff_official_assets_cache', JSON.stringify(map)); } catch (e) {}
         if (typeof renderParty === 'function') renderParty();
         if (typeof renderCaptured === 'function') renderCaptured();
+        if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
         updateUI();
       }
     }
   } catch (e) {}
 }
+
 
 function updateStageBackgroundArt() {
   const layer = document.getElementById('stage-art-layer');
