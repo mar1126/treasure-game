@@ -1,16 +1,626 @@
-<<<REASON>>>AI超高速開発コンソールv3.0 PRO のタイトル表記を AI開発コンソール に変更するため。<<<END_PATCH>>>
-<<<SEARCH>>>
-        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:6px;">
-          <div style="font-size:14px;font-weight:900;color:#38bdf8;display:flex;align-items:center;gap:6px;">
-            <span>🛠️ AI超高速開発コンソール</span>
-            <span style="font-size:9px;background:#0284c7;color:#fff;padding:1px 6px;border-radius:10px;font-weight:bold;">v3.0 PRO</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-<<<REPLACE>>>
+// ゲーム内AI一括開発コンソール（マルチモーダル対話・添付・全リポジトリ対応版）(dev-console.js)
+let devBatchFiles = [];
+let devChatHistory = [];
+let devAttachments = [];
+const DEV_ADMIN_USER_IDS = ['H-ORM8PM4M'];
+
+function isDevAdminUser() {
+  const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+  return DEV_ADMIN_USER_IDS.includes(String(currentUid || ''));
+}
+
+function escHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function copyDevText(text, btn) {
+  if (!text) return;
+  const finish = () => {
+    if (btn) {
+      const orig = btn.getAttribute('data-orig-text') || btn.textContent;
+      if (!btn.getAttribute('data-orig-text')) btn.setAttribute('data-orig-text', orig);
+      btn.textContent = '✅ コピー完了';
+      setTimeout(() => { btn.textContent = orig; }, 1500);
+    }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(finish).catch(() => fallbackCopy(text, finish));
+  } else {
+    fallbackCopy(text, finish);
+  }
+}
+
+function fallbackCopy(text, cb) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); } catch (_) {}
+  document.body.removeChild(ta);
+  if (cb) cb();
+}
+
+function copyDevLogMessage(btn) {
+  const card = btn.closest('.dev-chat-card');
+  if (!card) return;
+  const bodyEl = card.querySelector('.dev-msg-body');
+  if (bodyEl) {
+    copyDevText(bodyEl.innerText || bodyEl.textContent, btn);
+  }
+}
+
+function copyDevCodeBlock(elementId, btn) {
+  const el = document.getElementById(elementId);
+  if (el) {
+    copyDevText(el.value || el.innerText || el.textContent, btn);
+  }
+}
+
+function copyDevBatchPrompt(btn) {
+  if (!Array.isArray(devBatchFiles) || devBatchFiles.length === 0) {
+    alert('コピーする修正案がありません。');
+    return;
+  }
+
+  const summary = document.getElementById('dev-summary-text')?.textContent || '';
+  
+  let promptText = `以下の修正案を反映してください。\n\n【変更要約】\n${summary}\n\n`;
+
+  devBatchFiles.forEach((f, i) => {
+    const currentCode = document.getElementById(`dev-batch-code-${i}`)?.value ?? f.code;
+    const fileLabel = (f.repo ? f.repo + '/' : '') + f.path;
+    promptText += `=== FILE: ${fileLabel} ===\n\`\`\`javascript\n${currentCode}\n\`\`\`\n\n`;
+  });
+
+  copyDevText(promptText.trim(), btn);
+}
+
+
+function initDevConsoleButton() {
+  const existing = document.getElementById('dev-console-trigger');
+  if (!isDevAdminUser()) {
+    if (existing) existing.remove();
+    return;
+  }
+  if (existing) return;
+  const btn = document.createElement('button');
+  btn.id = 'dev-console-trigger';
+  btn.textContent = '🛠️ AI開発';
+  btn.onclick = openDevConsoleModal;
+  btn.style.cssText = 'position:fixed;bottom:64px;right:10px;z-index:9990;padding:6px 10px;border-radius:20px;border:1px solid #334155;background:rgba(15,23,42,0.88);color:#f8fafc;font-size:11px;font-weight:bold;box-shadow:0 2px 8px rgba(0,0,0,0.25);cursor:pointer;';
+  document.body.appendChild(btn);
+}
+
+let devConsoleFullMode = false;
+
+function toggleDevConsoleFullMode() {
+  devConsoleFullMode = !devConsoleFullMode;
+  const dialog = document.getElementById('dev-console-dialog');
+  const btn = document.getElementById('dev-expand-btn');
+  if (dialog) {
+    if (devConsoleFullMode) {
+      dialog.style.maxWidth = '920px';
+      dialog.style.height = '94vh';
+      if (btn) btn.textContent = '↙ 小さく戻す';
+    } else {
+      dialog.style.maxWidth = '480px';
+      dialog.style.height = 'auto';
+      if (btn) btn.textContent = '⤢ 画面拡大';
+    }
+  }
+}
+
+function setDevPresetInstruction(text) {
+  const ta = document.getElementById('dev-instruction');
+  if (ta) {
+    ta.value = text;
+    ta.focus();
+  }
+}
+function openDevConsoleModal() {
+  if (!isDevAdminUser()) {
+    alert('管理者権限がありません。');
+    return;
+  }
+
+  let modal = document.getElementById('dev-console-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'dev-console-modal';
+    modal.onclick = closeDevConsoleModal;
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.8);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:9999;padding:10px;';
+    modal.innerHTML = `
+      <div id="dev-console-dialog" onclick="event.stopPropagation()" style="background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:14px;width:100%;max-width:480px;max-height:94vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;transition:all 0.25s ease;box-shadow:0 20px 40px rgba(0,0,0,0.6);">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:6px;">
           <div style="font-size:14px;font-weight:900;color:#38bdf8;display:flex;align-items:center;gap:6px;">
             <span>🛠️ AI開発コンソール</span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-<<<END_PATCH>>>
-=== END_FILE ===
+            <button id="dev-expand-btn" onclick="toggleDevConsoleFullMode()" style="background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:6px;padding:2px 8px;font-size:10px;font-weight:bold;cursor:pointer;">⤢ 画面拡大</button>
+            <button onclick="closeDevConsoleModal()" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;">✕</button>
+          </div>
+        </div>
+
+        <div style="font-size:11px;color:#94a3b8;line-height:1.35;">全リポジトリを自動参照。AIとのチャット対話、ワンタップ定型テンプレート、Fuzzy差分パッチ生成に対応。</div>
+
+        <!-- クイックテンプレートボタン群 -->
+        <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
+          <button onclick="setDevPresetInstruction('全リポジトリ内のコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
+          <button onclick="setDevPresetInstruction('ゲームUIのレイアウトやアニメーション、カラーデザインをより高級感のある見た目に改善してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🎨 UIデザイン洗練</button>
+          <button onclick="setDevPresetInstruction('処理の重い箇所やCanvas描画、定期タイマーの最適化を行い動作速度を軽量化してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">⚡ パフォーマンス最適化</button>
+          <button onclick="setDevPresetInstruction('新しいモンスター育成・連携要素を追加する具体的な設計案とコード修正を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">✨ 新機能提案</button>
+        </div>
+
+        <!-- 対話チャットログ -->
+        <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:220px;min-height:95px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
+          <div style="color:#64748b;font-style:italic;text-align:center;">💡 開発アシスタントが待機中。指示や質問、ファイル添付を行ってください。</div>
+        </div>
+
+        <!-- 添付ファイル一覧表示 -->
+        <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;background:#1e293b;padding:6px;border-radius:8px;border:1px solid #334155;"></div>
+
+        <!-- 添付ボタン ＆ 指示入力欄 -->
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <label style="font-size:11px;color:#cbd5e1;font-weight:bold;">指示・質問入力欄:</label>
+            <button onclick="document.getElementById('dev-file-input').click()" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:bold;cursor:pointer;">📎 画像・ファイル添付</button>
+            <input type="file" id="dev-file-input" multiple accept="image/*,.js,.html,.css,.json,.txt,.md,.sql" style="display:none;" onchange="handleDevFileSelect(event)">
+          </div>
+          <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / アトリエUIを明るいカラーに変更して" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;line-height:1.4;"></textarea>
+        </div>
+
+        <!-- 送信アクションボタン群 -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
+          <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">⚡ 差分パッチを一括生成する</button>
+        </div>
+
+        <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;"></div>
+
+        <!-- 修正プレビュー・コミットエリア -->
+        <div id="dev-preview-area" style="display:none;border-top:1px solid #334155;padding-top:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+            <div style="font-size:11px;font-weight:bold;color:#4ade80;">📋 一括修正の要約：</div>
+            <button onclick="copyDevBatchPrompt(this)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:4px;padding:3px 10px;font-size:10px;font-weight:bold;cursor:pointer;">📋 修整案提出プロンプトをコピー</button>
+          </div>
+          <div id="dev-summary-text" style="background:#1e293b;padding:8px;border-radius:8px;font-size:11.5px;color:#e2e8f0;margin-bottom:8px;"></div>
+          <div id="dev-files-list" style="margin-bottom:8px;"></div>
+
+          <button id="dev-ui-preview-btn" onclick="runDevUiPreview()" style="width:100%;padding:9px;border-radius:8px;border:none;background:#8b5cf6;color:#fff;font-size:12px;font-weight:bold;cursor:pointer;margin-bottom:8px;">👁️ 変更後のUI画面をプレビュー確認する</button>
+          
+          <div id="dev-iframe-container" style="display:none;margin-bottom:10px;text-align:center;">
+            <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">📱 スマホ画面プレビュー枠（375px × 600px相当）</div>
+            <div style="width:375px;height:600px;max-width:100%;margin:0 auto;border:2px solid #475569;border-radius:16px;overflow:hidden;background:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.5);">
+              <iframe id="dev-preview-iframe" sandbox="allow-scripts allow-same-origin" style="width:100%;height:100%;border:none;background:#ffffff;"></iframe>
+            </div>
+          </div>
+
+          <button id="dev-commit-btn" onclick="runDevBatchCommit()" style="width:100%;padding:10px;border-radius:8px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:bold;cursor:pointer;">🚀 修正ファイルをGitHubへ一括保存する</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+  modal.style.display = 'flex';
+  renderDevChatLog();
+}
+
+function closeDevConsoleModal() {
+  const modal = document.getElementById('dev-console-modal');
+  if (modal) modal.style.display = 'none';
+}
+async function handleDevFileSelect(event) {
+  const files = Array.from(event.target.files || []);
+  for (const file of files) {
+    if (file.type.startsWith('image/')) {
+      const resized = await resizeImageFile(file, 1024);
+      devAttachments.push({
+        type: 'image',
+        name: file.name,
+        mimeType: resized.mimeType,
+        data: resized.data,
+        previewUrl: resized.previewUrl
+      });
+    } else {
+      const text = await file.text();
+      devAttachments.push({
+        type: 'text',
+        name: file.name,
+        content: text
+      });
+    }
+  }
+  event.target.value = '';
+  renderDevAttachments();
+}
+
+function resizeImageFile(file, maxSide) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w > h) { h = Math.round(h * maxSide / w); w = maxSide; }
+          else { w = Math.round(w * maxSide / h); h = maxSide; }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const dataUrl = canvas.toDataURL(mimeType, 0.85);
+        resolve({
+          mimeType,
+          data: dataUrl.split(',')[1],
+          previewUrl: dataUrl
+        });
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function renderDevAttachments() {
+  const container = document.getElementById('dev-attachment-list');
+  if (!container) return;
+  if (devAttachments.length === 0) {
+    container.style.display = 'none';
+    container.innerHTML = '';
+    return;
+  }
+  container.style.display = 'flex';
+  container.innerHTML = devAttachments.map((att, idx) => {
+    if (att.type === 'image') {
+      return `
+        <div style="position:relative;display:inline-flex;align-items:center;background:#0f172a;border:1px solid #475569;border-radius:6px;padding:3px;">
+          <img src="${att.previewUrl}" style="width:36px;height:36px;object-fit:cover;border-radius:4px;">
+          <span style="font-size:10px;color:#cbd5e1;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 4px;">${escHtml(att.name)}</span>
+          <button onclick="removeDevAttachment(${idx})" style="background:#ef4444;color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:10px;line-height:1;cursor:pointer;">✕</button>
+        </div>
+      `;
+    } else {
+      return `
+        <div style="display:inline-flex;align-items:center;background:#0f172a;border:1px solid #475569;border-radius:6px;padding:4px 6px;gap:4px;">
+          <span style="font-size:10.5px;color:#a5f3fc;">📄 ${escHtml(att.name)}</span>
+          <button onclick="removeDevAttachment(${idx})" style="background:#ef4444;color:#fff;border:none;border-radius:50%;width:16px;height:16px;font-size:10px;line-height:1;cursor:pointer;">✕</button>
+        </div>
+      `;
+    }
+  }).join('');
+}
+
+function removeDevAttachment(idx) {
+  devAttachments.splice(idx, 1);
+  renderDevAttachments();
+}
+
+function formatChatMessageHtml(text, msgIdx) {
+  let codeCounter = 0;
+  const parts = String(text || '').split(/(```[\s\(\S\)]*?```)/g);
+  return parts.map(part => {
+    if (part.startsWith('```') && part.endsWith('```')) {
+      const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\r?\n/, '');
+      const cid = `dev-chat-code-${msgIdx}-${codeCounter++}`;
+      return `
+        <div style="margin:6px 0;background:#020617;border:1px solid #334155;border-radius:6px;overflow:hidden;">
+          <div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;padding:3px 8px;border-bottom:1px solid #334155;">
+            <span style="font-size:9.5px;color:#94a3b8;font-family:monospace;">CODE / PROMPT</span>
+            <button onclick="copyDevCodeBlock('${cid}', this)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:4px;padding:1px 6px;font-size:9.5px;font-weight:bold;cursor:pointer;">📋 コピー</button>
+          </div>
+          <pre id="${cid}" style="margin:0;padding:6px;font-family:monospace;font-size:10.5px;color:#a5f3fc;overflow-x:auto;white-space:pre-wrap;word-break:break-all;">${escHtml(inner)}</pre>
+        </div>
+      `;
+    }
+    return escHtml(part).replace(/\r?\n/g, '<br>');
+  }).join('');
+}
+
+function renderDevChatLog() {
+  const logEl = document.getElementById('dev-chat-log');
+  if (!logEl) return;
+  if (devChatHistory.length === 0) {
+    logEl.innerHTML = '<div style="color:#64748b;font-style:italic;text-align:center;">💡 開発アシスタントが待機中。指示や質問、ファイル添付を行ってください。</div>';
+    return;
+  }
+  logEl.innerHTML = devChatHistory.map((msg, idx) => {
+    const isUser = msg.role === 'user';
+    const align = isUser ? 'flex-end' : 'flex-start';
+    const bg = isUser ? '#1d4ed8' : '#1e293b';
+    const border = isUser ? '#3b82f6' : '#334155';
+    const label = isUser ? 'あなた' : '🤖 AIエンジニア';
+    const copyBtn = !isUser
+      ? `<button onclick="copyDevLogMessage(this)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:4px;padding:1px 6px;font-size:9.5px;font-weight:bold;cursor:pointer;">📋 回答をコピー</button>`
+      : '';
+    return `
+      <div class="dev-chat-card" style="align-self:${align};max-width:94%;background:${bg};border:1px solid ${border};border-radius:10px;padding:7px 9px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="font-size:9.5px;font-weight:bold;color:#93c5fd;">${label}</span>
+          ${copyBtn}
+        </div>
+        <div class="dev-msg-body" style="color:#f8fafc;word-break:break-word;">${formatChatMessageHtml(msg.text, idx)}</div>
+      </div>
+    `;
+  }).join('');
+  logEl.scrollTop = logEl.scrollHeight;
+}
+async function runDevChatSubmit(actionType) {
+  if (!isDevAdminUser()) return alert('管理者権限がありません。');
+
+  const inputEl = document.getElementById('dev-instruction');
+  const instruction = inputEl?.value.trim();
+  const statusEl = document.getElementById('dev-status-box');
+  const chatBtn = document.getElementById('dev-chat-btn');
+  const genBtn = document.getElementById('dev-gen-btn');
+  const previewArea = document.getElementById('dev-preview-area');
+
+  if (!instruction && devAttachments.length === 0) {
+    return alert('指示文を入力するか、画像・ファイルを添付してください');
+  }
+
+  const images = devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
+  const attachments = devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
+
+  const userDisplay = (instruction || '（添付ファイル送信）') + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
+  devChatHistory.push({ role: 'user', text: userDisplay });
+  renderDevChatLog();
+  if (inputEl) inputEl.value = '';
+
+  chatBtn.disabled = true;
+  genBtn.disabled = true;
+  const isConsult = actionType === 'chat';
+  statusEl.textContent = isConsult
+    ? '💬 AIが全リポジトリと添付内容を読み込んで回答を作成中...'
+    : '⚡ AIが全リポジトリを解析して差分パッチを生成中...';
+
+  if (!isConsult) {
+    previewArea.style.display = 'none';
+    const iframeContainer = document.getElementById('dev-iframe-container');
+    if (iframeContainer) iframeContainer.style.display = 'none';
+  }
+
+  try {
+    const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const res = await fetch('/api/dev-agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: actionType,
+        mode: isConsult ? 'consult' : 'generate',
+        instruction: instruction || '添付内容を確認してください',
+        chatHistory: devChatHistory.slice(-6),
+        images,
+        attachments,
+        userId: currentUid
+      })
+    });
+    const rawResp = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(rawResp);
+    } catch (_) {
+      throw new Error(`HTTP ${res.status}: ${rawResp.slice(0, 150) || '空レスポンス'}`);
+    }
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}: 処理失敗`);
+
+    devAttachments = [];
+    renderDevAttachments();
+
+    if (isConsult) {
+      const replyText = data.reply || '回答を取得しました。';
+      devChatHistory.push({ role: 'ai', text: replyText });
+      renderDevChatLog();
+      statusEl.textContent = `✅ 全${data.scannedCount || '?'}ファイルを参照して回答しました！続けて質問するか「⚡ 差分パッチを一括生成する」を押せます。`;
+    } else {
+      devBatchFiles = data.files || [];
+      const summaryText = data.summary || '一括修正案を作成しました';
+      devChatHistory.push({ role: 'ai', text: `【修正案を作成しました】\n${summaryText}\n対象ファイル: ${devBatchFiles.map(f => f.path).join(', ') || 'なし'}` });
+      renderDevChatLog();
+
+      document.getElementById('dev-summary-text').textContent = summaryText;
+      const listEl = document.getElementById('dev-files-list');
+      if (devBatchFiles.length === 0) {
+        listEl.innerHTML = '<div style="font-size:11px;color:#94a3b8;">変更が必要なファイルはありませんでした。</div>';
+      } else {
+        listEl.innerHTML = devBatchFiles.map((f, i) => `
+          <div style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:8px;margin-bottom:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;">
+              <div style="font-size:11.5px;font-weight:bold;color:#38bdf8;">📄 ${escHtml((f.repo ? f.repo + '/' : '') + f.path)}</div>
+              <button onclick="copyDevCodeBlock('dev-batch-code-${i}', this)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:4px;padding:2px 8px;font-size:9.5px;font-weight:bold;cursor:pointer;">📋 コードをコピー</button>
+            </div>
+            <div style="font-size:10.5px;color:#cbd5e1;margin:2px 0 6px;">${escHtml(f.reason)}</div>
+            <textarea id="dev-batch-code-${i}" rows="5" style="width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid #334155;background:#020617;color:#a5f3fc;font-family:monospace;font-size:10px;">${escHtml(f.code)}</textarea>
+          </div>
+        `).join('');
+      }
+
+      previewArea.style.display = 'block';
+      statusEl.textContent = `✅ 全${data.scannedCount || '?'}ファイルを読み込み、${devBatchFiles.length}個の修正案を作成しました！`;
+    }
+  } catch (e) {
+    statusEl.textContent = '❌ エラー: ' + e.message;
+  } finally {
+    chatBtn.disabled = false;
+    genBtn.disabled = false;
+  }
+}
+
+function isServerSideFile(path, code) {
+  const p = String(path || '').trim().replace(/^\/+/, '');
+  if (p.startsWith('functions/') || p.startsWith('api/') || p.includes('/functions/') || p.includes('worker.js')) {
+    return true;
+  }
+  const c = String(code || '');
+  if (/^\s*export\s+(default\s+|async\s+|function\s+|const\s+|let\s+|var\s+|class\s+|\{)/m.test(c)) {
+    return true;
+  }
+  if (/^\s*import\s+[\s\S]*?\s+from\s+['"]/m.test(c)) {
+    return true;
+  }
+  return false;
+}
+function runDevUiPreview() {
+  if (!Array.isArray(devBatchFiles) || devBatchFiles.length === 0) {
+    alert('プレビューする変更ファイルがありません。');
+    return;
+  }
+
+  const container = document.getElementById('dev-iframe-container');
+  const iframe = document.getElementById('dev-preview-iframe');
+  if (!container || !iframe) return;
+
+  const updatedFiles = devBatchFiles.map((f, i) => ({
+    repo: f.repo,
+    path: f.path,
+    code: document.getElementById(`dev-batch-code-${i}`)?.value ?? f.code
+  }));
+
+  let baseHtml = '';
+  const htmlFile = updatedFiles.find(f => f.path.endsWith('index.html') || f.path.endsWith('.html'));
+
+  if (htmlFile) {
+    baseHtml = htmlFile.code;
+  } else {
+    const cloneDoc = document.documentElement.cloneNode(true);
+    const modal = cloneDoc.querySelector('#dev-console-modal');
+    if (modal) modal.remove();
+    const trigger = cloneDoc.querySelector('#dev-console-trigger');
+    if (trigger) trigger.remove();
+    baseHtml = '<!DOCTYPE html>\n' + cloneDoc.outerHTML;
+  }
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(baseHtml, 'text/html');
+
+  const head = doc.head || doc.getElementsByTagName('head')[0];
+  if (head) {
+    const existingBase = head.querySelector('base');
+    if (existingBase) existingBase.remove();
+    const baseTag = doc.createElement('base');
+    baseTag.href = window.location.origin + '/';
+    head.insertBefore(baseTag, head.firstChild);
+
+    const errScript = doc.createElement('script');
+    errScript.textContent = `
+      window.addEventListener('error', function(e) {
+        const div = document.createElement('div');
+        div.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:rgba(220,38,38,0.95);color:#fff;font-size:11px;padding:6px;z-index:99999;font-family:monospace;word-break:break-all;';
+        div.textContent = '⚠️ プレビュー内エラー: ' + e.message;
+        document.body && document.body.appendChild(div);
+      });
+    `;
+    head.insertBefore(errScript, head.firstChild);
+  }
+
+  const targetModal = doc.querySelector('#dev-console-modal');
+  if (targetModal) targetModal.remove();
+  const targetTrigger = doc.querySelector('#dev-console-trigger');
+  if (targetTrigger) targetTrigger.remove();
+
+  updatedFiles.forEach(file => {
+    const fileName = file.path.split('/').pop();
+    if (!fileName) return;
+
+    if (fileName.endsWith('.css')) {
+      const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'));
+      let replaced = false;
+      links.forEach(link => {
+        const href = link.getAttribute('href') || '';
+        if (href.includes(fileName)) {
+          const style = doc.createElement('style');
+          style.textContent = file.code;
+          link.parentNode.replaceChild(style, link);
+          replaced = true;
+        }
+      });
+      if (!replaced && head) {
+        const style = doc.createElement('style');
+        style.textContent = file.code;
+        head.appendChild(style);
+      }
+    } else if (fileName.endsWith('.js') && fileName !== 'dev-console.js') {
+      if (isServerSideFile(file.path, file.code)) {
+        return;
+      }
+
+      const scripts = Array.from(doc.querySelectorAll('script[src]'));
+      let replaced = false;
+      scripts.forEach(sc => {
+        const src = sc.getAttribute('src') || '';
+        if (src.includes(fileName)) {
+          const inlineSc = doc.createElement('script');
+          inlineSc.textContent = file.code;
+          sc.parentNode.replaceChild(inlineSc, sc);
+          replaced = true;
+        }
+      });
+      if (!replaced && doc.body) {
+        const inlineSc = doc.createElement('script');
+        inlineSc.textContent = file.code;
+        doc.body.appendChild(inlineSc);
+      }
+    }
+  });
+
+  const finalHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+  iframe.srcdoc = finalHtml;
+  container.style.display = 'block';
+  container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function runDevBatchCommit() {
+  if (!isDevAdminUser()) return alert('管理者権限がありません。');
+  if (!Array.isArray(devBatchFiles) || devBatchFiles.length === 0) return;
+
+  const changes = devBatchFiles.map((f, i) => ({
+    repo: f.repo,
+    path: f.path,
+    code: document.getElementById(`dev-batch-code-${i}`)?.value ?? f.code
+  }));
+
+  if (!confirm(`${changes.length}ファイル（${changes.map(c => (c.repo ? c.repo + '/' : '') + c.path).join(', ')}）をGitHubへ一括保存しますか？`)) return;
+
+  const statusEl = document.getElementById('dev-status-box');
+  const commitBtn = document.getElementById('dev-commit-btn');
+  commitBtn.disabled = true;
+  commitBtn.textContent = '⏳ 一括保存中...';
+
+  try {
+    const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const res = await fetch('/api/dev-agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'commit_batch', changes, userId: currentUid })
+    });
+    const rawResp = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(rawResp);
+    } catch (_) {
+      throw new Error(`HTTP ${res.status}: ${rawResp.slice(0, 150) || '空レスポンス'}`);
+    }
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}: 保存失敗`);
+
+    statusEl.textContent = '🎉 ' + data.message;
+    alert(data.message);
+  } catch (e) {
+    statusEl.textContent = '❌ 保存エラー: ' + e.message;
+  } finally {
+    commitBtn.disabled = false;
+    commitBtn.textContent = '🚀 修正ファイルをGitHubへ一括保存する';
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  initDevConsoleButton();
+  setInterval(initDevConsoleButton, 2000);
+});
