@@ -285,9 +285,10 @@ function changePlayerName() {
   }
   playerName = val || 'ハンター';
   if (document.getElementById('hud-name')) document.getElementById('hud-name').textContent = playerName;
-  triggerAutoSave(true);
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
   showToast('プレイヤー名を変更しました');
 }
+
 
 function updateIconPreview(shouldSave = true) {
   const selChar = document.getElementById('icon-char-sel');

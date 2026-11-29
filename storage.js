@@ -67,8 +67,9 @@ function setSaveBadgeStatus(text, isOk = true) {
 async function syncSaveToCloud(force = false) {
   if (!userId) return;
   const now = Date.now();
-  if (!force && now - lastCloudSaveAt < 8000) return;
+  if (!force && now - lastCloudSaveAt < 2000) return;
   lastCloudSaveAt = now;
+
 
   const payload = buildSavePayload();
   saveToLocalOnly(payload);

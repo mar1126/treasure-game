@@ -122,8 +122,10 @@ function jumpToStageFloor(s, f) {
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
   showToast(`S${s} ${getStageInfo(s).name} ${s}-${f}-1 へ移動しました`);
 }
+
 window.selectStageFloor = jumpToStageFloor;
 window.jumpToStageFloor = jumpToStageFloor;
 

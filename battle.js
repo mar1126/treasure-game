@@ -466,8 +466,9 @@ function handleWaveCleared() {
   if (typeof renderBag === 'function') renderBag();
   if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
   if (typeof updateUI === 'function') updateUI();
-  if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
+
 function updateBattleBarsOnly() {
   for (let i = 0; i < 3; i++) {
     const a = battleAllies[i];

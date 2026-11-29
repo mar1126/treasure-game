@@ -130,10 +130,11 @@ function tryAutoRecruit(enemyObj) {
     captured.push(newMon);
     if (typeof renderCaptured === 'function') renderCaptured();
     if (typeof updateUI === 'function') updateUI();
-    if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
     showToast(`「${newMon.name}」が仲間になった！`);
   }
 }
+
 
 function fixIndicesAfterSplice(removedIdxOrId) {
   if (Array.isArray(party)) {
