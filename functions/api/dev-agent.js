@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（Fuzzy差分パッチ＋安全ガード＋gemini-3.5-flash 優先版）
+// ゲーム内AI開発コンソール API（ハイブリッド高速生成＋アンカーFuzzyパッチ＋安全ガード版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -119,12 +119,12 @@ export async function onRequestPost(context) {
         );
       } else {
         promptLines.push(
-          '【現在のモード：高速差分パッチ生成モード】',
-          '- ファイル全文は出力せず、変更する箇所だけを以下の差分パッチ形式で出力してください。',
+          '【現在のモード：ハイブリッド高速生成モード】',
+          '- index.html や .css ファイル、または新規ファイルは <<<NEW_FILE>>> ... <<<END_NEW_FILE>>> の中に省略なしの全文を出力すること。',
+          '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
+          '- .js ファイルのみ、変更する関数やブロック単位で以下の差分パッチ形式（<<<PATCH>>>）で出力すること。',
           '- 既存のUI、CSS、計算式、関数名、変数名を勝手に変更・削除しないこと。',
-          '- <<<SEARCH>>> には元ファイルに存在するコードと一致する箇所（前後3〜5行を含む）を記載すること。',
-          '- 1ファイル内に複数箇所の変更がある場合は <<<PATCH>>> ... <<<END_PATCH>>> を複数並べること。',
-          '- 新規ファイル作成時のみ <<<NEW_FILE>>> の中に全文を書くこと。',
+          '- <<<SEARCH>>> には元ファイルに存在するコードと一致する連続した3〜8行を記載すること。',
           '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
@@ -134,7 +134,7 @@ export async function onRequestPost(context) {
           '<<<REASON>>>このファイルの変更理由<<<END_REASON>>>',
           '<<<PATCH>>>',
           '<<<SEARCH>>>',
-          '元ファイルの該当コード（前後3〜5行含む）',
+          '元ファイルの該当コード（連続3〜8行）',
           '<<<REPLACE>>>',
           '修正後のコード',
           '<<<END_PATCH>>>',
@@ -443,9 +443,21 @@ function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
       }
     }
     if (matched) {
-      const before = srcLines.slice(0, i);
-      const after = srcLines.slice(i + trimmedSch.length);
-      return [...before, normReplace, ...after].join('\n');
+      return [...srcLines.slice(0, i), normReplace, ...srcLines.slice(i + trimmedSch.length)].join('\n');
+    }
+  }
+
+  if (trimmedSch.length >= 4) {
+    const head1 = trimmedSch.at(0), head2 = trimmedSch.at(1);
+    const tail1 = trimmedSch.at(-2), tail2 = trimmedSch.at(-1);
+    for (let i = 0; i < srcLines.length - 3; i++) {
+      if (srcLines[i].trim() === head1 && srcLines[i + 1].trim() === head2) {
+        for (let k = i + 2; k < Math.min(srcLines.length - 1, i + trimmedSch.length + 15); k++) {
+          if (srcLines[k].trim() === tail1 && srcLines[k + 1].trim() === tail2) {
+            return [...srcLines.slice(0, i), normReplace, ...srcLines.slice(k + 2)].join('\n');
+          }
+        }
+      }
     }
   }
   return null;
