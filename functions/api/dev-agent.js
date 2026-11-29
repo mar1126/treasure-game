@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（REASONタグ完全除去＋ハイブリッド高速生成＋強化安全ガード版）
+// ゲーム内AI開発コンソール API（待ち時間ゼロ4段階モデルリレー＋REASON完全除去＋安全ガード版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -162,43 +162,47 @@ export async function onRequestPost(context) {
         });
       }
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+      const models = [
+        'gemini-4-hydrogen',
+        'gemini-3.8-flash',
+        'gemini-3.5-flash',
+        'gemini-3.5-flash-lite'
+      ];
       let aiJson = null;
       let usedModel = '';
+      const skipNotes = [];
       let lastErr = '';
 
       for (const model of models) {
         const geminiUrl = geminiOrigin + '/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(env.GEMINI_API_KEY.trim());
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const aiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: {
-                maxOutputTokens: 32768
-              }
-            })
-          });
+        const aiRes = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: {
+              maxOutputTokens: 32768,
+              ...(model === 'gemini-4-hydrogen' ? { thinkingConfig: { thinkingLevel: 'low' } } : {})
+            }
+          })
+        });
 
-          if (aiRes.ok) {
-            aiJson = await aiRes.json();
-            usedModel = model;
-            break;
-          }
-          lastErr = await aiRes.text();
-          if (aiRes.status === 503 || aiRes.status === 429) {
-            await new Promise(r => setTimeout(r, 1200));
-            continue;
-          }
+        if (aiRes.ok) {
+          aiJson = await aiRes.json();
+          usedModel = model;
           break;
         }
-        if (aiJson) break;
+        lastErr = await aiRes.text();
+        skipNotes.push(model + '(' + aiRes.status + ')');
       }
 
       if (!aiJson) {
-        return jsonRes({ error: 'Gemini APIエラー: ' + lastErr.slice(0, 180) }, 500);
+        return jsonRes({ error: 'Gemini APIエラー (' + skipNotes.join(' -> ') + '): ' + lastErr.slice(0, 180) }, 500);
       }
+
+      const modelBadge = skipNotes.length > 0
+        ? '【使用モデル: ' + usedModel + ' / スキップ: ' + skipNotes.join(', ') + '】'
+        : '【使用モデル: ' + usedModel + '】';
 
       const candList = Array.isArray(aiJson.candidates) ? aiJson.candidates : [];
       const cand0 = candList.length > 0 ? candList.at(0) : null;
@@ -211,12 +215,12 @@ export async function onRequestPost(context) {
           ok: true,
           scannedCount: validFiles.length,
           usedModel,
-          reply: rawText.trim() + '\n\n【使用モデル: ' + usedModel + '】'
+          reply: rawText.trim() + '\n\n' + modelBadge
         });
       }
 
       const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\S]*?)(?:<<<END_SUMMARY>>>|<<<FILE)/);
-      const summary = (sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました') + ' 【使用モデル: ' + usedModel + '】';
+      const summary = (sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました') + ' ' + modelBadge;
 
       const resultFiles = [];
       const failedFiles = [];
@@ -319,7 +323,7 @@ export async function onRequestPost(context) {
 
       if (resultFiles.length === 0 && failedFiles.length > 0) {
         return jsonRes({
-          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + ' / 使用モデル: ' + usedModel + '）。もう一度生成するか、対象を絞って再試行してください。'
+          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + ' ' + modelBadge + '）。もう一度生成するか、対象を絞って再試行してください。'
         }, 422);
       }
 
