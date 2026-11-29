@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（使用モデル表示＋省略禁止プロンプト＋強化照合版）
+// ゲーム内AI開発コンソール API（REASONタグ完全除去＋ハイブリッド高速生成＋強化安全ガード版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -120,7 +120,8 @@ export async function onRequestPost(context) {
       } else {
         promptLines.push(
           '【現在のモード：ハイブリッド高速生成モード】',
-          '- index.html や .css ファイルはパッチ（<<<PATCH>>>）を使わず、<<<FILE:' + mainRepo + ':index.html>>> と <<<REASON>>>...<<<END_REASON>>> の直下に、先頭から末尾まで省略なしの完全なコードをそのまま出力すること。',
+          '- index.html や .css ファイルはパッチ（<<<PATCH>>>）を使わず、<<<FILE:' + mainRepo + ':index.html>>> の直下に、先頭から末尾まで省略なしの純粋なコードのみをそのまま出力すること。',
+          '- <REASON> や <<<REASON>>> などの理由タグはコード内に絶対に出力しないこと（変更理由は <<<SUMMARY>>> の中にのみ書くこと）。',
           '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
           '- .js ファイルのみ、変更箇所を <<<PATCH>>> <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_PATCH>>> の形式で出力すること。',
           '- 【絶対厳守】<<<SEARCH>>> の中には「// ...」「/* 省略 */」などの省略記号を絶対に書かないこと！元ファイルに実在する連続した3〜6行を一字一句そのままコピーして貼ること。',
@@ -128,10 +129,9 @@ export async function onRequestPost(context) {
           '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
-          '全体の変更要約（日本語）',
+          '全体の変更要約と各ファイルの変更理由（日本語）',
           '<<<END_SUMMARY>>>',
           '<<<FILE:' + mainRepo + ':ファイルパス>>>',
-          '<<<REASON>>>このファイルの変更理由<<<END_REASON>>>',
           '（index.html/cssなら完全な全文コード、.jsなら<<<PATCH>>>ブロック）',
           '<<<END_FILE>>>'
         );
@@ -162,7 +162,7 @@ export async function onRequestPost(context) {
         });
       }
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+      const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
       let aiJson = null;
       let usedModel = '';
       let lastErr = '';
@@ -231,11 +231,12 @@ export async function onRequestPost(context) {
         const fRepo = cleanRepo(rawRepoStr) || mainRepo;
         let bodyText = String(m.at(3) || '');
         let reason = '';
-        const rMatch = bodyText.match(/<<<REASON>>>([\s\S]*?)<<<END_REASON>>>/);
+        const rMatch = bodyText.match(/<{1,3}REASON>{1,3}([\s\S]*?)<{1,3}\/?(?:END_)?REASON>{1,3}/i);
         if (rMatch) {
           reason = rMatch.at(1).trim();
           bodyText = bodyText.replace(rMatch.at(0), '');
         }
+        bodyText = bodyText.replace(/<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '');
 
         const origObj = validFiles.find(vf => vf.repo === fRepo && vf.path === fPath);
         const newFileMatch = bodyText.match(/<<<NEW_FILE>>>([\s\S]*?)(?:<<<END_NEW_FILE>>>|$)/);
@@ -470,7 +471,11 @@ function hasBrokenMarkers(code) {
 }
 
 function stripMdFence(txt) {
-  const lines = String(txt || '').replace(/\r\n/g, '\n').split('\n');
+  const cleaned = String(txt || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/<{1,3}REASON>{1,3}[\s\S]*?<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '')
+    .replace(/<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '');
+  const lines = cleaned.split('\n');
   while (lines.length > 0 && lines.at(0).trim() === '') lines.shift();
   while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop();
   if (lines.length > 0 && lines.at(0).trim().startsWith('```')) lines.shift();
