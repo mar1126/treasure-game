@@ -1,4 +1,4 @@
-// 倉庫(スタック管理)・料理レシピ開発・モンスター逃がし還元・アイテム詳細モーダル (inventory.js)
+// 倉庫(スタック管理)・料理レシピ開発・安全一括逃がし還元・アイテム詳細モーダル (inventory.js)
 var materials = typeof materials === 'object' && materials ? materials : {};
 var unlockedRecipes = Array.isArray(unlockedRecipes) ? unlockedRecipes : [];
 var recipeLevels = typeof recipeLevels === 'object' && recipeLevels ? recipeLevels : {};
@@ -13,37 +13,37 @@ const RARITY_STYLES = {
 
 const ITEM_MASTER = {
   // === 食材・調理素材 (food) ===
-  slime_jelly:   { id: 'slime_jelly',   cat: 'food',     rarity: 'N',  name: 'ぷるぷるスライムゼリー',   icon: '🍮', assetKey: 'item_slime_jelly',   desc: 'ひんやり甘い不思議なゼリー。人気スイーツの主原料。', source: '低層スライム系撃破 / モンスター逃がし' },
-  fresh_meat:    { id: 'fresh_meat',    cat: 'food',     rarity: 'N',  name: '新鮮な野獣の赤身肉',     icon: '🥩', assetKey: 'item_fresh_meat',    desc: '噛むほどに肉汁があふれる極上の赤身肉。', source: '獣系モンスター撃破 / モンスター逃がし' },
-  forest_herb:   { id: 'forest_herb',   cat: 'food',     rarity: 'N',  name: '香り高い森の薬草',       icon: '🌿', assetKey: 'item_forest_herb',   desc: '料理の臭みを消し、芳醇な香りを引き出すハーブ。', source: '植物・妖精系撃破 / モンスター逃がし' },
-  honey_nectar:  { id: 'honey_nectar',  cat: 'food',     rarity: 'R',  name: '黄金の森の濃厚ハチミツ', icon: '🍯', assetKey: 'item_honey_nectar',  desc: 'とろりと濃厚で気品ある甘さの天然ハチミツ。', source: '中層モンスター撃破 / モンスター逃がし' },
-  fire_spice:    { id: 'fire_spice',    cat: 'food',     rarity: 'R',  name: '灼熱の炎竜スパイス',     icon: '🌶️', assetKey: 'item_fire_spice',    desc: '体が芯から熱くなる希少な香辛料。火力と闘志を高める。', source: '炎・竜族系撃破 / モンスター逃がし' },
-  star_sugar:    { id: 'star_sugar',    cat: 'food',     rarity: 'SR', name: '星屑の結晶シュガー',     icon: '✨', assetKey: 'item_star_sugar',    desc: '夜空の魔力を閉じ込めたキラキラ光る魔法の砂糖。', source: '高層モンスター・ボス撃破 / 高レア逃がし' },
-  dragon_sirloin:{ id: 'dragon_sirloin',cat: 'food',     rarity: 'UR', name: '古竜の特選霜降り肉',     icon: '🍖', assetKey: 'item_dragon_sirloin',desc: '伝説の古竜からわずかしか取れない最高級霜降り肉。', source: '高難度ボス撃破 / UR・SR逃がし' },
+  slime_jelly:   { id: 'slime_jelly',   cat: 'food',     rarity: 'N',  name: 'スライムゼリー',   icon: '🍮', assetKey: 'item_slime_jelly',   desc: 'ひんやり甘い不思議なゼリー。酒場スイーツの主原料。', source: '低層スライム系撃破 / モンスター逃がし' },
+  fresh_meat:    { id: 'fresh_meat',    cat: 'food',     rarity: 'N',  name: '魔獣の赤身肉',     icon: '🥩', assetKey: 'item_fresh_meat',    desc: '噛むほどに肉汁があふれる新鮮な魔獣の赤身肉。', source: '獣系モンスター撃破 / モンスター逃がし' },
+  forest_herb:   { id: 'forest_herb',   cat: 'food',     rarity: 'N',  name: '森の薬草',         icon: '🌿', assetKey: 'item_forest_herb',   desc: '料理の臭みを消し、さわやかな香りを引き出す薬草。', source: '植物・妖精系撃破 / モンスター逃がし' },
+  honey_nectar:  { id: 'honey_nectar',  cat: 'food',     rarity: 'R',  name: '妖精の森のハチミツ',icon: '🍯', assetKey: 'item_honey_nectar',  desc: 'とろりと濃厚でやさしい甘さの黄金ハチミツ。', source: '中層モンスター撃破 / モンスター逃がし' },
+  fire_spice:    { id: 'fire_spice',    cat: 'food',     rarity: 'R',  name: '火竜のスパイス',   icon: '🌶️', assetKey: 'item_fire_spice',    desc: '体が芯から熱くなる希少な香辛料。闘志を高める。', source: '炎・竜族系撃破 / モンスター逃がし' },
+  star_sugar:    { id: 'star_sugar',    cat: 'food',     rarity: 'SR', name: '星屑の角砂糖',     icon: '✨', assetKey: 'item_star_sugar',    desc: '夜空の魔力を閉じ込めたキラキラ光る魔法の砂糖。', source: '高層モンスター・ボス撃破 / 育成モンスター逃がし' },
+  dragon_sirloin:{ id: 'dragon_sirloin',cat: 'food',     rarity: 'UR', name: '古竜の霜降り肉',   icon: '🍖', assetKey: 'item_dragon_sirloin',desc: '伝説の古竜から取れる最高級の霜降り肉。', source: '高難度ボス撃破 / 高Lvモンスター逃がし' },
 
   // === 戦車・強化素材 (material) ===
-  iron_scrap:    { id: 'iron_scrap',    cat: 'material', rarity: 'N',  name: '精錬鉄の装甲板',         icon: '🔩', assetKey: 'item_iron_scrap',    desc: '戦車パーツや武具の補強に使われる丈夫な鉄材。', source: '物質・ゴーレム系撃破 / モンスター逃がし' },
-  magic_gear:    { id: 'magic_gear',    cat: 'material', rarity: 'R',  name: '古代魔導の歯車',         icon: '⚙️', assetKey: 'item_magic_gear',    desc: '魔力で永久に回転し続ける精密な古代パーツ。', source: '遺跡系モンスター撃破 / モンスター逃がし' },
-  mithril_ore:   { id: 'mithril_ore',   cat: 'material', rarity: 'SR', name: 'ミスリル銀鉱石',         icon: '💠', assetKey: 'item_mithril_ore',   desc: '軽さと強靭さを兼ね備えた伝説の銀鉱石。', source: '深層モンスター・ボス撃破' },
-  orichalcum:    { id: 'orichalcum',    cat: 'material', rarity: 'UR', name: 'オリハルコンの結晶',     icon: '🔶', assetKey: 'item_orichalcum',    desc: '神代の技術でしか加工できない究極の超金属。', source: '大ボス撃破 / URモンスター逃がし' },
+  iron_scrap:    { id: 'iron_scrap',    cat: 'material', rarity: 'N',  name: '精錬鉄の装甲板',   icon: '🔩', assetKey: 'item_iron_scrap',    desc: '戦車パーツや武具の補強に使われる丈夫な鉄材。', source: '物質・ゴーレム系撃破 / モンスター逃がし' },
+  magic_gear:    { id: 'magic_gear',    cat: 'material', rarity: 'R',  name: '古代魔導の歯車',   icon: '⚙️', assetKey: 'item_magic_gear',    desc: '魔力で回転し続ける精密な古代パーツ。', source: '遺跡系モンスター撃破 / モンスター逃がし' },
+  mithril_ore:   { id: 'mithril_ore',   cat: 'material', rarity: 'SR', name: 'ミスリル銀鉱石',   icon: '💠', assetKey: 'item_mithril_ore',   desc: '軽さと強靭さを兼ね備えた伝説の銀鉱石。', source: '深層モンスター・ボス撃破' },
+  orichalcum:    { id: 'orichalcum',    cat: 'material', rarity: 'UR', name: 'オリハルコン結晶', icon: '🔶', assetKey: 'item_orichalcum',    desc: '神代の技術で加工される希少な超金属の結晶。', source: '大ボス撃破 / 高Lvモンスター逃がし' },
 
   // === 古代アーティファクト・遺物 (artifact) ===
-  art_silver_fork: { id: 'art_silver_fork', cat: 'artifact', rarity: 'R',  name: '美食王の銀フォーク',   icon: '🍴', assetKey: 'art_silver_fork', desc: '酒場での食事満足度を高め、酒場収益を底上げする銀食器。', effectDesc: '酒場収益 +15% / 獲得G +5%', source: 'ステージ3以降のボス撃破' },
-  art_crimson_fang:{ id: 'art_crimson_fang',cat: 'artifact', rarity: 'SR', name: '紅蓮竜の逆鱗お守り',   icon: '🐉', assetKey: 'art_crimson_fang',desc: '燃え盛る竜の闘気を宿した秘宝。味方全体の攻撃力を高める。', effectDesc: '味方全体 攻撃力 +12%', source: 'ステージ5以降のボス撃破' },
-  art_aegis_crest: { id: 'art_aegis_crest', cat: 'artifact', rarity: 'SR', name: '守護聖女の黄金紋章',   icon: '🛡️', assetKey: 'art_aegis_crest', desc: '聖なる加護でパーティ全体の生命力を大きく引き上げる紋章。', effectDesc: '味方全体 最大HP +15%', source: 'ステージ6以降のボス撃破' },
-  art_crown_chalice:{id: 'art_crown_chalice',cat:'artifact', rarity: 'UR', name: '覇王の無限聖杯',       icon: '🏆', assetKey: 'art_crown_chalice',desc: '尽きることのない富と栄光をもたらす伝説の聖杯。', effectDesc: '獲得G +25% / 獲得EXP +20% / 全ステ +8%', source: 'ステージ8以降のボス極低確率ドロップ' },
+  art_silver_fork: { id: 'art_silver_fork', cat: 'artifact', rarity: 'R',  name: '美食王の銀フォーク', icon: '🍴', assetKey: 'art_silver_fork', desc: '酒場の食事満足度を高め、収益を底上げする銀食器。', effectDesc: '酒場収益 +15% / 獲得G +5%', source: 'ステージ3以降のボス撃破' },
+  art_crimson_fang:{ id: 'art_crimson_fang',cat: 'artifact', rarity: 'SR', name: '紅蓮竜のお守り',     icon: '🐉', assetKey: 'art_crimson_fang',desc: '竜の闘気を宿した古いお守り。味方全体の攻撃力を高める。', effectDesc: '味方全体 攻撃力 +12%', source: 'ステージ5以降のボス撃破' },
+  art_aegis_crest: { id: 'art_aegis_crest', cat: 'artifact', rarity: 'SR', name: '守護聖女の紋章',     icon: '🛡️', assetKey: 'art_aegis_crest', desc: '聖なる加護で味方全体の最大HPを引き上げる紋章。', effectDesc: '味方全体 最大HP +15%', source: 'ステージ6以降のボス撃破' },
+  art_crown_chalice:{id: 'art_crown_chalice',cat:'artifact', rarity: 'UR', name: '覇王の聖杯',         icon: '🏆', assetKey: 'art_crown_chalice',desc: '豊かな実りと栄光をもたらす伝説の聖杯。', effectDesc: '獲得G +25% / 獲得EXP +20% / 全ステ +8%', source: 'ステージ8以降のボス極低確率ドロップ' },
 
   // === 貴重品・秘伝書 (precious) ===
-  gourmet_notes: { id: 'gourmet_notes', cat: 'precious', rarity: 'SR', name: '宮廷料理長の秘伝ノート', icon: '📕', assetKey: 'item_gourmet_notes', desc: '失われた名物レシピのヒントが記された貴重な料理書。', effectDesc: '所持しているだけで料理開発コスト -10%', source: 'モンスター逃がし時の稀な発見 / ボス報酬' }
+  gourmet_notes: { id: 'gourmet_notes', cat: 'precious', rarity: 'SR', name: '料理長の秘伝書',   icon: '📕', assetKey: 'item_gourmet_notes', desc: '名物料理のレシピが記された貴重な料理書。', effectDesc: '所持しているだけで料理開発コスト -10%', source: 'モンスター逃がし時の稀な発見 / ボス報酬' }
 };
 
 const TAVERN_RECIPES = [
   {
     id: 'rec_slime_pudding',
-    name: '極上スライムプリン',
+    name: 'スライムプリン',
     icon: '🍮',
     rarity: 'N',
-    desc: 'ぷるぷるゼリーに薬草の香りを添えた酒場一番人気の甘味。',
+    desc: 'ゼリーに薬草の香りを添えた酒場一番人気の甘味。',
     req: { slime_jelly: 3, forest_herb: 1 },
     baseGold: 150,
     gpsBonus: 25,
@@ -51,11 +51,11 @@ const TAVERN_RECIPES = [
     buff: { gps: 25, goldPct: 5, expPct: 0, atkPct: 0, hpPct: 0 }
   },
   {
-    id: 'rec_herb_steak',
-    name: '森の香草ビーフステーキ',
-    icon: '🥩',
+    id: 'rec_herb_stew',
+    name: 'ハーブシチュー',
+    icon: '🍲',
     rarity: 'R',
-    desc: '新鮮な赤身肉を香り高い薬草で焼き上げたスタミナ満点料理。',
+    desc: '魔獣の赤身肉と薬草をじっくり煮込んだ温かいシチュー。',
     req: { fresh_meat: 3, forest_herb: 2 },
     baseGold: 450,
     gpsBonus: 70,
@@ -64,10 +64,10 @@ const TAVERN_RECIPES = [
   },
   {
     id: 'rec_honey_mead',
-    name: '黄金ハチミツの芳醇エール',
+    name: 'ハニーミード',
     icon: '🍺',
     rarity: 'R',
-    desc: '濃厚ハチミツを発酵させた冒険者たちが愛してやまない美酒。',
+    desc: '妖精の森のハチミツを発酵させた冒険者定番の蜂蜜酒。',
     req: { honey_nectar: 2, slime_jelly: 2 },
     baseGold: 900,
     gpsBonus: 150,
@@ -76,10 +76,10 @@ const TAVERN_RECIPES = [
   },
   {
     id: 'rec_flame_curry',
-    name: '炎竜スパイスの激辛カレー',
+    name: 'スパイシーカレー',
     icon: '🍛',
     rarity: 'SR',
-    desc: '一口食べれば闘志が爆発する秘伝のスパイスカレー。',
+    desc: '火竜のスパイスを効かせた闘志あふれる秘伝カレー。',
     req: { fire_spice: 2, fresh_meat: 4, honey_nectar: 1 },
     baseGold: 2400,
     gpsBonus: 380,
@@ -88,10 +88,10 @@ const TAVERN_RECIPES = [
   },
   {
     id: 'rec_star_parfait',
-    name: '星屑シュガーの銀河パフェ',
+    name: 'スターパフェ',
     icon: '🍨',
     rarity: 'SR',
-    desc: '宝石のように輝く星屑シュガーを贅沢に使った夢のデザート。',
+    desc: '星屑の角砂糖とゼリーを重ねた魔法のデザート。',
     req: { star_sugar: 2, honey_nectar: 2, slime_jelly: 3 },
     baseGold: 5500,
     gpsBonus: 850,
@@ -99,11 +99,11 @@ const TAVERN_RECIPES = [
     buff: { gps: 850, goldPct: 15, expPct: 15, atkPct: 0, hpPct: 0 }
   },
   {
-    id: 'rec_dragon_feast',
-    name: '古竜霜降り肉の王宮フルコース',
-    icon: '👑',
+    id: 'rec_dragon_pie',
+    name: 'ドラゴンパイ',
+    icon: '🥧',
     rarity: 'UR',
-    desc: '伝説の古竜肉と星屑の結晶を用いた、王国最高峰の究極料理。',
+    desc: '古竜の霜降り肉とスパイスをサクサクの生地で包み焼きにした王宮仕立てのミートパイ。',
     req: { dragon_sirloin: 1, star_sugar: 2, fire_spice: 2 },
     baseGold: 15000,
     gpsBonus: 2500,
@@ -111,6 +111,39 @@ const TAVERN_RECIPES = [
     buff: { gps: 2500, goldPct: 15, expPct: 15, atkPct: 15, hpPct: 15 }
   }
 ];
+function getOwnedMonstersSafe() {
+  if (typeof ownedMonsters !== 'undefined' && Array.isArray(ownedMonsters)) return ownedMonsters;
+  if (typeof monsters !== 'undefined' && Array.isArray(monsters)) return monsters;
+  if (typeof myMonsters !== 'undefined' && Array.isArray(myMonsters)) return myMonsters;
+  return [];
+}
+
+function isMonsterProtectedFromRelease(mon) {
+  if (!mon || !mon.uid) return true;
+  const uid = mon.uid;
+  if (mon.locked || mon.isLocked) return true;
+  if (mon.inTraining || mon.inCafe || mon.inTavern) return true;
+
+  // パーティ編成中
+  if (typeof partyUids !== 'undefined' && Array.isArray(partyUids) && partyUids.includes(uid)) return true;
+
+  // 訓練場配置中（配列・スロットオブジェクト両対応）
+  if (typeof trainingUids !== 'undefined' && Array.isArray(trainingUids) && trainingUids.includes(uid)) return true;
+  if (typeof trainingSlots !== 'undefined' && Array.isArray(trainingSlots)) {
+    if (trainingSlots.some(s => s && (s === uid || s.uid === uid || s.monUid === uid))) return true;
+  }
+
+  // 酒場配置中（スタッフ配列・スロット両対応）
+  if (typeof cafeStaffUids !== 'undefined' && Array.isArray(cafeStaffUids) && cafeStaffUids.includes(uid)) return true;
+  if (typeof tavernStaffUids !== 'undefined' && Array.isArray(tavernStaffUids) && tavernStaffUids.includes(uid)) return true;
+  if (typeof cafeUids !== 'undefined' && Array.isArray(cafeUids) && cafeUids.includes(uid)) return true;
+  if (typeof cafeSlots !== 'undefined' && Array.isArray(cafeSlots)) {
+    if (cafeSlots.some(s => s && (s === uid || s.uid === uid || s.monUid === uid))) return true;
+  }
+
+  return false;
+}
+
 function addMaterial(itemId, count = 1) {
   if (!ITEM_MASTER[itemId] || count <= 0) return;
   if (!materials || typeof materials !== 'object') materials = {};
@@ -146,7 +179,6 @@ function grantBattleLoot(stageNum, floorNum, isBoss) {
   const drops = [];
   if (!isBoss && Math.random() > 0.38) return drops;
 
-  // ステージに応じた食材・強化素材ドロップ
   const pool = [];
   if (stageNum <= 2) {
     pool.push('slime_jelly', 'slime_jelly', 'fresh_meat', 'forest_herb', 'iron_scrap');
@@ -164,17 +196,16 @@ function grantBattleLoot(stageNum, floorNum, isBoss) {
   const item = ITEM_MASTER[pickId];
   drops.push(`${item.icon}${item.name}×${qty}`);
 
-  // ボス撃破時はレシピ発見またはアーティファクト獲得チャンス
+  // ボス撃破時はレシピ発見またはアーティファクト超低確率ドロップ
   if (isBoss) {
     const locked = TAVERN_RECIPES.filter(r => !(unlockedRecipes || []).includes(r.id));
     if (locked.length > 0 && Math.random() < 0.25) {
-      const rec = locked[0];
+      const rec = locked[Math.floor(Math.random() * locked.length)];
       unlockRecipe(rec.id);
       drops.push(`📜新レシピ「${rec.name}」`);
     }
 
-    // アーティファクトドロップ（未所持のもの優先）
-    if (stageNum >= 3 && Math.random() < 0.12) {
+    if (stageNum >= 3 && Math.random() < 0.06) {
       const artPool = ['art_silver_fork'];
       if (stageNum >= 5) artPool.push('art_crimson_fang');
       if (stageNum >= 6) artPool.push('art_aegis_crest');
@@ -192,52 +223,57 @@ function grantBattleLoot(stageNum, floorNum, isBoss) {
   return drops;
 }
 
-// モンスターを野に還す（逃がす）際の素材還元＆レシピひらめき処理
+// モンスターを野に還す（逃がす）際の素材還元＆レシピひらめき処理（Lv・+値・種族ベース）
 function releaseMonsterForMaterials(uid, skipConfirm = false) {
-  const idx = (typeof ownedMonsters !== 'undefined' ? ownedMonsters : []).findIndex(m => m.uid === uid);
+  const list = getOwnedMonstersSafe();
+  const idx = list.findIndex(m => m.uid === uid);
   if (idx === -1) return;
-  const mon = ownedMonsters[idx];
-  const base = (typeof MONSTER_MASTER !== 'undefined' ? MONSTER_MASTER[mon.id] : null) || { name: 'モンスター', rarity: 'N', race: 'スライム' };
+  const mon = list[idx];
+  const base = (typeof MONSTER_MASTER !== 'undefined' ? MONSTER_MASTER[mon.id] : null) || { name: 'モンスター', race: 'スライム' };
 
-  if (typeof partyUids !== 'undefined' && partyUids.includes(uid)) {
-    return alert('パーティ編成中のモンスターは逃がせません！先に編成から外してください。');
-  }
-  if (!skipConfirm && !confirm(`「${base.name} (Lv.${mon.level})」を自然へ還しますか？\n※モンスターはいなくなりますが、お礼に料理食材や強化素材を入手します。`)) {
+  if (isMonsterProtectedFromRelease(mon)) {
+    if (!skipConfirm) {
+      alert('パーティ編成中・訓練場内・酒場配置中・ロック中のモンスターは逃がせません！');
+    }
     return;
   }
 
-  ownedMonsters.splice(idx, 1);
+  const monLv = Math.max(1, Number(mon.level) || 1);
+  const plusVal = Math.max(0, Number(mon.plus || mon.plusValue) || 0);
+
+  if (!skipConfirm && !confirm(`「${base.name} (Lv.${monLv}${plusVal > 0 ? ' +' + plusVal : ''})」を自然へ還しますか？\n※モンスターはいなくなりますが、お礼に料理食材や強化素材を入手します。`)) {
+    return;
+  }
+
+  list.splice(idx, 1);
   if (typeof selectedMonsterUid !== 'undefined' && selectedMonsterUid === uid) {
     selectedMonsterUid = null;
   }
 
-  const rarity = base.rarity || 'N';
   const race = String(base.race || '');
   const gained = [];
 
-  // 種族とレア度に応じた素材還元
   let primaryItem = 'slime_jelly';
   if (race.includes('獣') || race.includes('鳥')) primaryItem = 'fresh_meat';
   else if (race.includes('植物') || race.includes('妖精')) primaryItem = 'forest_herb';
   else if (race.includes('物質') || race.includes('機械')) primaryItem = 'iron_scrap';
   else if (race.includes('竜') || race.includes('悪魔')) primaryItem = 'fire_spice';
 
-  const baseCount = rarity === 'UR' ? 4 : rarity === 'SR' ? 3 : rarity === 'R' ? 2 : 1;
+  const baseCount = Math.min(5, 1 + Math.floor(monLv / 10) + Math.floor(plusVal / 5));
   addMaterial(primaryItem, baseCount);
   gained.push(`${ITEM_MASTER[primaryItem].name}×${baseCount}`);
 
-  if (rarity === 'R' || rarity === 'SR' || rarity === 'UR') {
-    const subItem = rarity === 'UR' ? 'dragon_sirloin' : rarity === 'SR' ? 'star_sugar' : 'honey_nectar';
+  if (monLv >= 10 || plusVal >= 3) {
+    const subItem = (monLv >= 30 || plusVal >= 10) ? 'dragon_sirloin' : (monLv >= 20 || plusVal >= 5) ? 'star_sugar' : 'honey_nectar';
     addMaterial(subItem, 1);
     gained.push(`${ITEM_MASTER[subItem].name}×1`);
   }
 
-  // レア以上のモンスターを逃がすと新料理レシピをひらめくことがある
   let recipeNotice = '';
   const locked = TAVERN_RECIPES.filter(r => !(unlockedRecipes || []).includes(r.id));
-  const inspireChance = rarity === 'UR' ? 0.65 : rarity === 'SR' ? 0.35 : rarity === 'R' ? 0.15 : 0.05;
+  const inspireChance = Math.min(0.6, 0.08 + monLv * 0.01 + plusVal * 0.02);
   if (locked.length > 0 && Math.random() < inspireChance) {
-    const rec = locked[0];
+    const rec = locked[Math.floor(Math.random() * locked.length)];
     unlockRecipe(rec.id);
     recipeNotice = `\n💡 ひらめき！新メニュー「${rec.name}」のレシピを解放しました！`;
   }
@@ -254,7 +290,6 @@ function releaseMonsterForMaterials(uid, skipConfirm = false) {
   return gained;
 }
 
-// 選択中のモンスターを倉庫/一覧から直接逃がすボタン用
 function releaseSelectedMonster() {
   if (typeof selectedMonsterUid === 'undefined' || !selectedMonsterUid) {
     return alert('逃がすモンスターを選択してください');
@@ -262,23 +297,27 @@ function releaseSelectedMonster() {
   releaseMonsterForMaterials(selectedMonsterUid, false);
 }
 
-// パーティ外の低レアモンスター一括逃がし機能
+// パーティ外・訓練場外・酒場外・未ロック・Lv.1 かつ +値0 のモンスターのみ安全に一括逃がし
 function bulkReleaseLowRarityMonsters() {
-  if (typeof ownedMonsters === 'undefined') return;
-  const targets = ownedMonsters.filter(m => {
-    if (typeof partyUids !== 'undefined' && partyUids.includes(m.uid)) return false;
-    const base = (typeof MONSTER_MASTER !== 'undefined' ? MONSTER_MASTER[m.id] : null);
-    return base && (base.rarity === 'N' || base.rarity === 'R');
+  const list = getOwnedMonstersSafe();
+  if (list.length === 0) {
+    return alert('所持しているモンスターがいません。');
+  }
+  const targets = list.filter(m => {
+    if (isMonsterProtectedFromRelease(m)) return false;
+    const lv = Math.max(1, Number(m.level) || 1);
+    const plus = Math.max(0, Number(m.plus || m.plusValue) || 0);
+    return lv === 1 && plus === 0;
   });
   if (targets.length === 0) {
-    return alert('パーティ外に一括で逃がせる N / R モンスターがいません。');
+    return alert('一括で逃がせる「Lv.1 かつ +0（パーティ・訓練場・酒場・ロック外）」のモンスターがいません。');
   }
-  if (!confirm(`パーティ外の N・R モンスター（合計 ${targets.length}体）をまとめて自然へ還し、食材・素材に還元しますか？`)) {
+  if (!confirm(`未配置・未育成のモンスター（Lv.1・+0 のみ／合計 ${targets.length}体）をまとめて自然へ還し、食材・素材に還元しますか？\n※パーティ・訓練場・酒場配置中・ロック中・Lv.2以上・+1以上はすべて除外されます。`)) {
     return;
   }
   const uids = targets.map(t => t.uid);
   uids.forEach(uid => releaseMonsterForMaterials(uid, true));
-  alert(`🌿 ${uids.length}体のモンスターを自然へ還し、大量の素材を獲得しました！\n倉庫タブと酒場メニュー開発を確認してください。`);
+  alert(`🌿 ${uids.length}体のモンスター（Lv.1・+0）を自然へ還し、素材を獲得しました！`);
 }
 // 酒場レシピ＆アーティファクトの合計バフ算出
 function getTavernRecipeBonus() {
@@ -472,7 +511,7 @@ function closeItemDetailModal() {
   if (modal) modal.style.display = 'none';
 }
 
-// 倉庫タブの描画（種類別サブタブ・スタック表示・モンスター一括逃がし）
+// 倉庫タブの描画（種類別サブタブ・スタック表示・安全一括逃がし）
 function renderBag() {
   const listEl = document.getElementById('bag-materials-list');
   if (!listEl) return;
@@ -492,10 +531,10 @@ function renderBag() {
         </button>
       `).join('')}
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 8px;margin-bottom:8px;">
-      <span style="font-size:10px;color:#166534;">🌿 余ったモンスターを野に還して食材＆レシピを獲得</span>
+    <div style="display:flex;justify-content:space-between;align-items:center;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 8px;margin-bottom:8px;gap:6px;">
+      <span style="font-size:10px;color:#166534;">🌿 未配置・未保護の Lv.1（+0のみ）を野に還して素材獲得</span>
       <button onclick="bulkReleaseLowRarityMonsters()" style="padding:4px 8px;border-radius:6px;border:none;background:#16a34a;color:#fff;font-size:10px;font-weight:bold;cursor:pointer;white-space:nowrap;">
-        N/R一括逃がし
+        Lv.1・+0一括逃がし
       </button>
     </div>
   `;
