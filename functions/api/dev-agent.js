@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（index.html直接全文＋JS高速差分パッチ＋強化安全ガード版）
+// ゲーム内AI開発コンソール API（使用モデル表示＋省略禁止プロンプト＋強化照合版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -123,7 +123,8 @@ export async function onRequestPost(context) {
           '- index.html や .css ファイルはパッチ（<<<PATCH>>>）を使わず、<<<FILE:' + mainRepo + ':index.html>>> と <<<REASON>>>...<<<END_REASON>>> の直下に、先頭から末尾まで省略なしの完全なコードをそのまま出力すること。',
           '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
           '- .js ファイルのみ、変更箇所を <<<PATCH>>> <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_PATCH>>> の形式で出力すること。',
-          '- 既存のUI、CSS、計算式、関数名、変数名を勝手に変更・削除しないこと。',
+          '- 【絶対厳守】<<<SEARCH>>> の中には「// ...」「/* 省略 */」などの省略記号を絶対に書かないこと！元ファイルに実在する連続した3〜6行を一字一句そのままコピーして貼ること。',
+          '- 【絶対厳守】1回の生成で変更する .js ファイルは重要な1〜2ファイルに厳選し、既存関数や変数を勝手に削除しないこと。',
           '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
@@ -163,6 +164,7 @@ export async function onRequestPost(context) {
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
       const models = ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
       let aiJson = null;
+      let usedModel = '';
       let lastErr = '';
 
       for (const model of models) {
@@ -181,6 +183,7 @@ export async function onRequestPost(context) {
 
           if (aiRes.ok) {
             aiJson = await aiRes.json();
+            usedModel = model;
             break;
           }
           lastErr = await aiRes.text();
@@ -207,12 +210,13 @@ export async function onRequestPost(context) {
         return jsonRes({
           ok: true,
           scannedCount: validFiles.length,
-          reply: rawText.trim()
+          usedModel,
+          reply: rawText.trim() + '\n\n【使用モデル: ' + usedModel + '】'
         });
       }
 
       const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\S]*?)(?:<<<END_SUMMARY>>>|<<<FILE)/);
-      const summary = sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました';
+      const summary = (sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました') + ' 【使用モデル: ' + usedModel + '】';
 
       const resultFiles = [];
       const failedFiles = [];
@@ -314,13 +318,14 @@ export async function onRequestPost(context) {
 
       if (resultFiles.length === 0 && failedFiles.length > 0) {
         return jsonRes({
-          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + '）。もう一度生成するか、対象を絞って再試行してください。'
+          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + ' / 使用モデル: ' + usedModel + '）。もう一度生成するか、対象を絞って再試行してください。'
         }, 422);
       }
 
       return jsonRes({
         ok: true,
         scannedCount: validFiles.length,
+        usedModel,
         summary: failedFiles.length > 0
           ? summary + '\n（※安全チェック不一致のためスキップ: ' + failedFiles.join(', ') + '）'
           : summary,
@@ -422,11 +427,13 @@ function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
   while (schLines.length > 0 && schLines.at(-1).trim() === '') schLines.pop();
   if (schLines.length === 0) return null;
 
-  const trimmedSch = schLines.map(l => l.trim());
+  const normLine = l => l.trim().replace(/\s+/g, ' ');
+  const trimmedSch = schLines.map(normLine);
+
   for (let i = 0; i <= srcLines.length - trimmedSch.length; i++) {
     let matched = true;
     for (let j = 0; j < trimmedSch.length; j++) {
-      if (srcLines[i + j].trim() !== trimmedSch[j]) {
+      if (normLine(srcLines[i + j]) !== trimmedSch[j]) {
         matched = false;
         break;
       }
@@ -440,9 +447,9 @@ function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
     const head1 = trimmedSch.at(0), head2 = trimmedSch.at(1);
     const tail1 = trimmedSch.at(-2), tail2 = trimmedSch.at(-1);
     for (let i = 0; i < srcLines.length - 3; i++) {
-      if (srcLines[i].trim() === head1 && srcLines[i + 1].trim() === head2) {
-        for (let k = i + 2; k < Math.min(srcLines.length - 1, i + trimmedSch.length + 15); k++) {
-          if (srcLines[k].trim() === tail1 && srcLines[k + 1].trim() === tail2) {
+      if (normLine(srcLines[i]) === head1 && normLine(srcLines[i + 1]) === head2) {
+        for (let k = i + 2; k < Math.min(srcLines.length - 1, i + trimmedSch.length + 25); k++) {
+          if (normLine(srcLines[k]) === tail1 && normLine(srcLines[k + 1]) === tail2) {
             return [...srcLines.slice(0, i), normReplace, ...srcLines.slice(k + 2)].join('\n');
           }
         }
