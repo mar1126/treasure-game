@@ -152,7 +152,8 @@ export async function onRequestPost({ request, env }) {
         ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
         : type === 'stamp'
         ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
-        : "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime character illustration. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).";
+        : "You are the chief 2D monster designer for a popular Japanese mobile JRPG. Translate the user's Japanese instructions into concrete English visual tags. STRICTLY FORBIDDEN: Western realism, 3D rendering, heavy painting, gritty sketch style. MANDATORY: Japanese anime art style, clean bold outlines, vibrant cel-shading, charming and catchy monster collection RPG design. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).";
+
 
       const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''} (Species: ${species})`;
 
@@ -179,8 +180,9 @@ export async function onRequestPost({ request, env }) {
     } else if (type === 'stamp') {
       finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background`;
     } else {
-      finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, solid pure white background`;
+      finalPrompt = `masterpiece, best quality, Japanese mobile RPG anime art style, clean vector line art, vibrant cel-shaded colors, high-end 2d game illustration, charming monster design, ${optimizedPrompt || rawPrompt}, solid pure white background`;
     }
+
 
     if (!env.AI) {
       return new Response(JSON.stringify({ error: "AIバインディング(env.AI)が未設定です" }), { status: 500, headers: { "Content-Type": "application/json" } });
