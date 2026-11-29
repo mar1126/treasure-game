@@ -13,16 +13,48 @@ export async function onRequestPost(context) {
       return Response.json({ error: 'AIバインディング(env.AI)が未設定です' }, { status: 500 });
     }
 
-    let finalPrompt = `cute vibrant 2d game character illustration, ${rawPrompt}, clean background, high quality`;
+    let optimizedPrompt = '';
+    if (env.GEMINI_API_KEY) {
+      try {
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
+        const systemInstruction = type === 'bg'
+          ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
+          : type === 'stamp'
+          ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
+          : "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime character illustration. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).";
+
+        const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''}`;
+
+        const geminiRes = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }] }]
+          })
+        });
+        if (geminiRes.ok) {
+          const gemData = await geminiRes.json();
+          const translated = gemData?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (translated) {
+            optimizedPrompt = translated.trim().replace(/^["']|["']$/g, '');
+          }
+        }
+      } catch (e) {}
+    }
+
+    let finalPrompt = '';
     if (type === 'bg') {
-      finalPrompt = `beautiful 2d fantasy game background art, ${rawPrompt}, vibrant colors, no text`;
+      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
     } else if (type === 'stamp') {
-      finalPrompt = `cute chibi sticker illustration, expressive pose, ${rawPrompt}${stampText ? `, text "${stampText}"` : ''}, white outline, clean background`;
+      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background`;
+    } else {
+      finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, clean background, high quality, JRPG anime art style`;
     }
 
     const aiRes = await env.AI.run('@cf/bytedance/stable-diffusion-xl-lightning', {
       prompt: finalPrompt
     });
+
 
     // バイナリ(ReadableStream / Uint8Array)とJSON({ image })の両方に対応
     let base64Str = '';
