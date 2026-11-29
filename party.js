@@ -214,8 +214,10 @@ function renderParty() {
 }
 
 function removeFromParty(slotIdx) {
-  if (!Array.isArray(party)) return;
-  party[slotIdx] = null;
+  if (!Array.isArray(party)) party = [null, null, null];
+  if (slotIdx >= 0 && slotIdx < party.length) {
+    party[slotIdx] = null;
+  }
   if (!state?.inBattle) resetBattleAllies();
   renderParty();
   renderCaptured();
@@ -226,15 +228,18 @@ function renderTraining() {
   const box = document.getElementById('training-slots');
   if (!box) return;
   const maxSlots = getTrainingCap();
+  if (!Array.isArray(trainingSlots)) trainingSlots = new Array(maxSlots).fill(null);
+  while (trainingSlots.length < maxSlots) trainingSlots.push(null);
+
   const countEl = document.getElementById('train-count-disp') || document.getElementById('training-count-disp') || document.getElementById('training-count');
   if (countEl) {
-    const activeCnt = (trainingSlots || []).slice(0, maxSlots).filter(v => v !== null && v !== undefined).length;
+    const activeCnt = trainingSlots.slice(0, maxSlots).filter(v => v !== null && v !== undefined).length;
     countEl.textContent = `${activeCnt}/${maxSlots}`;
   }
 
   let html = '';
   for (let i = 0; i < maxSlots; i++) {
-    const val = (trainingSlots || [])[i];
+    const val = trainingSlots[i];
     const m = (val !== null && val !== undefined) ? ((captured || []).find(x => x && (x.id === val || captured.indexOf(x) === val))) : null;
     if (m) {
       const disp = getMonsterVisual(m);
@@ -260,7 +265,9 @@ function renderTraining() {
 
 function removeFromTraining(slotIdx) {
   if (!Array.isArray(trainingSlots)) return;
-  trainingSlots[slotIdx] = null;
+  if (slotIdx >= 0 && slotIdx < trainingSlots.length) {
+    trainingSlots[slotIdx] = null;
+  }
   renderTraining();
   renderCaptured();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
