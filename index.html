@@ -290,7 +290,17 @@
       </div>
     </div>
 
+    <div class="tab-pane" id="tab-bag">
+      <div class="card">
+        <div class="card-title">
+          <span>素材・アイテム倉庫</span>
+        </div>
+        <div id="bag-materials-list" style="font-size:12px;"></div>
+      </div>
+    </div>
+
     <div class="tab-pane" id="tab-ai">
+
       <div class="card">
         <div class="card-title">
           <span>アトリエ</span>
@@ -501,10 +511,12 @@
     <button class="nav-item active" onclick="switchTab('ship', this)">編成・育成</button>
     <button class="nav-item" onclick="switchTab('cafe', this)">酒場</button>
     <button class="nav-item" onclick="switchTab('shop', this)">ショップ</button>
+    <button class="nav-item" onclick="switchTab('bag', this)">倉庫</button>
     <button class="nav-item" onclick="switchTab('ai', this)">アトリエ</button>
     <button class="nav-item" onclick="switchTab('chat', this)">チャット</button>
     <button class="nav-item" onclick="switchTab('rank', this)">マイページ</button>
   </nav>
+
 
   <script src="/monsters.js?v=48"></script>
   <script src="/traits.js?v=48"></script>
