@@ -172,7 +172,7 @@ export async function onRequestPost({ request, env }) {
       }
     } catch (e) {}
 
-    // ステップ2: Imagen 3 による画像生成
+    // ステップ2: Cloudflare Workers AI (Flux.1 Schnell) による画像生成
     let finalPrompt = '';
     if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
@@ -182,42 +182,40 @@ export async function onRequestPost({ request, env }) {
       finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, solid pure white background`;
     }
 
-    const imagenUrl = `https://generativelanguage.googleapis.com/v1beta/models/imagen-3.0-generate-002:predict?key=${encodeURIComponent(apiKey)}`;
-    const imagenRes = await fetch(imagenUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        instances: [
-          { prompt: finalPrompt }
-        ],
-        parameters: {
-          sampleCount: 1,
-          aspectRatio: "1:1",
-          outputMimeType: "image/jpeg"
-        }
-      })
-    });
-
-    if (!imagenRes.ok) {
-      const errText = await imagenRes.text();
-      throw new Error(`Imagen 3 APIエラー: ${errText.slice(0, 150)}`);
+    if (!env.AI) {
+      return new Response(JSON.stringify({ error: "AIバインディング(env.AI)が未設定です" }), { status: 500, headers: { "Content-Type": "application/json" } });
     }
 
-    const imagenData = await imagenRes.json();
-    const base64Bytes = imagenData?.predictions?.[0]?.bytesBase64Encoded;
-    if (!base64Bytes) {
-      throw new Error('Imagen 3 からの画像データ取得に失敗しました');
+    const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+      prompt: finalPrompt
+    });
+
+    let base64Str = '';
+    if (aiRes && typeof aiRes.image === 'string') {
+      base64Str = aiRes.image;
+    } else {
+      const buf = aiRes instanceof ReadableStream
+        ? await new Response(aiRes).arrayBuffer()
+        : aiRes;
+      const bytes = new Uint8Array(buf);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      base64Str = btoa(binary);
     }
 
     return new Response(JSON.stringify({
       ok: true,
-      image: `data:image/jpeg;base64,${base64Bytes}`,
+      image: `data:image/jpeg;base64,${base64Str}`,
       type,
       species,
       stamp_text: stampText
     }), {
       headers: { "Content-Type": "application/json" }
     });
+
   } catch (e) {
     return new Response(JSON.stringify({
       error: "詳細エラー: " + String(e && e.message ? e.message : e)
