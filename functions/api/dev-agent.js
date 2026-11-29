@@ -161,7 +161,7 @@ export async function onRequestPost(context) {
         });
       }
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+      const models = ['gemini-4-hydrogen', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
       let aiJson = null;
       let lastErr = '';
 
