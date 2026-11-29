@@ -96,6 +96,33 @@ function initDevConsoleButton() {
   document.body.appendChild(btn);
 }
 
+let devConsoleFullMode = false;
+
+function toggleDevConsoleFullMode() {
+  devConsoleFullMode = !devConsoleFullMode;
+  const dialog = document.getElementById('dev-console-dialog');
+  const btn = document.getElementById('dev-expand-btn');
+  if (dialog) {
+    if (devConsoleFullMode) {
+      dialog.style.maxWidth = '920px';
+      dialog.style.height = '94vh';
+      if (btn) btn.textContent = '↙ 小さく戻す';
+    } else {
+      dialog.style.maxWidth = '480px';
+      dialog.style.height = 'auto';
+      if (btn) btn.textContent = '⤢ 画面拡大';
+    }
+  }
+}
+
+function setDevPresetInstruction(text) {
+  const ta = document.getElementById('dev-instruction');
+  if (ta) {
+    ta.value = text;
+    ta.focus();
+  }
+}
+
 function openDevConsoleModal() {
   if (!isDevAdminUser()) {
     alert('管理者権限がありません。');
@@ -107,18 +134,32 @@ function openDevConsoleModal() {
     modal = document.createElement('div');
     modal.id = 'dev-console-modal';
     modal.onclick = closeDevConsoleModal;
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.75);display:none;align-items:center;justify-content:center;z-index:9999;padding:10px;';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.8);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:9999;padding:10px;';
     modal.innerHTML = `
-      <div onclick="event.stopPropagation()" style="background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:14px;width:100%;max-width:460px;max-height:94vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <div style="font-size:14px;font-weight:900;color:#38bdf8;">🛠️ AI開発コンソール（対話＆マルチモーダル）</div>
-          <button onclick="closeDevConsoleModal()" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:4px 10px;font-size:12px;cursor:pointer;">✕</button>
+      <div id="dev-console-dialog" onclick="event.stopPropagation()" style="background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:14px;width:100%;max-width:480px;max-height:94vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;transition:all 0.25s ease;box-shadow:0 20px 40px rgba(0,0,0,0.6);">
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1e293b;padding-bottom:6px;">
+          <div style="font-size:14px;font-weight:900;color:#38bdf8;display:flex;align-items:center;gap:6px;">
+            <span>🛠️ AI超高速開発コンソール</span>
+            <span style="font-size:9px;background:#0284c7;color:#fff;padding:1px 6px;border-radius:10px;font-weight:bold;">v3.0 PRO</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button id="dev-expand-btn" onclick="toggleDevConsoleFullMode()" style="background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:6px;padding:2px 8px;font-size:10px;font-weight:bold;cursor:pointer;">⤢ 画面拡大</button>
+            <button onclick="closeDevConsoleModal()" style="background:#334155;color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;">✕</button>
+          </div>
         </div>
 
-        <div style="font-size:11px;color:#94a3b8;">会話でAIと相談しながら仕様を詰め、修正案を作成・確認・コミットできます。</div>
+        <div style="font-size:11px;color:#94a3b8;line-height:1.35;">全リポジトリを自動参照。AIとのチャット対話、ワンタップ定型テンプレート、Fuzzy差分パッチ生成に対応。</div>
+
+        <!-- クイックテンプレートボタン群 -->
+        <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
+          <button onclick="setDevPresetInstruction('全リポジトリ内のコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
+          <button onclick="setDevPresetInstruction('ゲームUIのレイアウトやアニメーション、カラーデザインをより高級感のある見た目に改善してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🎨 UIデザイン洗練</button>
+          <button onclick="setDevPresetInstruction('処理の重い箇所やCanvas描画、定期タイマーの最適化を行い動作速度を軽量化してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">⚡ パフォーマンス最適化</button>
+          <button onclick="setDevPresetInstruction('新しいモンスター育成・連携要素を追加する具体的な設計案とコード修正を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">✨ 新機能提案</button>
+        </div>
 
         <!-- 対話チャットログ -->
-        <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:200px;min-height:90px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
+        <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:220px;min-height:95px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
           <div style="color:#64748b;font-style:italic;text-align:center;">💡 開発アシスタントが待機中。指示や質問、ファイル添付を行ってください。</div>
         </div>
 
@@ -137,9 +178,10 @@ function openDevConsoleModal() {
 
         <!-- 送信アクションボタン群 -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
-          <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:#3b82f6;color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;">💬 相談・質問する<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
-          <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;">✨ 修正案を作成して反映準備する</button>
+          <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
+          <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">⚡ 差分パッチを一括生成する</button>
         </div>
+
 
         <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;"></div>
 

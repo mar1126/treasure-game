@@ -167,7 +167,7 @@ export async function onRequestPost(context) {
         });
       }
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
+      const models = ['gemini-1.5-pro', 'gemini-1.5-flash', 'gemini-2.0-flash-exp'];
       let aiJson = null;
       let lastErr = '';
 
@@ -180,8 +180,8 @@ export async function onRequestPost(context) {
             body: JSON.stringify({
               contents: [{ parts }],
               generationConfig: {
-                maxOutputTokens: 32768,
-                thinkingConfig: { thinkingBudget: 4096 }
+                maxOutputTokens: 8192,
+                temperature: 0.2
               }
             })
           });
@@ -191,14 +191,15 @@ export async function onRequestPost(context) {
             break;
           }
           lastErr = await aiRes.text();
-          if (aiRes.status === 503 || aiRes.status === 429) {
-            await new Promise(r => setTimeout(r, 1200));
+          if (aiRes.status === 503 || aiRes.status === 429 || aiRes.status === 404) {
+            await new Promise(r => setTimeout(r, 800));
             continue;
           }
           break;
         }
         if (aiJson) break;
       }
+
 
       if (!aiJson) {
         return jsonRes({ error: 'Gemini APIが混み合っています（少し時間を置いて再試行してください）: ' + lastErr.slice(0, 150) }, 500);
