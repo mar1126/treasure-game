@@ -221,6 +221,7 @@ export async function onRequestPost(context) {
 
       if (isConsult) {
         return jsonRes({
+          success: true,
           reply: rawText.trim(),
           summary: rawText.trim(),
           changes: [],
@@ -288,6 +289,7 @@ export async function onRequestPost(context) {
       // もしAIがパッチ形式を守らず通常テキストで返した場合もエラーにせず返信として表示
       if (changesList.length === 0 && !summaryMatch) {
         return jsonRes({
+          success: true,
           reply: rawText.trim(),
           summary: 'AIからの提案メッセージ',
           changes: [],
@@ -296,6 +298,7 @@ export async function onRequestPost(context) {
       }
 
       return jsonRes({
+        success: true,
         summary,
         changes: changesList,
         loadedCount: validFiles.length
