@@ -57,6 +57,26 @@ function openFloorSelectModal(ev) {
   const reachedStage = Math.max(curStage, Number(state?.maxStage || 1));
 
   let html = '';
+
+  const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
+  if (isAdmin) {
+    html += `
+      <div style="background:#fff8e1;border:1.5px solid #ffb74d;border-radius:10px;padding:8px;margin-bottom:12px;">
+        <div style="font-size:11px;font-weight:bold;color:#e65100;margin-bottom:6px;">👑 【管理者用】全ステージ・全階層（1〜10ステージ / 1〜20階層）への自由移動</div>
+    `;
+    for (let s = 1; s <= 10; s++) {
+      const info = getStageInfo(s);
+      html += `<div style="font-size:10px;font-weight:bold;color:#b45309;margin:4px 0 2px;">S${s} ${info.name}</div>`;
+      html += `<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:2px;margin-bottom:4px;">`;
+      for (let f = 1; f <= 20; f++) {
+        html += `<button onclick="jumpToStageFloor(${s},${f})" style="padding:4px 0;border-radius:4px;border:1px solid #f59e0b;background:#fffbeb;color:#b45309;font-size:9px;font-weight:bold;cursor:pointer;">${f}</button>`;
+      }
+      html += `</div>`;
+    }
+    html += `</div>`;
+  }
+
+  html += `<div style="font-size:11px;font-weight:bold;color:#546e7a;margin-bottom:6px;">📍 到達済みステージ・階層（一般ユーザー用ビュー）</div>`;
   for (let s = 1; s <= reachedStage; s++) {
     const info = getStageInfo(s);
     const savedMaxF = (state?.maxFloorByStage && state.maxFloorByStage[s]) ? Number(state.maxFloorByStage[s]) : 1;
@@ -67,17 +87,19 @@ function openFloorSelectModal(ev) {
       maxF = Math.max(maxF, curFloor);
     }
 
-    html += `<div style="font-size:12px;font-weight:bold;color:#0277bd;margin:8px 0 4px;">S${s} ${info.name}</div>`;
-    html += `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:6px;">`;
+    html += `<div style="font-size:11.5px;font-weight:bold;color:#0277bd;margin:6px 0 3px;">S${s} ${info.name}</div>`;
+    html += `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:6px;">`;
     for (let f = 1; f <= maxF; f++) {
       const isCur = (curStage === s && curFloor === f);
       html += `<button onclick="jumpToStageFloor(${s},${f})" style="padding:6px 2px;border-radius:8px;border:1.5px solid ${isCur ? '#ff7043' : '#cfd8dc'};background:${isCur ? '#fff3e0' : '#ffffff'};color:${isCur ? '#e65100' : '#37474f'};font-size:11px;font-weight:bold;cursor:pointer;">${f}F</button>`;
     }
     html += `</div>`;
   }
+
   listEl.innerHTML = html;
   modal.style.display = 'flex';
 }
+
 
 window.openFloorSelectModal = openFloorSelectModal;
 
