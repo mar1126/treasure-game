@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（gemini-3.5-flash-lite 統一＋柔軟フォールバックパーサー搭載版）
+// ゲーム内AI開発コンソール API（Fuzzy差分パッチ＋安全ガード＋gemini-3.5-flash-lite 統一版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -122,7 +122,7 @@ export async function onRequestPost(context) {
           '【現在のモード：高速差分パッチ生成モード】',
           '- ファイル全文は出力せず、変更する箇所だけを以下の差分パッチ形式で出力してください。',
           '- 既存のUI、CSS、計算式、関数名、変数名を勝手に変更・削除しないこと。',
-          '- <<<SEARCH>>> には元ファイルに存在するコードと一字一句完全に一致する箇所（前後数行を含む）を記載すること。',
+          '- <<<SEARCH>>> には元ファイルに存在するコードと一致する箇所（前後3〜5行を含む）を記載すること。',
           '- 1ファイル内に複数箇所の変更がある場合は <<<PATCH>>> ... <<<END_PATCH>>> を複数並べること。',
           '- 新規ファイル作成時のみ <<<NEW_FILE>>> の中に全文を書くこと。',
           '- 必ず以下の専用ブロック形式で出力すること：',
@@ -134,7 +134,7 @@ export async function onRequestPost(context) {
           '<<<REASON>>>このファイルの変更理由<<<END_REASON>>>',
           '<<<PATCH>>>',
           '<<<SEARCH>>>',
-          '元ファイルの該当コード（完全一致）',
+          '元ファイルの該当コード（前後3〜5行含む）',
           '<<<REPLACE>>>',
           '修正後のコード',
           '<<<END_PATCH>>>',
@@ -221,6 +221,7 @@ export async function onRequestPost(context) {
       const summary = sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました';
 
       const resultFiles = [];
+      const failedFiles = [];
       const fileRegex = /<<<FILE\s*:\s*([^:>]+?)\s*:\s*([^>]+?)\s*>>>([\s\S]*?)(?:<<<END_FILE>>>|(?=<<<FILE\s*:)|$)/g;
       let m;
       while ((m = fileRegex.exec(rawText)) !== null) {
@@ -243,38 +244,54 @@ export async function onRequestPost(context) {
 
         if (newFileMatch) {
           const cleanNew = stripMdFence(newFileMatch.at(1));
-          if (cleanNew) resultFiles.push({ repo: fRepo, path: fPath, reason, code: cleanNew });
+          if (cleanNew && !hasBrokenMarkers(cleanNew)) {
+            resultFiles.push({ repo: fRepo, path: fPath, reason, code: cleanNew });
+          }
           continue;
         }
 
         if (origObj) {
           let mergedCode = origObj.content;
-          const patchRegex = /<<<PATCH>>>([\s\S]*?)<<<END_PATCH>>>/g;
+          const patchRegex = /<<<PATCH>>>([\s\S]*?)(?:<<<END_PATCH>>>|(?=<<<PATCH>>>)|$)/g;
           let pm;
           let appliedCount = 0;
+          let totalPatches = 0;
+
           while ((pm = patchRegex.exec(bodyText)) !== null) {
+            totalPatches++;
             const pBlock = String(pm.at(1) || '');
             const srMatch = pBlock.match(/<<<SEARCH>>>\r?\n?([\s\S]*?)\r?\n?<<<REPLACE>>>\r?\n?([\s\S]*)$/);
             if (srMatch) {
               const searchTxt = stripMdFence(srMatch.at(1));
               const replaceTxt = stripMdFence(srMatch.at(2));
-              if (searchTxt && mergedCode.includes(searchTxt)) {
-                mergedCode = mergedCode.replace(searchTxt, replaceTxt);
-                appliedCount++;
+              if (searchTxt) {
+                const patched = applyFuzzyPatch(mergedCode, searchTxt, replaceTxt);
+                if (patched !== null) {
+                  mergedCode = patched;
+                  appliedCount++;
+                }
               }
             }
           }
-          if (appliedCount > 0) {
+
+          if (appliedCount > 0 && !hasBrokenMarkers(mergedCode)) {
             resultFiles.push({ repo: fRepo, path: fPath, reason, code: mergedCode });
-          } else {
+          } else if (totalPatches === 0) {
             const fallbackCode = stripMdFence(bodyText);
-            if (fallbackCode && !fallbackCode.includes('<<<PATCH>>>')) {
+            if (
+              fallbackCode &&
+              !hasBrokenMarkers(fallbackCode) &&
+              fallbackCode.length >= origObj.content.length * 0.5
+            ) {
               resultFiles.push({ repo: fRepo, path: fPath, reason, code: fallbackCode });
+            } else {
+              failedFiles.push(fPath);
             }
+          } else {
+            failedFiles.push(fPath);
           }
         }
       }
-
       if (resultFiles.length === 0) {
         const mdBlockRegex = /(?:^|\n)(?:#+\s*|\*\*|`|【)?(?:([a-zA-Z0-9_-]+\/[a-zA-Z0-9_.-]+)\/)?([a-zA-Z0-9_./-]+\.(?:js|html|css|json|sql|md|toml))(?:`|\*\*|】)?[^\n]*\n+```[a-zA-Z0-9_-]*\(\r?\n([\s\S]*?)\r\)?\n```/g;
         let mdm;
@@ -282,11 +299,12 @@ export async function onRequestPost(context) {
           const mdRepo = cleanRepo(mdm.at(1)) || '';
           const mdPath = String(mdm.at(2) || '').trim();
           const mdCode = String(mdm.at(3) || '').replace(/^\r?\n/, '').replace(/\r?\n$/, '');
-          if (!mdPath || !mdCode) continue;
+          if (!mdPath || !mdCode || hasBrokenMarkers(mdCode)) continue;
           const matchedOrig = validFiles.find(vf =>
             (mdRepo ? vf.repo === mdRepo : true) &&
             (vf.path === mdPath || vf.path.endsWith('/' + mdPath))
           );
+          if (matchedOrig && mdCode.length < matchedOrig.content.length * 0.5) continue;
           const targetRepo = matchedOrig ? matchedOrig.repo : (mdRepo || mainRepo);
           const targetPath = matchedOrig ? matchedOrig.path : mdPath;
           if (!resultFiles.some(rf => rf.repo === targetRepo && rf.path === targetPath)) {
@@ -300,10 +318,18 @@ export async function onRequestPost(context) {
         }
       }
 
+      if (resultFiles.length === 0 && failedFiles.length > 0) {
+        return jsonRes({
+          error: '差分パッチの照合に失敗したため安全のため反映を中止しました（対象: ' + failedFiles.join(', ') + '）。もう一度生成するか、対象を絞って再試行してください。'
+        }, 422);
+      }
+
       return jsonRes({
         ok: true,
         scannedCount: validFiles.length,
-        summary,
+        summary: failedFiles.length > 0
+          ? summary + '\n（※照合不一致のためスキップ: ' + failedFiles.join(', ') + '）'
+          : summary,
         files: resultFiles
       });
     }
@@ -383,6 +409,53 @@ export async function onRequestPost(context) {
   } catch (e) {
     return jsonRes({ error: e.message || 'サーバーエラーが発生しました' }, 500);
   }
+}
+
+function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
+  const normSource = String(sourceCode || '').replace(/\r\n/g, '\n');
+  const normSearch = String(searchBlock || '').replace(/\r\n/g, '\n');
+  const normReplace = String(replaceBlock || '').replace(/\r\n/g, '\n');
+
+  if (!normSearch.trim()) return null;
+
+  if (normSource.includes(normSearch)) {
+    return normSource.replace(normSearch, normReplace);
+  }
+
+  const srcLines = normSource.split('\n');
+  const schLines = normSearch.split('\n');
+  while (schLines.length > 0 && schLines[0].trim() === '') schLines.shift();
+  while (schLines.length > 0 && schLines[schLines.length - 1].trim() === '') schLines.pop();
+  if (schLines.length === 0) return null;
+
+  const trimmedSch = schLines.map(l => l.trim());
+  for (let i = 0; i <= srcLines.length - trimmedSch.length; i++) {
+    let matched = true;
+    for (let j = 0; j < trimmedSch.length; j++) {
+      if (srcLines[i + j].trim() !== trimmedSch[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      const before = srcLines.slice(0, i);
+      const after = srcLines.slice(i + trimmedSch.length);
+      return [...before, normReplace, ...after].join('\n');
+    }
+  }
+  return null;
+}
+
+function hasBrokenMarkers(code) {
+  const c = String(code || '');
+  return (
+    c.includes('<<<SEARCH>>>') ||
+    c.includes('<<<REPLACE>>>') ||
+    c.includes('<<<PATCH>>>') ||
+    c.includes('<<<END_PATCH>>>') ||
+    c.includes('<<<REASON>>>') ||
+    c.includes('=== END FILE ===')
+  );
 }
 
 function stripMdFence(txt) {
