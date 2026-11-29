@@ -394,10 +394,11 @@ function ensureWaveEnemies() {
   const alive = state.enemies.filter(e => e && e.hp > 0);
   if (alive.length > 0) return;
 
-  if (typeof generateWaveEnemies === 'function') {
-    state.enemies = generateWaveEnemies(state.stage || 1, state.floor || 1, state.wave || 1);
+  if (typeof getFixedWaveEnemies === 'function') {
+    state.enemies = getFixedWaveEnemies(state.stage || 1, state.floor || 1, state.wave || 1);
     return;
   }
+
 
   const stInfo = typeof getStageInfo === 'function' ? getStageInfo(state.stage || 1) : { stage: 1, monsters: ['スライム'] };
   const pool = Array.isArray(stInfo.monsters) && stInfo.monsters.length > 0 ? stInfo.monsters : ['スライム'];
