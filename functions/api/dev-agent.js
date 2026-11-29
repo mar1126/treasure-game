@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（index.html直接全文＋JS高速差分パッチ両立版）
+// ゲーム内AI開発コンソール API（index.html直接全文＋JS高速差分パッチ＋強化安全ガード版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -314,7 +314,7 @@ export async function onRequestPost(context) {
 
       if (resultFiles.length === 0 && failedFiles.length > 0) {
         return jsonRes({
-          error: '差分パッチの照合に失敗したため安全のため反映を中止しました（対象: ' + failedFiles.join(', ') + '）。もう一度生成するか、対象を絞って再試行してください。'
+          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + '）。もう一度生成するか、対象を絞って再試行してください。'
         }, 422);
       }
 
@@ -322,7 +322,7 @@ export async function onRequestPost(context) {
         ok: true,
         scannedCount: validFiles.length,
         summary: failedFiles.length > 0
-          ? summary + '\n（※照合不一致のためスキップ: ' + failedFiles.join(', ') + '）'
+          ? summary + '\n（※安全チェック不一致のためスキップ: ' + failedFiles.join(', ') + '）'
           : summary,
         files: resultFiles
       });
@@ -455,12 +455,10 @@ function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
 function hasBrokenMarkers(code) {
   const c = String(code || '');
   return (
-    c.includes('<<<SEARCH>>>') ||
-    c.includes('<<<REPLACE>>>') ||
-    c.includes('<<<PATCH>>>') ||
-    c.includes('<<<END_PATCH>>>') ||
-    c.includes('<<<REASON>>>') ||
-    c.includes('=== END FILE ===')
+    c.includes('<<<') ||
+    c.includes('>>>') ||
+    c.includes('=== END FILE ===') ||
+    /<<[a-zA-Z!/]/.test(c)
   );
 }
 
