@@ -3,10 +3,20 @@ let selectedMonsterIdx = null;
 
 function getMonsterVisual(mon) {
   if (!mon) return 'EMBLEM:none:魔';
-  const name = typeof mon === 'string' ? mon : mon.name;
-  if (typeof getSpeciesDisplay === 'function') return getSpeciesDisplay(name);
+  if (typeof mon === 'string') {
+    return typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(mon) : 'EMBLEM:none:魔';
+  }
+  if (mon.customSkin) return mon.customSkin;
+  if (typeof mon.customSkinIdx === 'number' && mon.customSkinIdx >= 0) {
+    const spData = (typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins[mon.name] : null;
+    if (spData && Array.isArray(spData.list) && spData.list[mon.customSkinIdx]) {
+      return spData.list[mon.customSkinIdx];
+    }
+  }
+  if (typeof getSpeciesDisplay === 'function') return getSpeciesDisplay(mon.name);
   return 'EMBLEM:none:魔';
 }
+
 window.getMonsterVisual = getMonsterVisual;
 
 function getMonsterPlus(mon) {

@@ -71,9 +71,10 @@ function openStaffSelectModal(slotIdx) {
     const alreadyStaff = (staff || []).some((v, sIdx) => sIdx !== slotIdx && (v === idx || v === m.id));
     if (inParty || inTrain || alreadyStaff) return;
 
-    const disp = typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(m.name) : 'EMBLEM:none:魔';
+    const disp = typeof getMonsterVisual === 'function' ? getMonsterVisual(m) : (typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(m.name) : 'EMBLEM:none:魔');
     html += `
       <div onclick="assignStaffSlot(${slotIdx}, ${idx})" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;background:#ffffff;">
+
         <div style="display:flex;justify-content:center;">${renderSprite(disp, 36, '8px')}</div>
         <div style="font-size:10px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</div>
         <div style="font-size:9.5px;color:#0284c7;">Lv.${m.lv || 1}</div>
@@ -131,8 +132,9 @@ function renderCafe() {
     const val = (staff || [])[i];
     const m = (val !== null && val !== undefined) ? ((captured || [])[val] || (captured || []).find(x => x && x.id === val)) : null;
     if (m) {
-      const disp = typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(m.name) : 'EMBLEM:none:魔';
+      const disp = typeof getMonsterVisual === 'function' ? getMonsterVisual(m) : (typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(m.name) : 'EMBLEM:none:魔');
       staffHtml += `
+
         <div onclick="openStaffSelectModal(${i})" style="border:1.5px solid #ffb74d;background:#fff8e1;border-radius:12px;padding:8px 4px;text-align:center;cursor:pointer;">
           <div style="font-size:9.5px;color:#e65100;font-weight:bold;">看板店員 ${i + 1}</div>
           <div style="display:flex;justify-content:center;margin:3px 0;">${renderSprite(disp, 40, '8px')}</div>
