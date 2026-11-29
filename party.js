@@ -465,3 +465,50 @@ function toggleMonsterLock(idx) {
   renderCaptured();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
 }
+
+function releaseBulkMonsters() {
+  if (!Array.isArray(captured) || captured.length === 0) {
+    return showToast('仲間モンスターがいません');
+  }
+
+  const targets = captured.filter((m, idx) => {
+    if (!m) return false;
+    if (m.locked) return false;
+    const inParty = (party || []).some(v => v === idx || v === m.id);
+    const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);
+    const inStaff = (staff || []).some(v => v === idx || v === m.id);
+    return !inParty && !inTrain && !inStaff;
+  });
+
+  if (targets.length === 0) {
+    return showToast('逃がせる未編成の仲間モンスターがいません（保護・配置中除く）');
+  }
+
+  if (!confirm(`保護・編成・訓練・酒場配置されていない ${targets.length} 体の仲間を野に還しますか？\n（ゴールドと素材に還元されます）`)) {
+    return;
+  }
+
+  const targetIds = new Set(targets.map(m => m.id));
+  let earnedGold = 0;
+  targets.forEach(m => {
+    const lv = Number(m.lv) || 1;
+    earnedGold += 150 + lv * 20;
+    if (typeof addMaterial === 'function') {
+      const matKeys = ['herb', 'iron_ore', 'beast_skin', 'magic_stone'];
+      const k = matKeys[Math.floor(Math.random() * matKeys.length)];
+      addMaterial(k, 1);
+    }
+  });
+
+  gold += earnedGold;
+  captured = captured.filter(m => m && !targetIds.has(m.id));
+
+  renderCaptured();
+  if (typeof renderParty === 'function') renderParty();
+  if (typeof renderTraining === 'function') renderTraining();
+  if (typeof renderCafe === 'function') renderCafe();
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+
+  showToast(`${targets.length}体を野に還し +${earnedGold.toLocaleString()} G と素材を獲得しました！`);
+}
