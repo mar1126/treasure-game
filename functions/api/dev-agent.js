@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（ハイブリッド高速生成＋アンカーFuzzyパッチ＋安全ガード版）
+// ゲーム内AI開発コンソール API（index.html直接全文＋JS高速差分パッチ両立版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -120,11 +120,10 @@ export async function onRequestPost(context) {
       } else {
         promptLines.push(
           '【現在のモード：ハイブリッド高速生成モード】',
-          '- index.html や .css ファイル、または新規ファイルは <<<NEW_FILE>>> ... <<<END_NEW_FILE>>> の中に省略なしの全文を出力すること。',
+          '- index.html や .css ファイルはパッチ（<<<PATCH>>>）を使わず、<<<FILE:' + mainRepo + ':index.html>>> と <<<REASON>>>...<<<END_REASON>>> の直下に、先頭から末尾まで省略なしの完全なコードをそのまま出力すること。',
           '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
-          '- .js ファイルのみ、変更する関数やブロック単位で以下の差分パッチ形式（<<<PATCH>>>）で出力すること。',
+          '- .js ファイルのみ、変更箇所を <<<PATCH>>> <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_PATCH>>> の形式で出力すること。',
           '- 既存のUI、CSS、計算式、関数名、変数名を勝手に変更・削除しないこと。',
-          '- <<<SEARCH>>> には元ファイルに存在するコードと一致する連続した3〜8行を記載すること。',
           '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
@@ -132,12 +131,7 @@ export async function onRequestPost(context) {
           '<<<END_SUMMARY>>>',
           '<<<FILE:' + mainRepo + ':ファイルパス>>>',
           '<<<REASON>>>このファイルの変更理由<<<END_REASON>>>',
-          '<<<PATCH>>>',
-          '<<<SEARCH>>>',
-          '元ファイルの該当コード（連続3〜8行）',
-          '<<<REPLACE>>>',
-          '修正後のコード',
-          '<<<END_PATCH>>>',
+          '（index.html/cssなら完全な全文コード、.jsなら<<<PATCH>>>ブロック）',
           '<<<END_FILE>>>'
         );
       }
@@ -278,11 +272,7 @@ export async function onRequestPost(context) {
             resultFiles.push({ repo: fRepo, path: fPath, reason, code: mergedCode });
           } else if (totalPatches === 0) {
             const fallbackCode = stripMdFence(bodyText);
-            if (
-              fallbackCode &&
-              !hasBrokenMarkers(fallbackCode) &&
-              fallbackCode.length >= origObj.content.length * 0.5
-            ) {
+            if (fallbackCode && !hasBrokenMarkers(fallbackCode)) {
               resultFiles.push({ repo: fRepo, path: fPath, reason, code: fallbackCode });
             } else {
               failedFiles.push(fPath);
@@ -309,7 +299,6 @@ export async function onRequestPost(context) {
             (mdRepo ? vf.repo === mdRepo : true) &&
             (vf.path === mdPath || vf.path.endsWith('/' + mdPath))
           );
-          if (matchedOrig && mdCode.length < matchedOrig.content.length * 0.5) continue;
           const targetRepo = matchedOrig ? matchedOrig.repo : (mdRepo || mainRepo);
           const targetPath = matchedOrig ? matchedOrig.path : mdPath;
           if (!resultFiles.some(rf => rf.repo === targetRepo && rf.path === targetPath)) {
