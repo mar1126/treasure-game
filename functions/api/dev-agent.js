@@ -221,6 +221,7 @@ export async function onRequestPost(context) {
 
       if (isConsult) {
         return jsonRes({
+          ok: true,
           success: true,
           reply: rawText.trim(),
           summary: rawText.trim(),
@@ -289,6 +290,7 @@ export async function onRequestPost(context) {
       // もしAIがパッチ形式を守らず通常テキストで返した場合もエラーにせず返信として表示
       if (changesList.length === 0 && !summaryMatch) {
         return jsonRes({
+          ok: true,
           success: true,
           reply: rawText.trim(),
           summary: 'AIからの提案メッセージ',
@@ -298,6 +300,7 @@ export async function onRequestPost(context) {
       }
 
       return jsonRes({
+        ok: true,
         success: true,
         summary,
         changes: changesList,
@@ -380,7 +383,7 @@ export async function onRequestPost(context) {
         results.push({ repo, sha: newCommitData.sha, count: repoChanges.length });
       }
 
-      return jsonRes({ success: true, results });
+      return jsonRes({ ok: true, success: true, results });
     }
 
     return jsonRes({ error: '不明なアクションです' }, 400);
