@@ -135,25 +135,27 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
 
   const seed = Math.floor(Math.random() * 2147483647);
   const fullArgs = [
-    positivePrompt,       // prompt
-    negativePrompt,       // negative_prompt
-    seed,                 // seed
-    width,                // width
-    height,               // height
-    5.0,                  // guidance_scale
-    28,                   // num_inference_steps
-    "Euler a",            // sampler
-    "832 x 832",          // aspect_ratio_selector
-    "(None)",             // style_selector
-    "Standard v4.0",      // quality_selector
-    false,                // use_upscaler
-    0.55,                 // strength
-    1.5,                  // upscale_by
-    true                  // add_quality_tags
+    positivePrompt,       // 0: prompt
+    negativePrompt,       // 1: negative_prompt
+    seed,                 // 2: seed
+    width,                // 3: width
+    height,               // 4: height
+    5.0,                  // 5: guidance_scale
+    28,                   // 6: num_inference_steps
+    "Euler a",            // 7: sampler
+    "832 x 832",          // 8: aspect_ratio_selector
+    "(None)",             // 9: style_selector
+    "Standard v4.0",      // 10: quality_selector
+    false,                // 11: use_upscaler
+    0.55,                 // 12: strength
+    1.5,                  // 13: upscale_by
+    true                  // 14: add_quality_tags
   ];
 
-  // 1. /gradio_api/info または /info から実際のエンドポイント名とパラメータ数を自動検出
+  // 1. /gradio_api/info または /info から named_endpoints と unnamed_endpoints の両方を自動検出
   const candidateCalls = [];
+  let infoDebug = "";
+
   for (const infoPath of ["/gradio_api/info", "/info"]) {
     try {
       const infoRes = await fetch(`${spaceBase}${infoPath}`, {
@@ -162,26 +164,42 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
       if (infoRes.ok) {
         const info = await infoRes.json();
         const named = (info && info.named_endpoints) || {};
-        for (const [epName, epDef] of Object.entries(named)) {
-          const cleanEp = epName.replace(/^\/+/, "");
-          const paramCount = Array.isArray(epDef && epDef.parameters) ? epDef.parameters.length : fullArgs.length;
-          const args = fullArgs.slice(0, Math.max(2, paramCount));
-          candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args });
-          candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args });
+        const unnamed = (info && info.unnamed_endpoints) || {};
+        const allEntries = [
+          ...Object.entries(named),
+          ...Object.entries(unnamed)
+        ];
+        infoDebug = allEntries.map(([k]) => k).join(", ");
+
+        for (const [epName, epDef] of allEntries) {
+          const cleanEp = String(epName).replace(/^\/+/, "");
+          const params = Array.isArray(epDef && epDef.parameters) ? epDef.parameters : [];
+          const builtArgs = params.length > 0
+            ? params.map((p, idx) => (idx < fullArgs.length ? fullArgs[idx] : (p && p.parameter_default !== undefined ? p.parameter_default : null)))
+            : fullArgs;
+
+          candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: builtArgs });
+          candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: builtArgs });
         }
         if (candidateCalls.length > 0) break;
+      } else {
+        infoDebug = `info(${infoRes.status})`;
       }
-    } catch (_) {}
+    } catch (e) {
+      infoDebug = `infoErr(${e && e.message ? e.message : "err"})`;
+    }
   }
 
-  // 2. /info が取れなかった場合や追加フォールバック用の標準エンドポイント候補
+  // 2. 予備の標準エンドポイント候補
   const fallbackPaths = [
     "/gradio_api/call/infer",
     "/call/infer",
     "/gradio_api/call/predict",
     "/call/predict",
-    "/gradio_api/call/generate",
-    "/call/generate"
+    "/gradio_api/call/txt2img",
+    "/call/txt2img",
+    "/gradio_api/call/0",
+    "/call/0"
   ];
   for (const p of fallbackPaths) {
     if (!candidateCalls.some(c => c.url === `${spaceBase}${p}`)) {
@@ -189,7 +207,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
     }
   }
 
-  let lastError = "Animagine XL 4.0 Space に接続できませんでした";
+  let lastError = `Animagine XL 4.0 Space に接続できませんでした [${infoDebug}]`;
 
   for (const cand of candidateCalls) {
     try {
@@ -205,7 +223,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
         if (callRes.status === 404) {
-          lastError = `Space エンドポイントが見つかりません (404): ${cand.url.replace(spaceBase, "")}`;
+          lastError = `Space エンドポイント不一致 (404): ${cand.url.replace(spaceBase, "")} [検出: ${infoDebug || "なし"}]`;
           continue;
         }
         lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(errTxt)}`;
@@ -219,7 +237,6 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         continue;
       }
 
-      // 結果SSEストリームの取得
       const resultRes = await fetch(`${cand.url}/${encodeURIComponent(eventId)}`, {
         headers: { "Authorization": `Bearer ${hfToken}` }
       });
