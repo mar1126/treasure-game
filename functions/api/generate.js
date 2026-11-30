@@ -47,7 +47,7 @@ export async function onRequestPost({ request, env }) {
       ? "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, person, human, character, monster"
       : "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, multiple views, character sheet, grid, complex background";
 
-    // ステップ3: Hugging Face Space (Animagine XL 4.0 ZeroGPU 無料枠 Gradio API) で画像生成
+    // ステップ3: Hugging Face Space (Asahina2K/animagine-xl-4.0 ZeroGPU 無料枠 Gradio API) で画像生成
     const dataUrl = await generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height);
 
     return jsonRes({
@@ -61,7 +61,7 @@ export async function onRequestPost({ request, env }) {
 
   } catch (e) {
     return jsonRes({
-      error: String(e && e.message ? e.message : e)
+      error: cleanErrorText(e && e.message ? e.message : e)
     }, 500);
   }
 }
@@ -112,7 +112,7 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
       });
       if (res.ok) {
         const data = await res.json();
-        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const txt = data?.candidates?.?.content?.parts?.?.text;
         if (txt && txt.trim().length > 2) {
           return txt.trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\n+/g, ", ");
         }
@@ -123,52 +123,88 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
   return [species, rawPrompt].filter(Boolean).join(", ");
 }
 async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height) {
-  const spaces = [
-    "https://asahina2k-animagine-xl-4-0.hf.space",
-    "https://cagliostrolab-animagine-xl-4-0.hf.space"
-  ];
-
+  const spaceBase = "https://hf.space";
   const headers = {
     "Content-Type": "application/json",
     "Authorization": `Bearer ${hfToken}`
   };
 
+  const seed = Math.floor(Math.random() * 2147483647);
+  const fullArgs = [
+    positivePrompt,       // prompt
+    negativePrompt,       // negative_prompt
+    seed,                 // seed
+    width,                // width
+    height,               // height
+    5.0,                  // guidance_scale
+    28,                   // num_inference_steps
+    "Euler a",            // sampler
+    "832 x 832",          // aspect_ratio_selector
+    "(None)",             // style_selector
+    "Standard v4.0",      // quality_selector
+    false,                // use_upscaler
+    0.55,                 // strength
+    1.5,                  // upscale_by
+    true                  // add_quality_tags
+  ];
+
+  // 1. /gradio_api/info または /info から実際のエンドポイント名とパラメータ数を自動検出
+  const candidateCalls = [];
+  for (const infoPath of ["/gradio_api/info", "/info"]) {
+    try {
+      const infoRes = await fetch(`${spaceBase}${infoPath}`, {
+        headers: { "Authorization": `Bearer ${hfToken}` }
+      });
+      if (infoRes.ok) {
+        const info = await infoRes.json();
+        const named = (info && info.named_endpoints) || {};
+        for (const [epName, epDef] of Object.entries(named)) {
+          const cleanEp = epName.replace(/^\/+/, "");
+          const paramCount = Array.isArray(epDef && epDef.parameters) ? epDef.parameters.length : fullArgs.length;
+          const args = fullArgs.slice(0, Math.max(2, paramCount));
+          candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args });
+          candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args });
+        }
+        if (candidateCalls.length > 0) break;
+      }
+    } catch (_) {}
+  }
+
+  // 2. /info が取れなかった場合や追加フォールバック用の標準エンドポイント候補
+  const fallbackPaths = [
+    "/gradio_api/call/infer",
+    "/call/infer",
+    "/gradio_api/call/predict",
+    "/call/predict",
+    "/gradio_api/call/generate",
+    "/call/generate"
+  ];
+  for (const p of fallbackPaths) {
+    if (!candidateCalls.some(c => c.url === `${spaceBase}${p}`)) {
+      candidateCalls.push({ url: `${spaceBase}${p}`, args: fullArgs });
+    }
+  }
+
   let lastError = "Animagine XL 4.0 Space に接続できませんでした";
 
-  for (const spaceBase of spaces) {
+  for (const cand of candidateCalls) {
     try {
-      const seed = Math.floor(Math.random() * 2147483647);
-      const callRes = await fetch(`${spaceBase}/gradio_api/call/infer`, {
+      const callRes = await fetch(cand.url, {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          data: [
-            positivePrompt,       // prompt
-            negativePrompt,       // negative_prompt
-            seed,                 // seed
-            width,                // width
-            height,               // height
-            5.0,                  // guidance_scale (Animagine XL 4.0 推奨値)
-            28,                   // num_inference_steps
-            "Euler a",            // sampler
-            "832 x 832",          // aspect_ratio_selector
-            "(None)",             // style_selector
-            "Standard v4.0",      // quality_selector
-            false,                // use_upscaler
-            0.55,                 // strength
-            1.5,                  // upscale_by
-            true                  // add_quality_tags
-          ]
-        })
+        body: JSON.stringify({ data: cand.args })
       });
 
       if (!callRes.ok) {
         const errTxt = await callRes.text();
         if (callRes.status === 429 || errTxt.includes("quota") || errTxt.includes("ZeroGPU")) {
-          lastError = "Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。";
-        } else {
-          lastError = `Space呼び出しエラー (${callRes.status}): ${errTxt.slice(0, 120)}`;
+          throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
+        if (callRes.status === 404) {
+          lastError = `Space エンドポイントが見つかりません (404): ${cand.url.replace(spaceBase, "")}`;
+          continue;
+        }
+        lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(errTxt)}`;
         continue;
       }
 
@@ -179,7 +215,8 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         continue;
       }
 
-      const resultRes = await fetch(`${spaceBase}/gradio_api/call/infer/${encodeURIComponent(eventId)}`, {
+      // 結果SSEストリームの取得
+      const resultRes = await fetch(`${cand.url}/${encodeURIComponent(eventId)}`, {
         headers: { "Authorization": `Bearer ${hfToken}` }
       });
 
@@ -193,7 +230,9 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         if (sseText.includes("quota") || sseText.includes("ZeroGPU")) {
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
-        lastError = "Space 側で画像生成エラーが発生しました（混雑またはパラメータ不一致）";
+        const errDataLine = sseText.split("\n").find(l => l.startsWith("data:"));
+        const detail = errDataLine ? errDataLine.replace(/^data:\s*/, "") : "Space 側で画像生成エラーが発生しました";
+        lastError = `生成エラー: ${cleanErrorText(detail)}`;
         continue;
       }
 
@@ -205,7 +244,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
 
       const lastDataRaw = dataLines[dataLines.length - 1].replace(/^data:\s*/, "").trim();
       const parsedData = JSON.parse(lastDataRaw);
-      const firstOutput = Array.isArray(parsedData) ? parsedData[0] : null;
+      const firstOutput = Array.isArray(parsedData) ? parsedData : null;
       const imgUrl = typeof firstOutput === "string"
         ? firstOutput
         : (firstOutput && (firstOutput.url || firstOutput.path));
@@ -239,6 +278,14 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
   }
 
   throw new Error(lastError);
+}
+
+function cleanErrorText(txt) {
+  const s = String(txt || "").trim();
+  if (/^\s*<(!DOCTYPE|html)/i.test(s) || s.includes("<html")) {
+    return "HTMLエラーページが返却されました（Spaceがスリープ中またはURL不一致の可能性があります）";
+  }
+  return s.slice(0, 220);
 }
 
 function arrayBufferToBase64(buffer) {
