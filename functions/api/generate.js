@@ -112,7 +112,11 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
       });
       if (res.ok) {
         const data = await res.json();
-        const txt = data?.candidates?.?.content?.parts?.?.text;
+        const candList = Array.isArray(data && data.candidates) ? data.candidates : [];
+        const cand0 = candList.at(0);
+        const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
+        const part0 = partList.at(0);
+        const txt = part0 && part0.text;
         if (txt && txt.trim().length > 2) {
           return txt.trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\n+/g, ", ");
         }
@@ -242,9 +246,9 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         continue;
       }
 
-      const lastDataRaw = dataLines[dataLines.length - 1].replace(/^data:\s*/, "").trim();
+      const lastDataRaw = dataLines.at(-1).replace(/^data:\s*/, "").trim();
       const parsedData = JSON.parse(lastDataRaw);
-      const firstOutput = Array.isArray(parsedData) ? parsedData : null;
+      const firstOutput = Array.isArray(parsedData) ? parsedData.at(0) : null;
       const imgUrl = typeof firstOutput === "string"
         ? firstOutput
         : (firstOutput && (firstOutput.url || firstOutput.path));
