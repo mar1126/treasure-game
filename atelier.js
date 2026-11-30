@@ -1,7 +1,7 @@
 // アトリエ管理（AI生成・拡大プレビュー・デフォルト戻し・分解・保護ロック）(atelier.js)
-const ADMIN_USER_IDS = ['H-ORM8PM4M'];
+window.ADMIN_USER_IDS = window.ADMIN_USER_IDS || ['H-ORM8PM4M'];
 function isAdminUser() {
-  return ADMIN_USER_IDS.includes(String(userId || ''));
+  return window.ADMIN_USER_IDS.includes(String(userId || ''));
 }
 
 let stampBuilderState = {
