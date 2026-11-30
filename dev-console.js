@@ -730,10 +730,11 @@ async function runDevBatchCommit() {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
-  initDevConsoleButton();
-  setInterval(initDevConsoleButton, 2000);
-});
-window.addEventListener('error', (e) => {
-  alert('エラー検知: ' + (e.message || '') + '\n場所: ' + (e.filename || '') + ':' + (e.lineno || ''));
-});
+window.triggerAiSelfRepair = function() {
+  openDevConsoleModal();
+  const ta = document.getElementById('dev-instruction');
+  if (ta && window._lastGameError) {
+    const err = window._lastGameError;
+    ta.value = `以下の検知エラーの原因と修正案を作成してください：\nエラー: ${err.message || ''}\n場所: ${err.file || ''}:${err.line || ''}`;
+  }
+};
