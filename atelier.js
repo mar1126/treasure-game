@@ -511,6 +511,44 @@ function closeStampMonsterModal() {
   if (modal) modal.style.display = 'none';
 }
 
+function optimizeImageAsset(dataUrl, maxSide, quality = 0.88) {
+  return new Promise(resolve => {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return resolve(dataUrl);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let w = img.width || maxSide;
+        let h = img.height || maxSide;
+        if (w > maxSide || h > maxSide) {
+          if (w > h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        const webpUrl = canvas.toDataURL('image/webp', quality);
+        if (webpUrl && webpUrl.startsWith('data:image/webp')) {
+          resolve(webpUrl);
+        } else {
+          resolve(canvas.toDataURL('image/png'));
+        }
+      } catch (e) { resolve(dataUrl); }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 function flattenImageOnWhite(dataUrl) {
   return new Promise(resolve => {
     const img = new Image();
@@ -724,7 +762,8 @@ async function generateAI(type) {
     if (cost > 0) gem -= cost;
 
     if (officialMonsterCmd) {
-      const cleanImg = await removeWhiteBackground(data.image);
+      let cleanImg = await removeWhiteBackground(data.image);
+      cleanImg = await optimizeImageAsset(cleanImg, 384, 0.88);
       await saveOfficialAsset(`mon:${species}`, cleanImg);
       if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
       if (typeof renderParty === 'function') renderParty();
@@ -736,7 +775,9 @@ async function generateAI(type) {
     }
 
     if (officialStageNum > 0) {
-      await saveOfficialAsset(`stage:${officialStageNum}`, data.image);
+      const optimizedBg = await optimizeImageAsset(data.image, 800, 0.88);
+      await saveOfficialAsset(`stage:${officialStageNum}`, optimizedBg);
+      if (typeof renderStageBackground === 'function') renderStageBackground();
       updateUI();
       if (statusEl) statusEl.textContent = '公式背景登録完了！';
       showToast(`【管理者】ステージ${officialStageNum}の公式背景を更新しました！`);
@@ -744,7 +785,8 @@ async function generateAI(type) {
     }
 
     if (type === 'monster') {
-      const cleanImg = await removeWhiteBackground(data.image);
+      let cleanImg = await removeWhiteBackground(data.image);
+      cleanImg = await optimizeImageAsset(cleanImg, 384, 0.88);
       if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
       speciesSkins[species].list.push(cleanImg);
       speciesSkins[species].activeIdx = speciesSkins[species].list.length - 1;
@@ -754,14 +796,16 @@ async function generateAI(type) {
       renderSpeciesGallery();
       showToast(`${species}の新しいスキンを生成＆適用しました！`);
     } else if (type === 'bg') {
+      const optimizedBg = await optimizeImageAsset(data.image, 800, 0.88);
       if (!Array.isArray(aiBackgrounds)) aiBackgrounds = [];
-      aiBackgrounds.push({ img: data.image, prompt: cleanPrompt });
+      aiBackgrounds.push({ img: optimizedBg, prompt: cleanPrompt });
       renderBgGallery();
       if (typeof updateIconPreview === 'function') updateIconPreview(false);
       showToast('新しいアイコン背景を生成しました！');
     } else if (type === 'stamp') {
       const cleanImg = await removeWhiteBackground(data.image);
-      const finalStamp = await composeStampWithCaption(cleanImg, stampText);
+      let finalStamp = await composeStampWithCaption(cleanImg, stampText);
+      finalStamp = await optimizeImageAsset(finalStamp, 384, 0.88);
       stampBuilderState.previewImg = finalStamp;
       renderStampBuilderUI();
       if (!Array.isArray(aiStamps)) aiStamps = [];

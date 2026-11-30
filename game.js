@@ -489,8 +489,12 @@ async function loadOfficialAssets() {
       if (map && typeof map === 'object') {
         officialAssets = map;
         try { localStorage.setItem('ff_official_assets_cache', JSON.stringify(map)); } catch (e) {}
+        if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
         if (typeof renderParty === 'function') renderParty();
         if (typeof renderCaptured === 'function') renderCaptured();
+        if (typeof renderTraining === 'function') renderTraining();
+        if (typeof updateIconPreview === 'function') updateIconPreview(false);
+        if (typeof renderStageBackground === 'function') renderStageBackground();
         if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
         updateUI();
       }
