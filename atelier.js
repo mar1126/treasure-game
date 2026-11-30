@@ -4,6 +4,31 @@ function isAdminUser() {
   return window.ADMIN_USER_IDS.includes(String(userId || ''));
 }
 
+function getDefaultMonsterVisualUrl(speciesName) {
+  if (typeof getDefaultMonsterVisual === 'function') {
+    const v = getDefaultMonsterVisual(speciesName);
+    if (v && (v.startsWith('data:image') || v.startsWith('http') || v.startsWith('/'))) return v;
+  }
+  return '';
+}
+
+function getDefaultMonsterVisualHtml(speciesName, size = 44) {
+  const v = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(speciesName) : String(speciesName || '魔').slice(0, 1);
+  if (typeof renderSprite === 'function') {
+    return renderSprite(v, size, Math.max(11, Math.round(size * 0.34)) + 'px');
+  }
+  return `<span>${String(speciesName || '魔').slice(0, 1)}</span>`;
+}
+
+function getDefaultStageBackgroundUrl() {
+  const stNum = (typeof state !== 'undefined' && state && state.stage) ? Number(state.stage) : 1;
+  if (typeof officialAssets === 'object' && officialAssets && officialAssets[`stage:${stNum}`]) {
+    return officialAssets[`stage:${stNum}`];
+  }
+  const layerImg = document.querySelector('#stage-art-layer img');
+  return layerImg ? layerImg.src : '';
+}
+
 let stampBuilderState = {
   species: '',
   skinIdx: -1,
