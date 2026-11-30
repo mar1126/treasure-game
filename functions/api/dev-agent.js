@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（ファイル指定読み込み＋503リトライ＋4段階モデルリレー＋REASON完全除去版）
+// ゲーム内AI開発コンソール API（gemini-4-hydrogen 専用 5回自動リトライ・ファイル指定読み込み・REASON完全除去版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -139,254 +139,188 @@ export async function onRequestPost(context) {
       if (validFiles.length === 0) {
         return jsonRes({ error: '指定されたファイルが見つかりませんでした。ファイル選択を確認してください。' }, 400);
       }
-
-      const filesBlock = validFiles
-        .map(f => '=== REPO: ' + f.repo + ' | FILE: ' + f.path + ' ===\n' + f.content + '\n=== END FILE ===')
+      const repoSummary = allRepos.map(r => (r === mainRepo ? `${r} (メイン)` : `${r} (外部/サーバー)`)).join(', ');
+      const contextText = validFiles
+        .map(f => `=== REPO: ${f.repo} | FILE: ${f.path} ===\n${f.content}`)
         .join('\n\n');
 
-      const attachBlock = Array.isArray(attachments) && attachments.length > 0
-        ? '\n【ユーザー添付ファイル】\n' + attachments.map(a => '--- ' + a.name + ' ---\n' + a.content).join('\n\n')
+      const attachText = Array.isArray(attachments) && attachments.length > 0
+        ? '\n\n【添付テキスト資料】\n' + attachments.map(a => `--- ${a.name} ---\n${String(a.content || '').slice(0, 15000)}`).join('\n\n')
         : '';
 
-      const historyBlock = Array.isArray(chatHistory) && chatHistory.length > 0
-        ? '\n【これまでの会話履歴】\n' + chatHistory.slice(-4).map(h => (h.role === 'user' ? 'ユーザー: ' : 'AI: ') + h.text).join('\n')
+      const historyText = Array.isArray(chatHistory) && chatHistory.length > 0
+        ? '\n\n【直近の会話履歴】\n' + chatHistory.slice(-6).map(m => `${m.role === 'user' ? 'ユーザー' : 'AI'}: ${String(m.text || '').slice(0, 1500)}`).join('\n')
         : '';
 
       const isConsult = action === 'chat' || mode === 'consult';
-      const scopeDesc = selectedSet
-        ? 'ユーザーが指定した対象' + validFiles.length + 'ファイル（' + validFiles.map(f => f.path).join(', ') + '）'
-        : '全リポジトリ内の全' + validFiles.length + 'ファイル';
 
-      const promptLines = [
-        'あなたはWebブラウザRPG（フロントエンド: ' + mainRepo + ' / セーブ・通信サーバー: ' + (extraRepos.join(', ') || 'なし') + '）の熟練エンジニアです。',
-        scopeDesc + '、会話履歴、添付画像・添付ファイルを踏まえて回答してください。',
-        ''
+      const sysPrompt = isConsult
+        ? [
+            'あなたはWebゲーム開発のシニアエンジニア兼設計パートナーです。',
+            `対象リポジトリ: ${repoSummary}`,
+            `現在読み込まれているファイル数: ${validFiles.length}件`,
+            '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
+            'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。'
+          ].join('\n')
+        : [
+            'あなたはWebゲーム開発のシニアエンジニアです。',
+            `対象リポジトリ: ${repoSummary}`,
+            `現在読み込まれているファイル数: ${validFiles.length}件`,
+            '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
+            '【重要ルール】',
+            '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みは絶対に使わないこと）。',
+            '2. 既存機能やセーブデータ互換性は絶対に壊さないこと。',
+            '3. <<<SEARCH>>> ブロックには、対象ファイル内に現在存在する行を前後2〜3行含めて1文字も違わず正確にコピーすること。',
+            '4. <<<REPLACE>>> ブロックには、置換後の新しいコードのみを記述すること。',
+            '5. <<<REASON>>> ブロックには、変更理由を1行の日本語で記述すること（<<<REASON>>> 閉じタグは書かず、次の <<<PATCH>>> または <<<END_FILE>>> で区切ること）。',
+            '',
+            '【出力フォーマット】',
+            '<<<SUMMARY>>>',
+            '変更内容の全体要約',
+            '<<<FILE>>>',
+            'REPO: 対象リポジトリ名（例: ' + mainRepo + '）',
+            'PATH: 対象ファイルパス（例: index.html）',
+            '<<<PATCH>>>',
+            '<<<SEARCH>>>',
+            '元のコード（完全一致）',
+            '<<<REPLACE>>>',
+            '書き換え後のコード',
+            '<<<REASON>>>',
+            'この箇所の変更理由（1行）',
+            '<<<END_FILE>>>'
+          ].join('\n');
+
+      const parts = [
+        { text: `${sysPrompt}\n\n【対象ソースコード】\n${contextText}${attachText}${historyText}\n\n【ユーザーの指示・質問】\n${instruction}` }
       ];
 
-      if (isConsult) {
-        promptLines.push(
-          '【現在のモード：相談・設計対話モード】',
-          '- 今回はまだファイル修正コードは出力せず、ユーザーの質問や相談・添付画像に対して分かりやすく日本語で回答・提案してください。',
-          '- どのファイルのどの部分をどう直すべきか具体的に説明してください。'
-        );
-      } else {
-        promptLines.push(
-          '【現在のモード：ハイブリッド高速生成モード】',
-          '- index.html や .css ファイルはパッチ（<<<PATCH>>>）を使わず、<<<FILE:' + mainRepo + ':index.html>>> の直下に、先頭から末尾まで省略なしの純粋なコードのみをそのまま出力すること。',
-          '- <REASON> や <<<REASON>>> などの理由タグはコード内に絶対に出力しないこと（変更理由は <<<SUMMARY>>> の中にのみ書くこと）。',
-          '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
-          '- .js ファイルのみ、変更箇所を <<<PATCH>>> <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_PATCH>>> の形式で出力すること。',
-          '- 【絶対厳守】<<<SEARCH>>> の中には「// ...」「/* 省略 */」などの省略記号を絶対に書かないこと！元ファイルに実在する連続した3〜6行を一字一句そのままコピーして貼ること。',
-          '- 【絶対厳守】提供されたファイル以外のファイルは出力しないこと。既存関数や変数を勝手に削除しないこと。',
-          '- 必ず以下の専用ブロック形式で出力すること：',
-          '',
-          '<<<SUMMARY>>>',
-          '全体の変更要約と各ファイルの変更理由（日本語）',
-          '<<<END_SUMMARY>>>',
-          '<<<FILE:' + mainRepo + ':ファイルパス>>>',
-          '（index.html/cssなら完全な全文コード、.jsなら<<<PATCH>>>ブロック）',
-          '<<<END_FILE>>>'
-        );
-      }
-
-      promptLines.push(
-        historyBlock,
-        attachBlock,
-        '',
-        '【今回のユーザー指示】',
-        instruction,
-        '',
-        '【対象ファイル群（' + validFiles.length + 'ファイル）】',
-        filesBlock
-      );
-
-      const parts = [{ text: promptLines.join('\n') }];
       if (Array.isArray(images)) {
-        images.forEach(img => {
-          if (img && img.data) {
+        images.slice(0, 3).forEach(img => {
+          if (img && img.data && img.mimeType) {
             parts.push({
-              inline_data: {
-                mime_type: img.mimeType || 'image/jpeg',
+              inlineData: {
+                mimeType: img.mimeType,
                 data: img.data
               }
             });
           }
         });
       }
+
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const models = [
-        'gemini-4-hydrogen',
-        'gemini-3.8-flash',
-        'gemini-3.5-flash',
-        'gemini-3.5-flash-lite'
-      ];
-      let aiJson = null;
+      const apiKey = env.GEMINI_API_KEY.trim();
+
+      // gemini-4-hydrogen のみを使用し、503/502/504/429混雑時は待機しながら最大5回まで粘り強くリトライ
+      const targetModel = 'gemini-4-hydrogen';
+      const maxAttempts = 5;
+      let aiText = '';
       let usedModel = '';
-      const skipNotes = [];
-      let lastErr = '';
+      const attemptErrors = [];
 
-      for (const model of models) {
-        const geminiUrl = geminiOrigin + '/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(env.GEMINI_API_KEY.trim());
-        const aiRes = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: {
-              maxOutputTokens: 32768,
-              ...(model === 'gemini-4-hydrogen' ? { thinkingConfig: { thinkingLevel: 'low' } } : {})
-            }
-          })
-        });
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        try {
+          const geminiRes = await fetch(geminiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: {
+                maxOutputTokens: 32768,
+                temperature: isConsult ? 0.35 : 0.1,
+                thinkingConfig: { thinkingLevel: isConsult ? 'low' : 'medium' }
+              }
+            })
+          });
 
-        if (aiRes.ok) {
-          aiJson = await aiRes.json();
-          usedModel = model;
-          break;
+          const rawBody = await geminiRes.text();
+          if (geminiRes.ok) {
+            const geminiData = JSON.parse(rawBody);
+            const candList = Array.isArray(geminiData && geminiData.candidates) ? geminiData.candidates : [];
+            const cand0 = candList.at(0);
+            const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
+            aiText = partList.map(p => p && p.text ? p.text : '').join('');
+            usedModel = `${targetModel} (${attempt}回目で成功)`;
+            break;
+          }
+
+          attemptErrors.push(`${attempt}回目:HTTP ${geminiRes.status}`);
+          if (attempt < maxAttempts) {
+            const waitMs = geminiRes.status === 429 ? 5000 : (1200 * attempt);
+            await new Promise(r => setTimeout(r, waitMs));
+          }
+        } catch (err) {
+          attemptErrors.push(`${attempt}回目:通信エラー`);
+          if (attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 1200 * attempt));
+          }
         }
-        lastErr = await aiRes.text();
-        skipNotes.push(model + '(' + aiRes.status + ')');
       }
 
-      if (!aiJson) {
-        return jsonRes({ error: 'Gemini APIエラー (' + skipNotes.join(' -> ') + '): ' + lastErr.slice(0, 180) }, 500);
+      if (!aiText) {
+        return jsonRes({
+          error: `gemini-4-hydrogen に${maxAttempts}回連続リクエストしましたが、現在サーバーが非常に混雑しています（${attemptErrors.join(' → ')}）。30秒ほど待ってからもう一度お試しください。`
+        }, 503);
       }
-
-      const modelBadge = skipNotes.length > 0
-        ? '【使用モデル: ' + usedModel + ' / スキップ: ' + skipNotes.join(', ') + '】'
-        : '【使用モデル: ' + usedModel + '】';
-
-      const candList = Array.isArray(aiJson.candidates) ? aiJson.candidates : [];
-      const cand0 = candList.length > 0 ? candList.at(0) : null;
-      const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
-      const part0 = partList.length > 0 ? partList.at(0) : null;
-      const rawText = (part0 && typeof part0.text === 'string') ? part0.text : '';
 
       if (isConsult) {
         return jsonRes({
           ok: true,
+          reply: `${aiText.trim()}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
           scannedCount: validFiles.length,
-          usedModel,
-          reply: rawText.trim() + '\n\n' + modelBadge
+          usedModel
         });
       }
+      const parsed = parsePatchResponse(aiText, mainRepo);
+      const updatedFiles = [];
+      const skippedFiles = [];
 
-      const sumMatch = rawText.match(/<<<SUMMARY>>>([\s\S]*?)(?:<<<END_SUMMARY>>>|<<<FILE)/);
-      const summary = (sumMatch ? sumMatch.at(1).trim() : '一括修正案を作成しました') + ' ' + modelBadge;
+      for (const fileEdit of parsed.files) {
+        const targetRepo = fileEdit.repo || mainRepo;
+        const orig = validFiles.find(f => f.repo === targetRepo && f.path === fileEdit.path)
+          || validFiles.find(f => f.path === fileEdit.path);
 
-      const resultFiles = [];
-      const failedFiles = [];
-      const fileRegex = /<<<FILE\s*:\s*([^:>]+?)\s*:\s*([^>]+?)\s*>>>([\s\S]*?)(?:<<<END_FILE>>>|(?=<<<FILE\s*:)|$)/g;
-      let m;
-      while ((m = fileRegex.exec(rawText)) !== null) {
-        const rawRepoStr = String(m.at(1) || '').trim();
-        const fPath = String(m.at(2) || '').trim();
-        if (!rawRepoStr || !fPath || rawRepoStr.includes('リポジトリ名') || rawRepoStr.includes('+') || fPath.includes('ファイルパス')) {
-          continue;
-        }
-        const fRepo = cleanRepo(rawRepoStr) || mainRepo;
-        let bodyText = String(m.at(3) || '');
-        let reason = '';
-        const rMatch = bodyText.match(/<{1,3}REASON>{1,3}([\s\S]*?)<{1,3}\/?(?:END_)?REASON>{1,3}/i);
-        if (rMatch) {
-          reason = rMatch.at(1).trim();
-          bodyText = bodyText.replace(rMatch.at(0), '');
-        }
-        bodyText = bodyText.replace(/<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '');
-
-        const origObj = validFiles.find(vf => vf.repo === fRepo && vf.path === fPath);
-        const newFileMatch = bodyText.match(/<<<NEW_FILE>>>([\s\S]*?)(?:<<<END_NEW_FILE>>>|$)/);
-
-        if (newFileMatch) {
-          const cleanNew = stripMdFence(newFileMatch.at(1));
-          if (cleanNew && !hasBrokenMarkers(cleanNew)) {
-            resultFiles.push({ repo: fRepo, path: fPath, reason, code: cleanNew });
-          }
+        if (!orig) {
+          skippedFiles.push(`${targetRepo}/${fileEdit.path} (対象ファイル未検出)`);
           continue;
         }
 
-        if (origObj) {
-          let mergedCode = origObj.content;
-          const patchRegex = /<<<PATCH>>>([\s\S]*?)(?:<<<END_PATCH>>>|(?=<<<PATCH>>>)|$)/g;
-          let pm;
-          let appliedCount = 0;
-          let totalPatches = 0;
+        let newContent = orig.content;
+        let appliedCount = 0;
 
-          while ((pm = patchRegex.exec(bodyText)) !== null) {
-            totalPatches++;
-            const pBlock = String(pm.at(1) || '');
-            const srMatch = pBlock.match(/<<<SEARCH>>>\r?\n?([\s\S]*?)\r?\n?<<<REPLACE>>>\r?\n?([\s\S]*)$/);
-            if (srMatch) {
-              const searchTxt = stripMdFence(srMatch.at(1));
-              const replaceTxt = stripMdFence(srMatch.at(2));
-              if (searchTxt) {
-                const patched = applyFuzzyPatch(mergedCode, searchTxt, replaceTxt);
-                if (patched !== null) {
-                  mergedCode = patched;
-                  appliedCount++;
-                }
-              }
-            }
-          }
-
-          if (appliedCount > 0 && !hasBrokenMarkers(mergedCode)) {
-            resultFiles.push({ repo: fRepo, path: fPath, reason, code: mergedCode });
-          } else if (totalPatches === 0) {
-            const fallbackCode = stripMdFence(bodyText);
-            if (fallbackCode && !hasBrokenMarkers(fallbackCode)) {
-              resultFiles.push({ repo: fRepo, path: fPath, reason, code: fallbackCode });
-            } else {
-              failedFiles.push(fPath);
-            }
-          } else {
-            failedFiles.push(fPath);
+        for (const patch of fileEdit.patches) {
+          const result = applyFuzzyPatch(newContent, patch.search, patch.replace);
+          if (result.ok) {
+            newContent = result.content;
+            appliedCount++;
           }
         }
-      }
-      if (resultFiles.length === 0) {
-        const fence = '```';
-        const mdBlockRegex = new RegExp(
-          '(?:^|\\n)(?:#+\\s*|\\*\\*|`|【)?(?:([a-zA-Z0-9_-]+\\/[a-zA-Z0-9_.-]+)\\/)?([a-zA-Z0-9_.\\/-]+\\.(?:js|html|css|json|sql|md|toml))(?:`|\\*\\*|】)?[^\\n]*\\n+' +
-            fence + '[a-zA-Z0-9_-]*\\r?\\n([\\s\\S]*?)\\r?\\n' + fence,
-          'g'
-        );
-        let mdm;
-        while ((mdm = mdBlockRegex.exec(rawText)) !== null) {
-          const mdRepo = cleanRepo(mdm.at(1)) || '';
-          const mdPath = String(mdm.at(2) || '').trim();
-          const mdCode = String(mdm.at(3) || '').replace(/^\r?\n/, '').replace(/\r?\n$/, '');
-          if (!mdPath || !mdCode || hasBrokenMarkers(mdCode)) continue;
-          const matchedOrig = validFiles.find(vf =>
-            (mdRepo ? vf.repo === mdRepo : true) &&
-            (vf.path === mdPath || vf.path.endsWith('/' + mdPath))
-          );
-          const targetRepo = matchedOrig ? matchedOrig.repo : (mdRepo || mainRepo);
-          const targetPath = matchedOrig ? matchedOrig.path : mdPath;
-          if (!resultFiles.some(rf => rf.repo === targetRepo && rf.path === targetPath)) {
-            resultFiles.push({
-              repo: targetRepo,
-              path: targetPath,
-              reason: 'マークダウン形式の出力から自動抽出しました',
-              code: mdCode
-            });
-          }
+
+        if (appliedCount > 0 && newContent !== orig.content) {
+          updatedFiles.push({
+            repo: orig.repo,
+            path: orig.path,
+            reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
+            code: newContent
+          });
+        } else {
+          skippedFiles.push(`${orig.repo}/${orig.path}`);
         }
       }
 
-      if (resultFiles.length === 0 && failedFiles.length > 0) {
+      if (parsed.files.length > 0 && updatedFiles.length === 0) {
         return jsonRes({
-          error: '差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ' + failedFiles.join(', ') + ' ' + modelBadge + '）。もう一度生成するか、対象を絞って再試行してください。'
+          error: `差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
         }, 422);
       }
 
+      const skipNote = skippedFiles.length > 0 ? `（※安全チェック不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
       return jsonRes({
         ok: true,
+        summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
+        files: updatedFiles,
         scannedCount: validFiles.length,
-        usedModel,
-        summary: failedFiles.length > 0
-          ? summary + '\n（※安全チェック不一致のためスキップ: ' + failedFiles.join(', ') + '）'
-          : summary,
-        files: resultFiles
+        usedModel
       });
     }
 
@@ -396,175 +330,247 @@ export async function onRequestPost(context) {
       }
 
       const byRepo = {};
-      changes.forEach(ch => {
-        const r = cleanRepo(ch.repo) || mainRepo;
+      changes.forEach(c => {
+        const r = cleanRepo(c.repo) || mainRepo;
         if (!byRepo[r]) byRepo[r] = [];
-        byRepo[r].push(ch);
+        byRepo[r].push(c);
       });
 
-      const savedList = [];
+      const results = [];
+
       for (const [repo, repoChanges] of Object.entries(byRepo)) {
-        const repoInfoRes = await fetchWithRetry(ghApi('/repos/' + repo), { headers: ghHeaders });
-        if (!repoInfoRes.ok) return jsonRes({ error: repo + ' の情報取得に失敗しました (HTTP ' + repoInfoRes.status + ')' }, 500);
+        const repoUrl = ghApi('/repos/' + repo);
+        const repoInfoRes = await fetchWithRetry(repoUrl, { headers: ghHeaders });
+        if (!repoInfoRes.ok) {
+          return jsonRes({ error: repo + ' 取得失敗: HTTP ' + repoInfoRes.status }, repoInfoRes.status);
+        }
         const repoInfo = await repoInfoRes.json();
         const branch = repoInfo.default_branch || 'main';
 
-        const refRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch)), { headers: ghHeaders });
-        if (!refRes.ok) return jsonRes({ error: repo + ' のブランチ取得に失敗しました (HTTP ' + refRes.status + ')' }, 500);
+        const refUrl = ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch));
+        const refRes = await fetchWithRetry(refUrl, { headers: ghHeaders });
         const refData = await refRes.json();
         const latestCommitSha = refData.object.sha;
 
-        const commitRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/commits/' + latestCommitSha), { headers: ghHeaders });
+        const commitUrl = ghApi('/repos/' + repo + '/git/commits/' + latestCommitSha);
+        const commitRes = await fetchWithRetry(commitUrl, { headers: ghHeaders });
         const commitData = await commitRes.json();
         const baseTreeSha = commitData.tree.sha;
 
-        const treeItems = repoChanges.map(ch => ({
-          path: ch.path,
-          mode: '100644',
-          type: 'blob',
-          content: ch.code
-        }));
+        const treeItems = [];
+        for (const item of repoChanges) {
+          const blobRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/blobs'), {
+            method: 'POST',
+            headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              content: encodeBase64Utf8(item.code),
+              encoding: 'base64'
+            })
+          });
+          const blobData = await blobRes.json();
+          if (!blobData.sha) {
+            return jsonRes({ error: item.path + ' のBlob作成に失敗しました' }, 500);
+          }
 
-        const treeRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/trees'), {
+          treeItems.push({
+            path: item.path,
+            mode: '100644',
+            type: 'blob',
+            sha: blobData.sha
+          });
+        }
+
+        const newTreeRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/trees'), {
           method: 'POST',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
+          body: JSON.stringify({
+            base_tree: baseTreeSha,
+            tree: treeItems
+          })
         });
-        if (!treeRes.ok) return jsonRes({ error: repo + ' のGit Tree作成に失敗しました (HTTP ' + treeRes.status + ')' }, 500);
-        const newTreeData = await treeRes.json();
+        const newTreeData = await newTreeRes.json();
 
         const newCommitRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/commits'), {
           method: 'POST',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            message: commitMessage || 'AI DevConsole Batch (' + repoChanges.map(c => c.path).join(', ') + ')',
+            message: commitMessage || `AI Dev Batch Update (${repoChanges.map(c => c.path).join(', ')})`,
             tree: newTreeData.sha,
             parents: [latestCommitSha]
           })
         });
-        if (!newCommitRes.ok) return jsonRes({ error: repo + ' のコミット作成に失敗しました (HTTP ' + newCommitRes.status + ')' }, 500);
         const newCommitData = await newCommitRes.json();
 
         const updateRefRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
           method: 'PATCH',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sha: newCommitData.sha })
+          body: JSON.stringify({
+            sha: newCommitData.sha,
+            force: false
+          })
         });
-        if (!updateRefRes.ok) return jsonRes({ error: repo + ' のブランチ更新に失敗しました (HTTP ' + updateRefRes.status + ')' }, 500);
 
-        repoChanges.forEach(c => savedList.push(repo + '/' + c.path));
+        if (!updateRefRes.ok) {
+          return jsonRes({ error: repo + ' への反映失敗: HTTP ' + updateRefRes.status }, updateRefRes.status);
+        }
+
+        results.push(`${repo} (${repoChanges.length}ファイル)`);
       }
 
       return jsonRes({
         ok: true,
-        message: savedList.length + 'ファイル（' + savedList.join(', ') + '）をGitHubへ一括保存しました！約30秒後に自動反映されます。'
+        message: `✅ ${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`
       });
     }
 
-    return jsonRes({ error: '不明なactionです' }, 400);
-  } catch (e) {
-    return jsonRes({ error: e.message || 'サーバーエラーが発生しました' }, 500);
+    return jsonRes({ error: '不正なアクションです' }, 400);
+  } catch (err) {
+    return jsonRes({ error: 'サーバーエラー: ' + (err && err.message ? err.message : String(err)) }, 500);
   }
 }
-
-// GitHub / 通信の一時的な 502 / 503 / 504 エラーを自動リトライするヘルパー
 async function fetchWithRetry(url, options, maxRetries = 2) {
   let lastRes = null;
-  for (let i = 0; i <= maxRetries; i++) {
-    lastRes = await fetch(url, options);
-    if (lastRes.ok) return lastRes;
-    if ((lastRes.status === 502 || lastRes.status === 503 || lastRes.status === 504) && i < maxRetries) {
-      await new Promise(r => setTimeout(r, 700 * (i + 1)));
-      continue;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url, options);
+      lastRes = res;
+      if (res.status !== 502 && res.status !== 503 && res.status !== 504) {
+        return res;
+      }
+      if (attempt < maxRetries) {
+        await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+      }
+    } catch (e) {
+      if (attempt === maxRetries) throw e;
+      await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
     }
-    break;
   }
   return lastRes;
 }
 
-function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
-  const normSource = String(sourceCode || '').replace(/\r\n/g, '\n');
-  const normSearch = String(searchBlock || '').replace(/\r\n/g, '\n');
-  const normReplace = String(replaceBlock || '').replace(/\r\n/g, '\n');
+function parsePatchResponse(text, defaultRepo) {
+  let cleanText = String(text || '').trim();
+  cleanText = cleanText.replace(/^```[a-zA-Z]*\(\r?\n/, '').replace(/\r\)?\n```$/, '').trim();
 
-  if (!normSearch.trim()) return null;
+  let summary = '一括差分パッチを作成しました';
+  const sumMatch = cleanText.match(/<<<SUMMARY>>>([\s\S]*?)(?=<<<FILE>>>|$)/);
+  if (sumMatch && sumMatch.at(1)) summary = sumMatch.at(1).trim();
 
+  const files = [];
+  const fileBlocks = cleanText.split('<<<FILE>>>').slice(1);
+
+  for (const fb of fileBlocks) {
+    const endIdx = fb.indexOf('<<<END_FILE>>>');
+    const body = endIdx >= 0 ? fb.slice(0, endIdx) : fb;
+
+    const repoMatch = body.match(/REPO:\s*(.+)/);
+    const pathMatch = body.match(/PATH:\s*(.+)/);
+    if (!pathMatch || !pathMatch.at(1)) continue;
+
+    const repo = repoMatch && repoMatch.at(1) ? repoMatch.at(1).trim() : defaultRepo;
+    const path = pathMatch.at(1).trim();
+
+    const patches = [];
+    const reasons = [];
+    const patchBlocks = body.split('<<<PATCH>>>').slice(1);
+
+    for (const pb of patchBlocks) {
+      const sIdx = pb.indexOf('<<<SEARCH>>>');
+      const rIdx = pb.indexOf('<<<REPLACE>>>');
+      if (sIdx < 0 || rIdx < 0 || rIdx < sIdx) continue;
+
+      const searchCode = pb.slice(sIdx + '<<<SEARCH>>>'.length, rIdx).replace(/^\r?\n|\r?\n$/g, '');
+      const afterReplace = pb.slice(rIdx + '<<<REPLACE>>>'.length);
+      const reasonIdx = afterReplace.indexOf('<<<REASON>>>');
+
+      let replaceCode = '';
+      if (reasonIdx >= 0) {
+        replaceCode = afterReplace.slice(0, reasonIdx).replace(/^\r?\n|\r?\n$/g, '');
+        let reasonText = afterReplace.slice(reasonIdx + '<<<REASON>>>'.length).trim();
+        reasonText = reasonText.replace(/<<<\/REASON>>>/g, '').trim();
+        if (reasonText) reasons.push(reasonText);
+      } else {
+        replaceCode = afterReplace.replace(/^\r?\n|\r?\n$/g, '');
+      }
+
+      if (searchCode) {
+        patches.push({ search: searchCode, replace: replaceCode });
+      }
+    }
+
+    if (patches.length > 0) {
+      files.push({ repo, path, patches, reasons });
+    }
+  }
+
+  return { summary, files };
+}
+
+function applyFuzzyPatch(source, search, replace) {
+  if (source.includes(search)) {
+    return { ok: true, content: source.replace(search, () => replace) };
+  }
+
+  const normSource = source.replace(/\r\n/g, '\n');
+  const normSearch = search.replace(/\r\n/g, '\n');
   if (normSource.includes(normSearch)) {
-    return normSource.replace(normSearch, normReplace);
+    return { ok: true, content: normSource.replace(normSearch, () => replace) };
   }
 
   const srcLines = normSource.split('\n');
-  const schLines = normSearch.split('\n');
-  while (schLines.length > 0 && schLines.at(0).trim() === '') schLines.shift();
-  while (schLines.length > 0 && schLines.at(-1).trim() === '') schLines.pop();
-  if (schLines.length === 0) return null;
+  const schLines = normSearch.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+  if (schLines.length === 0) return { ok: false, content: source };
 
-  const normLine = l => l.trim().replace(/\s+/g, ' ');
-  const trimmedSch = schLines.map(normLine);
-
-  for (let i = 0; i <= srcLines.length - trimmedSch.length; i++) {
+  for (let i = 0; i <= srcLines.length - schLines.length; i++) {
     let matched = true;
-    for (let j = 0; j < trimmedSch.length; j++) {
-      if (normLine(srcLines[i + j]) !== trimmedSch[j]) {
+    let endLineIdx = i;
+    let sPtr = 0;
+
+    while (sPtr < schLines.length && endLineIdx < srcLines.length) {
+      const curTrim = srcLines[endLineIdx].trim();
+      if (curTrim === '') {
+        endLineIdx++;
+        continue;
+      }
+      if (curTrim !== schLines[sPtr]) {
         matched = false;
         break;
       }
+      sPtr++;
+      endLineIdx++;
     }
-    if (matched) {
-      return [...srcLines.slice(0, i), normReplace, ...srcLines.slice(i + trimmedSch.length)].join('\n');
-    }
-  }
 
-  if (trimmedSch.length >= 4) {
-    const head1 = trimmedSch.at(0), head2 = trimmedSch.at(1);
-    const tail1 = trimmedSch.at(-2), tail2 = trimmedSch.at(-1);
-    for (let i = 0; i < srcLines.length - 3; i++) {
-      if (normLine(srcLines[i]) === head1 && normLine(srcLines[i + 1]) === head2) {
-        for (let k = i + 2; k < Math.min(srcLines.length - 1, i + trimmedSch.length + 25); k++) {
-          if (normLine(srcLines[k]) === tail1 && normLine(srcLines[k + 1]) === tail2) {
-            return [...srcLines.slice(0, i), normReplace, ...srcLines.slice(k + 2)].join('\n');
-          }
-        }
-      }
+    if (matched && sPtr === schLines.length) {
+      const before = srcLines.slice(0, i);
+      const after = srcLines.slice(endLineIdx);
+      return { ok: true, content: [...before, replace, ...after].join('\n') };
     }
   }
-  return null;
-}
 
-function hasBrokenMarkers(code) {
-  const c = String(code || '');
-  return (
-    c.includes('<<<') ||
-    c.includes('>>>') ||
-    c.includes('=== END FILE ===') ||
-    /<<[a-zA-Z!/]/.test(c)
-  );
-}
-
-function stripMdFence(txt) {
-  const cleaned = String(txt || '')
-    .replace(/\r\n/g, '\n')
-    .replace(/<{1,3}REASON>{1,3}[\s\S]*?<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '')
-    .replace(/<{1,3}\/?(?:END_)?REASON>{1,3}/gi, '');
-  const lines = cleaned.split('\n');
-  while (lines.length > 0 && lines.at(0).trim() === '') lines.shift();
-  while (lines.length > 0 && lines.at(-1).trim() === '') lines.pop();
-  if (lines.length > 0 && lines.at(0).trim().startsWith('```')) lines.shift();
-  if (lines.length > 0 && lines.at(-1).trim() === '```') lines.pop();
-  return lines.join('\n');
-}
-
-function jsonRes(obj, status = 200) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { 'Content-Type': 'application/json' }
-  });
+  return { ok: false, content: source };
 }
 
 function decodeBase64Utf8(b64) {
-  const clean = b64.replace(/\s/g, '');
+  const clean = String(b64 || '').replace(/\s+/g, '');
   const bin = atob(clean);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new TextDecoder('utf-8').decode(bytes);
+}
+
+function encodeBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(String(str || ''));
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+function jsonRes(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
 }
