@@ -131,13 +131,10 @@ function buildSquareAssetCard({ kind, idPart, idx, imgUrl, innerHtml, active, lo
   const actClass = active ? 'active' : '';
   const badges = [];
   if (isOfficial) {
-    badges.push(`<span style="position:absolute; top:2px; left:2px; font-size:9px; font-weight:800; color:#e0f2fe; background:rgba(2,132,199,0.92); padding:1px 4px; border-radius:4px; z-index:3; pointer-events:none;">公式</span>`);
-  }
-  if (active) {
-    badges.push(`<span style="position:absolute; top:2px; right:2px; font-size:10px; color:#facc15; background:rgba(15,23,42,0.85); padding:0 3px; border-radius:4px; z-index:3; pointer-events:none;">★</span>`);
+    badges.push(`<span style="position:absolute; top:3px; left:3px; font-size:9px; font-weight:800; color:#e0f2fe; background:rgba(2,132,199,0.92); padding:1px 4px; border-radius:4px; z-index:3; pointer-events:none;">公式</span>`);
   }
   if (locked) {
-    badges.push(`<span style="position:absolute; bottom:2px; left:2px; font-size:10px; background:rgba(15,23,42,0.85); padding:1px 3px; border-radius:4px; z-index:3; pointer-events:none;">🔒</span>`);
+    badges.push(`<span style="position:absolute; bottom:3px; left:3px; font-size:10px; background:rgba(15,23,42,0.85); padding:1px 3px; border-radius:4px; z-index:3; pointer-events:none;">🔒</span>`);
   }
 
   const visual = innerHtml
@@ -145,9 +142,9 @@ function buildSquareAssetCard({ kind, idPart, idx, imgUrl, innerHtml, active, lo
     : `<img src="${imgUrl}" alt="" style="width:100%; height:100%; object-fit:contain; display:block;">`;
 
   return `
-    <div class="skin-card ${actClass}" onclick="openAssetPreviewModal('${kind}', '${idPart}', ${idx})" style="position:relative; padding:3px; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;">
+    <div class="skin-card ${actClass}" onclick="openAssetPreviewModal('${kind}', '${idPart}', ${idx})" style="position:relative; padding:4px; aspect-ratio:1/1; background:rgba(30,41,59,0.85); border-radius:10px; border:${active ? '2px solid #f59e0b' : '1px solid #475569'}; display:flex; align-items:center; justify-content:center;">
       ${badges.join('')}
-      <div style="width:100%; height:100%; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+      <div style="width:100%; height:100%; overflow:hidden; display:flex; align-items:center; justify-content:center;">
         ${visual}
       </div>
     </div>
@@ -184,34 +181,40 @@ function openAssetPreviewModal(kind, idPart, idx) {
 
   if (!imgUrl) return;
 
+  let modal = document.getElementById('dynamic-asset-lightbox');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'dynamic-asset-lightbox';
+    modal.onclick = closeAssetPreviewModal;
+    modal.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.68); z-index:99999; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px;';
+    document.body.appendChild(modal);
+  }
+
   const locked = !isDefault && idx >= 0 && isAssetLocked(kind, idPart, idx);
-  const modal = document.getElementById('asset-preview-modal');
-  const imgEl = document.getElementById('asset-preview-img');
-  const actionsEl = document.getElementById('asset-preview-actions');
-  if (!modal || !imgEl || !actionsEl) return;
-
-  imgEl.src = imgUrl;
-
   let btns = '';
   if (kind === 'skin') {
-    btns += `<button onclick="event.stopPropagation(); selectSpeciesSkin('${idPart}', ${idx}); closeAssetPreviewModal();" style="background:rgba(16,185,129,0.92); color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 14px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">✅ 適用</button>`;
+    btns += `<button onclick="event.stopPropagation(); selectSpeciesSkin('${idPart}', ${idx}); closeAssetPreviewModal();" style="background:rgba(16,185,129,0.92); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:999px; padding:6px 14px; font-size:12px; font-weight:800; cursor:pointer;">✅ 適用</button>`;
   } else if (kind === 'bg') {
-    btns += `<button onclick="event.stopPropagation(); selectAiBg(${idx}); closeAssetPreviewModal();" style="background:rgba(16,185,129,0.92); color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 14px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">✅ 適用</button>`;
+    btns += `<button onclick="event.stopPropagation(); selectAiBg(${idx}); closeAssetPreviewModal();" style="background:rgba(16,185,129,0.92); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:999px; padding:6px 14px; font-size:12px; font-weight:800; cursor:pointer;">✅ 適用</button>`;
   } else if (kind === 'stamp') {
-    btns += `<button onclick="event.stopPropagation(); sendChatStamp(${idx}); closeAssetPreviewModal();" style="background:rgba(14,165,233,0.92); color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 14px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">💬 送信</button>`;
+    btns += `<button onclick="event.stopPropagation(); sendChatStamp(${idx}); closeAssetPreviewModal();" style="background:rgba(14,165,233,0.92); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:999px; padding:6px 14px; font-size:12px; font-weight:800; cursor:pointer;">💬 送信</button>`;
   }
 
   if (!isDefault && idx >= 0) {
-    btns += `<button onclick="event.stopPropagation(); toggleAssetLock('${kind}', '${idPart}', ${idx}); openAssetPreviewModal('${kind}', '${idPart}', ${idx});" style="background:${locked ? 'rgba(245,158,11,0.92)' : 'rgba(51,65,85,0.92)'}; color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 12px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">${locked ? '🔒 解除' : '🔓 ロック'}</button>`;
-    btns += `<button onclick="event.stopPropagation(); if(deleteAssetItem('${kind}', '${idPart}', ${idx})) closeAssetPreviewModal();" style="background:rgba(220,38,38,0.92); color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 12px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">✦ 分解する</button>`;
+    btns += `<button onclick="event.stopPropagation(); toggleAssetLock('${kind}', '${idPart}', ${idx}); openAssetPreviewModal('${kind}', '${idPart}', ${idx});" style="background:${locked ? 'rgba(245,158,11,0.92)' : 'rgba(51,65,85,0.92)'}; color:white; border:1px solid rgba(255,255,255,0.3); border-radius:999px; padding:6px 12px; font-size:12px; font-weight:800; cursor:pointer;">${locked ? '🔒 解除' : '🔓 ロック'}</button>`;
+    btns += `<button onclick="event.stopPropagation(); if(deleteAssetItem('${kind}', '${idPart}', ${idx})) closeAssetPreviewModal();" style="background:rgba(220,38,38,0.92); color:white; border:1px solid rgba(255,255,255,0.3); border-radius:999px; padding:6px 12px; font-size:12px; font-weight:800; cursor:pointer;">✦ 分解する</button>`;
   }
 
-  actionsEl.innerHTML = btns;
+  modal.innerHTML = `
+    <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-bottom:10px;">${btns}</div>
+    <img src="${imgUrl}" style="max-width:78vw; max-height:56vh; object-fit:contain; filter:drop-shadow(0 8px 20px rgba(0,0,0,0.6)); pointer-events:none;">
+    <div style="margin-top:12px; color:#f8fafc; font-size:12px; font-weight:800; text-shadow:0 2px 6px rgba(0,0,0,0.9);">画面タップで閉じる</div>
+  `;
   modal.style.display = 'flex';
 }
 
 function closeAssetPreviewModal() {
-  const modal = document.getElementById('asset-preview-modal');
+  const modal = document.getElementById('dynamic-asset-lightbox');
   if (modal) modal.style.display = 'none';
 }
 function deleteAssetItem(kind, idPart, idx) {
@@ -269,13 +272,15 @@ function renderSpeciesGallery() {
   const grid = document.getElementById('species-skin-gallery');
   if (!grid || !sp) return;
 
+  grid.style.gridTemplateColumns = 'repeat(5, 1fr)';
+
   const data = speciesSkins[sp] || { list: [], activeIdx: -1 };
   let html = buildSquareAssetCard({
     kind: 'skin',
     idPart: sp,
     idx: -1,
     imgUrl: '',
-    innerHtml: getDefaultMonsterVisualHtml(sp, 54),
+    innerHtml: getDefaultMonsterVisualHtml(sp, 46),
     active: data.activeIdx === -1,
     locked: false,
     isOfficial: true
@@ -313,6 +318,8 @@ function selectSpeciesSkin(sp, idx) {
 function renderBgGallery() {
   const grid = document.getElementById('bg-skin-gallery');
   if (!grid) return;
+
+  grid.style.gridTemplateColumns = 'repeat(5, 1fr)';
 
   let html = buildSquareAssetCard({
     kind: 'bg',
@@ -354,6 +361,8 @@ function selectAiBg(idx) {
 function renderStamps() {
   const grid = document.getElementById('stamp-gallery');
   if (!grid) return;
+
+  grid.style.gridTemplateColumns = 'repeat(5, 1fr)';
 
   if (!aiStamps || aiStamps.length === 0) {
     grid.innerHTML = '<div style="grid-column:1/-1; font-size:11px; color:#94a3b8; text-align:center; padding:8px;">作成したスタンプがここに並びます</div>';
