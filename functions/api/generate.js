@@ -1,4 +1,4 @@
-// AIアトリエ画像生成 API（gemini-4-hydrogen 純粋タグ変換 ＋ cagliostrolab/animagine-xl-4.0 ZeroGPU無料枠専用版）
+// AIアトリエ画像生成 API（gemini-4-hydrogen 純粋タグ変換 ＋ cagliostrolab/animagine-xl-4.0 自動起床・ZeroGPU無料枠専用版）
 export async function onRequestPost({ request, env }) {
   try {
     if (!env.GEMINI_API_KEY) {
@@ -47,7 +47,7 @@ export async function onRequestPost({ request, env }) {
       ? "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, person, human, character, monster"
       : "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, multiple views, character sheet, grid, complex background";
 
-    // ステップ3: Hugging Face Space (Asahina2K/animagine-xl-4.0 ZeroGPU 無料枠 Gradio API) で画像生成
+    // ステップ3: Hugging Face Space (Asahina2K/animagine-xl-4.0 自動ウェイクアップ＋ZeroGPU 無料枠 Gradio API) で画像生成
     const dataUrl = await generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height);
 
     return jsonRes({
@@ -126,11 +126,52 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
 
   return [species, rawPrompt].filter(Boolean).join(", ");
 }
+async function wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken) {
+  const getHeaders = {
+    "Accept": "application/json",
+    ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
+  };
+
+  // 最大5回（合計約25秒）Spaceの起動を確認し、スリープ中なら起こして待機する
+  for (let i = 0; i < 5; i++) {
+    try {
+      const checkRes = await fetch(`${spaceBase}/gradio_api/info`, { headers: getHeaders });
+      const txt = await checkRes.text();
+      if (checkRes.ok && txt.trim().startsWith("{")) {
+        return true; // すでに起動完了（JSON応答）
+      }
+    } catch (_) {}
+
+    // 初回スリープ検知時は Hugging Face Spaces API にもウェイクアップ信号を送信
+    if (i === 0) {
+      try {
+        await fetch(`https://huggingface.co{spaceRepo}`, {
+          headers: hfToken ? { "Authorization": `Bearer ${hfToken}` } : {}
+        });
+        await fetch(`${spaceBase}/`, { headers: { "Accept": "text/html" } });
+      } catch (_) {}
+    }
+
+    await new Promise(r => setTimeout(r, 5000));
+  }
+  return false;
+}
+
 async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height) {
   const spaceBase = "https://hf.space";
+  const spaceRepo = "Asahina2K/animagine-xl-4.0";
+
+  // まずスリープ状態なら自動で起こしてJSON応答するまで待機
+  await wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken);
+
   const headers = {
     "Content-Type": "application/json",
-    "Authorization": `Bearer ${hfToken}`
+    "Accept": "application/json",
+    ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
+  };
+  const getHeaders = {
+    "Accept": "application/json",
+    ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
   };
 
   const seed = Math.floor(Math.random() * 2147483647);
@@ -152,17 +193,16 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
     true                  // 14: add_quality_tags
   ];
 
-  // 1. /gradio_api/info または /info から named_endpoints と unnamed_endpoints の両方を自動検出
+  // 1. /gradio_api/info または /info から実際のエンドポイント名を自動検出
   const candidateCalls = [];
   let infoDebug = "";
 
   for (const infoPath of ["/gradio_api/info", "/info"]) {
     try {
-      const infoRes = await fetch(`${spaceBase}${infoPath}`, {
-        headers: { "Authorization": `Bearer ${hfToken}` }
-      });
-      if (infoRes.ok) {
-        const info = await infoRes.json();
+      const infoRes = await fetch(`${spaceBase}${infoPath}`, { headers: getHeaders });
+      const rawInfo = await infoRes.text();
+      if (infoRes.ok && rawInfo.trim().startsWith("{")) {
+        const info = JSON.parse(rawInfo);
         const named = (info && info.named_endpoints) || {};
         const unnamed = (info && info.unnamed_endpoints) || {};
         const allEntries = [
@@ -217,20 +257,20 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         body: JSON.stringify({ data: cand.args })
       });
 
-      if (!callRes.ok) {
-        const errTxt = await callRes.text();
-        if (callRes.status === 429 || errTxt.includes("quota") || errTxt.includes("ZeroGPU")) {
+      const callRaw = await callRes.text();
+      if (!callRes.ok || !callRaw.trim().startsWith("{")) {
+        if (callRes.status === 429 || callRaw.includes("quota") || callRaw.includes("ZeroGPU")) {
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
         if (callRes.status === 404) {
           lastError = `Space エンドポイント不一致 (404): ${cand.url.replace(spaceBase, "")} [検出: ${infoDebug || "なし"}]`;
           continue;
         }
-        lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(errTxt)}`;
+        lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(callRaw)}`;
         continue;
       }
 
-      const callJson = await callRes.json();
+      const callJson = JSON.parse(callRaw);
       const eventId = callJson && callJson.event_id;
       if (!eventId) {
         lastError = "Space から event_id が返却されませんでした";
@@ -238,7 +278,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
       }
 
       const resultRes = await fetch(`${cand.url}/${encodeURIComponent(eventId)}`, {
-        headers: { "Authorization": `Bearer ${hfToken}` }
+        headers: getHeaders
       });
 
       if (!resultRes.ok) {
@@ -279,9 +319,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         ? imgUrl
         : `${spaceBase}/gradio_api/file=${imgUrl.replace(/^\/+/, "")}`;
 
-      const imgRes = await fetch(fullImgUrl, {
-        headers: { "Authorization": `Bearer ${hfToken}` }
-      });
+      const imgRes = await fetch(fullImgUrl, { headers: getHeaders });
       if (!imgRes.ok) {
         lastError = `画像ダウンロード失敗 (${imgRes.status})`;
         continue;
@@ -304,7 +342,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
 function cleanErrorText(txt) {
   const s = String(txt || "").trim();
   if (/^\s*<(!DOCTYPE|html)/i.test(s) || s.includes("<html")) {
-    return "HTMLエラーページが返却されました（Spaceがスリープ中またはURL不一致の可能性があります）";
+    return "HTMLエラーページが返却されました（Spaceが起動中の場合は数秒待ってから再試行してください）";
   }
   return s.slice(0, 220);
 }
