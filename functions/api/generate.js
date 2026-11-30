@@ -112,7 +112,7 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
       });
       if (res.ok) {
         const data = await res.json();
-        const txt = data?.candidates?.?.content?.parts?.?.text;
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (txt && txt.trim().length > 2) {
           return txt.trim().replace(/^["'`]+|["'`]+$/g, "").replace(/\n+/g, ", ");
         }
@@ -124,8 +124,8 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
 }
 async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height) {
   const spaces = [
-    "https://hf.space",
-    "https://hf.space"
+    "https://asahina2k-animagine-xl-4-0.hf.space",
+    "https://cagliostrolab-animagine-xl-4-0.hf.space"
   ];
 
   const headers = {
@@ -205,7 +205,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
 
       const lastDataRaw = dataLines[dataLines.length - 1].replace(/^data:\s*/, "").trim();
       const parsedData = JSON.parse(lastDataRaw);
-      const firstOutput = Array.isArray(parsedData) ? parsedData : null;
+      const firstOutput = Array.isArray(parsedData) ? parsedData[0] : null;
       const imgUrl = typeof firstOutput === "string"
         ? firstOutput
         : (firstOutput && (firstOutput.url || firstOutput.path));
