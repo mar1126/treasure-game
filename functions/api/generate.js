@@ -11,20 +11,16 @@ export async function onRequestPost({ request, env }) {
     const body = await request.json();
     const step = String(body.step || "start");
     const hfToken = env.HF_TOKEN.trim();
-    const spaceBase = "https://hf.space";
-    const spaceRepo = "Asahina2K/animagine-xl-4.0";
 
-    // 【ステップB：完了確認ポーリング（1回あたり最大4.5秒で必ず返却）】
     if (step === "poll") {
       const sessionHash = String(body.sessionHash || "").trim();
       if (!sessionHash) {
         return jsonRes({ error: "sessionHash が不足しています" }, 400);
       }
-      const pollResult = await pollAnimagineQueue(spaceBase, hfToken, sessionHash);
+      const pollResult = await pollAnimagineQueue(hfToken, sessionHash);
       return jsonRes(pollResult);
     }
 
-    // 【ステップA：初回起動確認・タグ変換・ジョブ投入（数秒で即返却）】
     const type = String(body.type || "monster");
     const species = String(body.species || "").trim();
     const rawPrompt = String(body.prompt || "").trim().slice(0, 500);
@@ -34,21 +30,9 @@ export async function onRequestPost({ request, env }) {
       return jsonRes({ error: "モンスターの種族が指定されていません" }, 400);
     }
 
-    // 1. Space が起きているか 3.5秒以内でチェック（スリープ中なら起こして即 waking を返す）
-    const config = await checkSpaceConfigQuick(spaceBase, spaceRepo, hfToken);
-    if (!config) {
-      return jsonRes({
-        ok: true,
-        status: "waking",
-        message: "アニメAI（Animagine XL 4.0）を起動中..."
-      });
-    }
-
-    // 2. gemini-4-hydrogen で日本語を忠実に英語Danbooruタグへ変換
     const apiKey = env.GEMINI_API_KEY.trim();
     const danbooruTags = await translateToAnimagineTags(apiKey, type, species, rawPrompt, stampText);
 
-    // 3. 構図タグ・品質タグを組み立て
     let positivePrompt = "";
     let width = 832;
     let height = 832;
@@ -71,16 +55,15 @@ export async function onRequestPost({ request, env }) {
       ? "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, person, human, character, monster"
       : "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, multiple views, character sheet, grid, complex background";
 
-    // 4. Queueへジョブを投入して sessionHash を即返却
-    const joinInfo = await joinAnimagineQueue(spaceBase, hfToken, config, positivePrompt, negativePrompt, width, height);
+    const genResult = await generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height);
 
     return jsonRes({
       ok: true,
-      status: "pending",
-      sessionHash: joinInfo.sessionHash,
-      fnIndex: joinInfo.fnIndex,
-      used_tags: danbooruTags,
-      message: "Animagine XL 4.0 で描画中..."
+      ...genResult,
+      type,
+      species,
+      stamp_text: stampText,
+      used_tags: danbooruTags
     });
 
   } catch (e) {
@@ -89,7 +72,6 @@ export async function onRequestPost({ request, env }) {
     }, 500);
   }
 }
-
 async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampText) {
   const geminiOrigin = ["https://", "generativelanguage.", "googleapis.com"].join("");
   const models = [
@@ -150,6 +132,7 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
 
   return [species, rawPrompt].filter(Boolean).join(", ");
 }
+
 async function checkSpaceConfigQuick(spaceBase, spaceRepo, hfToken) {
   try {
     const res = await fetch(`${spaceBase}/config`, {
@@ -162,7 +145,6 @@ async function checkSpaceConfigQuick(spaceBase, spaceRepo, hfToken) {
     }
   } catch (_) {}
 
-  // スリープ中の場合はウェイクアップ信号を送信（待たずに即返却）
   try {
     await fetch(`https://huggingface.co{spaceRepo}`, {
       headers: hfToken ? { "Authorization": `Bearer ${hfToken}` } : {},
@@ -172,8 +154,15 @@ async function checkSpaceConfigQuick(spaceBase, spaceRepo, hfToken) {
 
   return null;
 }
+async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height) {
+  const spaceBase = "https://hf.space";
+  const spaceRepo = "Asahina2K/animagine-xl-4.0";
 
-async function joinAnimagineQueue(spaceBase, hfToken, config, positivePrompt, negativePrompt, width, height) {
+  const config = await checkSpaceConfigQuick(spaceBase, spaceRepo, hfToken);
+  if (!config) {
+    return { status: "waking", message: "アニメAI（Animagine XL 4.0）を起動中..." };
+  }
+
   const headers = {
     "Content-Type": "application/json",
     "Accept": "application/json",
@@ -199,7 +188,6 @@ async function joinAnimagineQueue(spaceBase, hfToken, config, positivePrompt, ne
     true                  // 14: add_quality_tags
   ];
 
-  // /config の dependencies から画像生成関数（inputsが多いもの）の fn_index を自動特定
   const candidateJobs = [];
   if (config && Array.isArray(config.dependencies)) {
     config.dependencies.forEach((dep, idx) => {
@@ -246,7 +234,7 @@ async function joinAnimagineQueue(spaceBase, hfToken, config, positivePrompt, ne
         continue;
       }
 
-      return { sessionHash, fnIndex: job.fn_index };
+      return { status: "pending", sessionHash, message: "Animagine XL 4.0 で描画中..." };
     } catch (err) {
       lastError = err && err.message ? err.message : String(err);
       if (lastError.includes("無料GPU枠")) throw new Error(lastError);
@@ -255,8 +243,8 @@ async function joinAnimagineQueue(spaceBase, hfToken, config, positivePrompt, ne
 
   throw new Error(lastError);
 }
-
-async function pollAnimagineQueue(spaceBase, hfToken, sessionHash) {
+async function pollAnimagineQueue(hfToken, sessionHash) {
+  const spaceBase = "https://hf.space";
   const getHeaders = {
     "Accept": "text/event-stream, application/json",
     ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
@@ -272,8 +260,7 @@ async function pollAnimagineQueue(spaceBase, hfToken, sessionHash) {
       return { ok: true, status: "pending", message: `キュー待機中 (${res.status})...` };
     }
     sseText = await res.text();
-  } catch (err) {
-    // タイムアウト（AbortError）はまだGPU描画中なので正常な pending として返す
+  } catch (_) {
     return { ok: true, status: "pending", message: "Animagine XL 4.0 で描画中..." };
   }
 
@@ -316,9 +303,7 @@ async function pollAnimagineQueue(spaceBase, hfToken, sessionHash) {
     ? firstOutput
     : (firstOutput && (firstOutput.url || firstOutput.path));
 
-  if (!imgUrl) {
-    throw new Error("生成画像のURLを抽出できませんでした");
-  }
+  if (!imgUrl) throw new Error("生成画像のURLを抽出できませんでした");
 
   const fullImgUrl = imgUrl.startsWith("http")
     ? imgUrl
@@ -328,19 +313,13 @@ async function pollAnimagineQueue(spaceBase, hfToken, sessionHash) {
     headers: hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {},
     signal: AbortSignal.timeout(5000)
   });
-  if (!imgRes.ok) {
-    throw new Error(`画像ダウンロード失敗 (${imgRes.status})`);
-  }
+  if (!imgRes.ok) throw new Error(`画像ダウンロード失敗 (${imgRes.status})`);
 
   const arrayBuf = await imgRes.arrayBuffer();
   const mime = imgRes.headers.get("content-type") || "image/png";
   const b64 = arrayBufferToBase64(arrayBuf);
 
-  return {
-    ok: true,
-    status: "done",
-    image: `data:${mime};base64,${b64}`
-  };
+  return { ok: true, status: "done", image: `data:${mime};base64,${b64}` };
 }
 
 function cleanErrorText(txt) {
