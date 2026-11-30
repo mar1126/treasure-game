@@ -734,3 +734,6 @@ window.addEventListener('DOMContentLoaded', () => {
   initDevConsoleButton();
   setInterval(initDevConsoleButton, 2000);
 });
+window.addEventListener('error', (e) => {
+  alert('エラー検知: ' + (e.message || '') + '\n場所: ' + (e.filename || '') + ':' + (e.lineno || ''));
+});
