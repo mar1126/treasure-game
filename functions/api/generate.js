@@ -47,7 +47,7 @@ export async function onRequestPost({ request, env }) {
       ? "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, person, human, character, monster"
       : "lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, 3d, realistic, photorealistic, western comics, multiple views, character sheet, grid, complex background";
 
-    // ステップ3: Hugging Face Space (Asahina2K/animagine-xl-4.0 自動ウェイクアップ＋ZeroGPU 無料枠 Gradio API) で画像生成
+    // ステップ3: Hugging Face Space (Asahina2K/animagine-xl-4.0 自動ウェイクアップ＋ZeroGPU 無料枠 Queue API) で画像生成
     const dataUrl = await generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height);
 
     return jsonRes({
@@ -127,17 +127,14 @@ async function translateToAnimagineTags(apiKey, type, species, rawPrompt, stampT
   return [species, rawPrompt].filter(Boolean).join(", ");
 }
 async function wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken) {
-  const getHeaders = {
-    "Accept": "application/json",
-    ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
-  };
-
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     try {
-      const checkRes = await fetch(`${spaceBase}/gradio_api/info`, { headers: getHeaders });
+      const checkRes = await fetch(`${spaceBase}/config`, {
+        headers: { "Accept": "application/json" }
+      });
       const txt = await checkRes.text();
       if (checkRes.ok && txt.trim().startsWith("{")) {
-        return true;
+        return JSON.parse(txt);
       }
     } catch (_) {}
 
@@ -150,16 +147,16 @@ async function wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken) {
       } catch (_) {}
     }
 
-    await new Promise(r => setTimeout(r, 5000));
+    await new Promise(r => setTimeout(r, 4000));
   }
-  return false;
+  return null;
 }
 
 async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePrompt, width, height) {
   const spaceBase = "https://hf.space";
   const spaceRepo = "Asahina2K/animagine-xl-4.0";
 
-  await wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken);
+  const config = await wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken);
 
   const headers = {
     "Content-Type": "application/json",
@@ -190,130 +187,92 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
     true                  // 14: add_quality_tags
   ];
 
-  const candidateCalls = [];
-  let infoDebug = "";
-
-  for (const infoPath of ["/gradio_api/info", "/info"]) {
-    try {
-      const infoRes = await fetch(`${spaceBase}${infoPath}`, { headers: getHeaders });
-      const rawInfo = await infoRes.text();
-      if (infoRes.ok && rawInfo.trim().startsWith("{")) {
-        const info = JSON.parse(rawInfo);
-        const named = (info && info.named_endpoints) || {};
-        const unnamed = (info && info.unnamed_endpoints) || {};
-        const allEntries = [
-          ...Object.entries(named),
-          ...Object.entries(unnamed)
-        ];
-
-        if (allEntries.length > 0) {
-          infoDebug = allEntries.map(([k]) => k).join(", ");
-          for (const [epName, epDef] of allEntries) {
-            const cleanEp = String(epName).replace(/^\/+/, "");
-            const params = Array.isArray(epDef && epDef.parameters) ? epDef.parameters : [];
-            const builtArgs = params.length > 0
-              ? params.map((p, idx) => (idx < fullArgs.length ? fullArgs[idx] : (p && p.parameter_default !== undefined ? p.parameter_default : null)))
-              : fullArgs;
-
-            candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: builtArgs });
-            candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: builtArgs });
-          }
-          break;
-        } else {
-          const apiNameMatches = [...rawInfo.matchAll(/"api_name"\s*:\s*"([^"]+)"/g)].map(m => m.at(1));
-          const uniqueApis = [...new Set(apiNameMatches.filter(Boolean))];
-          infoDebug = uniqueApis.length > 0
-            ? "api_names:" + uniqueApis.join(",")
-            : "keys:" + Object.keys(info || {}).join(",") + "|" + rawInfo.slice(0, 120);
-
-          for (const epName of uniqueApis) {
-            const cleanEp = String(epName).replace(/^\/+/, "");
-            candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: fullArgs });
-            candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: fullArgs });
-          }
-          if (candidateCalls.length > 0) break;
-        }
+  const candidateJobs = [];
+  if (config && Array.isArray(config.dependencies)) {
+    config.dependencies.forEach((dep, idx) => {
+      const inputsLen = Array.isArray(dep.inputs) ? dep.inputs.length : 0;
+      if (inputsLen >= 2) {
+        const fnIdx = typeof dep.id === "number" ? dep.id : idx;
+        const apiName = dep.api_name ? String(dep.api_name).replace(/^\/+/, "") : "";
+        const args = fullArgs.slice(0, inputsLen);
+        while (args.length < inputsLen) args.push(null);
+        candidateJobs.push({ fn_index: fnIdx, api_name: apiName, args, inputsLen });
       }
-    } catch (e) {
-      infoDebug = `infoErr(${e && e.message ? e.message : "err"})`;
-    }
+    });
+    candidateJobs.sort((a, b) => b.inputsLen - a.inputsLen);
   }
 
-  const fallbackPaths = [
-    "/gradio_api/call/infer",
-    "/gradio_api/call/generate_image",
-    "/gradio_api/call/run",
-    "/gradio_api/call/predict",
-    "/gradio_api/call/txt2img",
-    "/call/infer",
-    "/call/generate_image",
-    "/call/predict"
-  ];
-  for (const p of fallbackPaths) {
-    if (!candidateCalls.some(c => c.url === `${spaceBase}${p}`)) {
-      candidateCalls.push({ url: `${spaceBase}${p}`, args: fullArgs });
-    }
+  if (candidateJobs.length === 0) {
+    candidateJobs.push({ fn_index: 0, api_name: "infer", args: fullArgs, inputsLen: 15 });
+    candidateJobs.push({ fn_index: 1, api_name: "infer", args: fullArgs, inputsLen: 15 });
+    candidateJobs.push({ fn_index: 2, api_name: "infer", args: fullArgs, inputsLen: 15 });
   }
 
-  let lastError = `Animagine XL 4.0 Space に接続できませんでした [${infoDebug}]`;
+  let lastError = "Animagine XL 4.0 Space に接続できませんでした";
 
-  for (const cand of candidateCalls) {
+  for (const job of candidateJobs) {
     try {
-      const callRes = await fetch(cand.url, {
+      const sessionHash = "g_" + Math.random().toString(36).slice(2, 12);
+
+      const joinRes = await fetch(`${spaceBase}/queue/join`, {
         method: "POST",
         headers,
-        body: JSON.stringify({ data: cand.args })
+        body: JSON.stringify({
+          data: job.args,
+          event_data: null,
+          fn_index: job.fn_index,
+          trigger_id: 1,
+          session_hash: sessionHash
+        })
       });
 
-      const callRaw = await callRes.text();
-      if (!callRes.ok || !callRaw.trim().startsWith("{")) {
-        if (callRes.status === 429 || callRaw.includes("quota") || callRaw.includes("ZeroGPU")) {
+      const joinRaw = await joinRes.text();
+      if (!joinRes.ok || !joinRaw.trim().startsWith("{")) {
+        if (joinRes.status === 429 || joinRaw.includes("quota") || joinRaw.includes("ZeroGPU")) {
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
-        if (callRes.status === 404) {
-          lastError = `Space エンドポイント不一致 (404): ${cand.url.replace(spaceBase, "")} [${infoDebug}]`;
-          continue;
-        }
-        lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(callRaw)}`;
+        lastError = `Queue登録エラー (${joinRes.status}): ${cleanErrorText(joinRaw)}`;
         continue;
       }
 
-      const callJson = JSON.parse(callRaw);
-      const eventId = callJson && callJson.event_id;
-      if (!eventId) {
-        lastError = "Space から event_id が返却されませんでした";
-        continue;
-      }
-
-      const resultRes = await fetch(`${cand.url}/${encodeURIComponent(eventId)}`, {
+      const dataRes = await fetch(`${spaceBase}/queue/data?session_hash=${encodeURIComponent(sessionHash)}`, {
         headers: getHeaders
       });
 
-      if (!resultRes.ok) {
-        lastError = `結果取得エラー (${resultRes.status})`;
+      if (!dataRes.ok) {
+        lastError = `Queueデータ取得エラー (${dataRes.status})`;
         continue;
       }
 
-      const sseText = await resultRes.text();
-      if (sseText.includes("event: error")) {
-        if (sseText.includes("quota") || sseText.includes("ZeroGPU")) {
+      const sseText = await dataRes.text();
+      const lines = sseText.split("\n").filter(l => l.startsWith("data:"));
+
+      let completedOutput = null;
+      let queueErr = "";
+
+      for (const line of lines) {
+        try {
+          const msg = JSON.parse(line.replace(/^data:\s*/, "").trim());
+          if (msg.msg === "process_completed") {
+            if (msg.success && msg.output && Array.isArray(msg.output.data)) {
+              completedOutput = msg.output.data;
+              break;
+            } else {
+              queueErr = JSON.stringify(msg.output || msg).slice(0, 180);
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (!completedOutput) {
+        if (queueErr.includes("quota") || queueErr.includes("ZeroGPU")) {
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
-        const errDataLine = sseText.split("\n").find(l => l.startsWith("data:"));
-        const detail = errDataLine ? errDataLine.replace(/^data:\s*/, "") : "Space 側で画像生成エラーが発生しました";
-        lastError = `生成エラー: ${cleanErrorText(detail)}`;
+        lastError = `生成未完了 (fn=${job.fn_index}): ${cleanErrorText(queueErr || "タイムアウトまたは引数不一致")}`;
         continue;
       }
 
-      const dataLines = sseText.split("\n").filter(l => l.startsWith("data:"));
-      if (dataLines.length === 0) {
-        lastError = "Space からの画像データ受信がタイムアウトしました";
-        continue;
-      }
-
-      const lastDataRaw = dataLines.at(-1).replace(/^data:\s*/, "").trim();
-      const parsedData = JSON.parse(lastDataRaw);
-      const firstOutput = Array.isArray(parsedData) ? parsedData.at(0) : null;
+      const firstOutput = completedOutput.at(0);
       const imgUrl = typeof firstOutput === "string"
         ? firstOutput
         : (firstOutput && (firstOutput.url || firstOutput.path));
@@ -325,7 +284,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
 
       const fullImgUrl = imgUrl.startsWith("http")
         ? imgUrl
-        : `${spaceBase}/gradio_api/file=${imgUrl.replace(/^\/+/, "")}`;
+        : `${spaceBase}/file=${imgUrl.replace(/^\/+/, "")}`;
 
       const imgRes = await fetch(fullImgUrl, { headers: getHeaders });
       if (!imgRes.ok) {
