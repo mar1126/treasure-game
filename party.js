@@ -191,17 +191,14 @@ function renderParty() {
     const m = (val !== null && val !== undefined) ? ((captured || []).find(x => x && (x.id === val || captured.indexOf(x) === val))) : null;
     if (m) {
       const disp = getMonsterVisual(m);
-      const st = getMonsterBattleStats(m);
       const plus = getMonsterPlus(m);
-      const plusBadge = plus > 0 ? `<span style="color:#ff7043;font-weight:900;"> +${plus}</span>` : '';
+      const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="removeFromParty(${i})" style="border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:12px;padding:7px 4px;text-align:center;cursor:pointer;">
-          <div style="display:flex;justify-content:center;">${renderSprite(disp, 42, '8px')}</div>
-          <div style="font-size:10.5px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}${plusBadge}</div>
-          <div style="font-size:9.5px;color:#0284c7;font-weight:bold;">Lv.${m.lv || 1}</div>
+        <div onclick="removeFromParty(${i})" style="border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:5px 4px;text-align:center;cursor:pointer;position:relative;">
+          <div style="position:absolute;top:3px;left:5px;font-size:9.5px;font-weight:bold;color:#0284c7;">Lv.${m.lv || 1}${plusText}</div>
+          <div style="display:flex;justify-content:center;margin-top:10px;">${renderSprite(disp, 40, '8px')}</div>
         </div>
       `;
-
     } else {
       html += `
         <div style="border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:18px 4px;text-align:center;color:#94a3b8;font-size:11px;font-weight:bold;">
@@ -244,12 +241,11 @@ function renderTraining() {
     if (m) {
       const disp = getMonsterVisual(m);
       const plus = getMonsterPlus(m);
-      const plusBadge = plus > 0 ? `<span style="color:#ff7043;font-weight:900;">+${plus}</span>` : '';
+      const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="removeFromTraining(${i})" style="border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;">
-          <div style="display:flex;justify-content:center;">${renderSprite(disp, 34, '6px')}</div>
-          <div style="font-size:10px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}${plusBadge}</div>
-          <div style="font-size:9px;color:#2e7d32;font-weight:bold;">Lv.${m.lv || 1}/${getMonsterMaxLevel(m)}</div>
+        <div onclick="removeFromTraining(${i})" style="border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:5px 4px;text-align:center;cursor:pointer;position:relative;">
+          <div style="position:absolute;top:2px;left:4px;font-size:9px;font-weight:bold;color:#2e7d32;">Lv.${m.lv || 1}${plusText}</div>
+          <div style="display:flex;justify-content:center;margin-top:10px;">${renderSprite(disp, 34, '6px')}</div>
         </div>
       `;
     } else {
@@ -303,20 +299,23 @@ function renderCaptured() {
     if (!m) return '';
     const disp = getMonsterVisual(m);
     const plus = getMonsterPlus(m);
+    const plusText = plus > 0 ? ` +${plus}` : '';
     const inParty = (party || []).some(v => v === idx || v === m.id);
     const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);
     const inStaff = (staff || []).some(v => v === idx || v === m.id);
-    const badge = inParty ? '<span style="background:#0284c7;color:#fff;padding:0 3px;border-radius:4px;font-size:8px;font-weight:bold;">編成</span>'
-      : (inTrain ? '<span style="background:#2e7d32;color:#fff;padding:0 3px;border-radius:4px;font-size:8px;font-weight:bold;">訓練</span>'
-      : (inStaff ? '<span style="background:#e65100;color:#fff;padding:0 3px;border-radius:4px;font-size:8px;font-weight:bold;">酒場</span>' : ''));
+    const badge = inParty ? '<span style="background:#0284c7;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">編</span>'
+      : (inTrain ? '<span style="background:#2e7d32;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">訓</span>'
+      : (inStaff ? '<span style="background:#e65100;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">酒</span>' : ''));
     const lockMark = m.locked ? '🔒' : '';
     const rarBorder = m.rarity === 'UR' ? '#c084fc' : (m.rarity === 'SR' ? '#f59e0b' : (m.rarity === 'R' ? '#38bdf8' : '#cbd5e1'));
 
     return `
-      <div onclick="openMonsterModal(${idx})" class="mini-mon-card ${inParty ? 'in-party' : (inTrain ? 'train' : '')}" style="border-color:${rarBorder};">
-        <div class="m-top"><span class="m-lv">Lv.${m.lv || 1}</span>${badge}${lockMark ? `<span style="font-size:8px;">${lockMark}</span>` : ''}</div>
-        <div class="m-icon">${renderSprite(disp, 32, '8px')}</div>
-        <div class="m-bot">${plus > 0 ? `<span class="m-plus">+${plus}</span>` : `<span class="m-nm">${m.name}</span>`}</div>
+      <div onclick="openMonsterModal(${idx})" class="mini-mon-card ${inParty ? 'in-party' : (inTrain ? 'train' : '')}" style="border-color:${rarBorder};position:relative;">
+        <div style="position:absolute;top:2px;left:3px;font-size:8.5px;font-weight:bold;color:#37474f;display:flex;align-items:center;gap:2px;">
+          <span>Lv.${m.lv || 1}${plusText}</span>${lockMark ? `<span style="font-size:7px;">${lockMark}</span>` : ''}
+        </div>
+        <div style="position:absolute;top:2px;right:3px;">${badge}</div>
+        <div class="m-icon" style="margin-top:12px;">${renderSprite(disp, 32, '8px')}</div>
       </div>
     `;
   }).join('');
