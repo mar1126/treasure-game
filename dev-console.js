@@ -1,7 +1,9 @@
-// ゲーム内AI一括開発コンソール（マルチモーダル対話・添付・全リポジトリ対応版）(dev-console.js)
+// ゲーム内AI一括開発コンソール（ファイル指定読み込み＋503自動リトライ＋日本語エラー解説版）(dev-console.js)
 let devBatchFiles = [];
 let devChatHistory = [];
 let devAttachments = [];
+let devRepoFileList = [];
+let devSelectedFileKeys = new Set();
 const DEV_ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 function isDevAdminUser() {
@@ -14,6 +16,67 @@ function escHtml(str) {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function formatDevErrorWithJapaneseHelp(status, rawDetail) {
+  const code = Number(status) || 0;
+  let detail = String(rawDetail || '').trim();
+  if (/^\s*<(!DOCTYPE|html)/i.test(detail)) {
+    detail = 'HTMLエラーページが返却されました（サーバー混雑・タイムアウト）';
+  } else if (detail.length > 220) {
+    detail = detail.slice(0, 220) + '...';
+  }
+
+  let help = '';
+  if (code === 502 || code === 503 || code === 504) {
+    help = 'サーバー（Cloudflare / GitHub / Google API）が一時的に混雑・タイムアウトしています。対象ファイルを1〜2個に絞るか、30秒ほど待ってから再試行してください。';
+  } else if (code === 429) {
+    help = 'APIの1分間あたりの利用上限（レート制限）に達しました。対象ファイルを絞るか、1分ほど待ってから再試行してください。';
+  } else if (code === 401 || code === 403) {
+    help = 'APIキーまたはGitHubトークンの認証エラー・アクセス権限不足です。';
+  } else if (code === 404) {
+    help = '指定されたAPIエンドポイントまたはモデルが見つかりません。';
+  } else if (code === 422) {
+    help = 'AIが生成した差分パッチの照合または安全チェックで弾かれました。対象ファイルを絞って再試行してください。';
+  } else if (code >= 500) {
+    help = 'サーバー内部で処理エラーが発生しました（タイムアウトや構文エラーの可能性があります）。';
+  }
+
+  const head = code > 0 ? `HTTP ${code}${detail ? ': ' + detail : ''}` : (detail || '通信エラーが発生しました');
+  return help ? `${head}\n💡 原因と対処法: ${help}` : head;
+}
+
+async function fetchDevAgentWithRetry(payload, statusEl, loadingBaseText) {
+  const maxRetries = 2;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0 && statusEl && loadingBaseText) {
+      statusEl.textContent = `${loadingBaseText}（サーバー混雑のため自動再試行中 ${attempt}/${maxRetries}...）`;
+    }
+    const res = await fetch('/api/dev-agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const rawResp = await res.text();
+    let data = {};
+    let isJson = false;
+    try {
+      data = JSON.parse(rawResp);
+      isJson = true;
+    } catch (_) {}
+
+    if (res.ok && isJson && data.ok) {
+      return data;
+    }
+
+    if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
+      await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+      continue;
+    }
+
+    const errDetail = (isJson && data.error) ? data.error : rawResp;
+    throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
+  }
 }
 
 function copyDevText(text, btn) {
@@ -66,20 +129,15 @@ function copyDevBatchPrompt(btn) {
     alert('コピーする修正案がありません。');
     return;
   }
-
   const summary = document.getElementById('dev-summary-text')?.textContent || '';
-  
   let promptText = `以下の修正案を反映してください。\n\n【変更要約】\n${summary}\n\n`;
-
   devBatchFiles.forEach((f, i) => {
     const currentCode = document.getElementById(`dev-batch-code-${i}`)?.value ?? f.code;
     const fileLabel = (f.repo ? f.repo + '/' : '') + f.path;
     promptText += `=== FILE: ${fileLabel} ===\n\`\`\`javascript\n${currentCode}\n\`\`\`\n\n`;
   });
-
   copyDevText(promptText.trim(), btn);
 }
-
 
 function initDevConsoleButton() {
   const existing = document.getElementById('dev-console-trigger');
@@ -122,6 +180,68 @@ function setDevPresetInstruction(text) {
     ta.focus();
   }
 }
+async function loadDevRepoFileList(forceReload = false) {
+  const box = document.getElementById('dev-target-files-box');
+  const countBadge = document.getElementById('dev-target-count');
+  if (!box) return;
+  if (devRepoFileList.length > 0 && !forceReload) {
+    renderDevRepoFileChips();
+    return;
+  }
+  box.innerHTML = '<span style="font-size:10px;color:#94a3b8;">⏳ ファイル一覧を取得中...</span>';
+  try {
+    const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const data = await fetchDevAgentWithRetry({ action: 'list_files', userId: currentUid }, null, null);
+    devRepoFileList = Array.isArray(data.files) ? data.files : [];
+    renderDevRepoFileChips();
+    if (countBadge && devSelectedFileKeys.size === 0) {
+      countBadge.textContent = `未指定（全${devRepoFileList.length}ファイル対象）`;
+    }
+  } catch (e) {
+    box.innerHTML = '<span style="font-size:10px;color:#f87171;">⚠️ 一覧取得失敗（未指定時は全ファイル対象）</span>';
+  }
+}
+
+function toggleDevTargetFile(key) {
+  if (devSelectedFileKeys.has(key)) {
+    devSelectedFileKeys.delete(key);
+  } else {
+    devSelectedFileKeys.add(key);
+  }
+  renderDevRepoFileChips();
+}
+
+function clearDevTargetFiles() {
+  devSelectedFileKeys.clear();
+  renderDevRepoFileChips();
+}
+
+function renderDevRepoFileChips() {
+  const box = document.getElementById('dev-target-files-box');
+  const countBadge = document.getElementById('dev-target-count');
+  if (!box) return;
+
+  if (countBadge) {
+    countBadge.textContent = devSelectedFileKeys.size > 0
+      ? `✅ ${devSelectedFileKeys.size}ファイル指定中（高速・軽量）`
+      : `未指定（全${devRepoFileList.length || '?'}ファイル対象）`;
+    countBadge.style.color = devSelectedFileKeys.size > 0 ? '#4ade80' : '#94a3b8';
+  }
+
+  if (devRepoFileList.length === 0) {
+    box.innerHTML = '<span style="font-size:10px;color:#94a3b8;">ファイル一覧がありません</span>';
+    return;
+  }
+
+  box.innerHTML = devRepoFileList.map(f => {
+    const active = devSelectedFileKeys.has(f.key);
+    const shortLabel = f.isMain ? f.path : `[サーバー] ${f.path}`;
+    const bg = active ? '#0284c7' : '#0f172a';
+    const border = active ? '#38bdf8' : '#334155';
+    const color = active ? '#ffffff' : '#cbd5e1';
+    return `<button type="button" onclick="toggleDevTargetFile('${escHtml(f.key)}')" style="background:${bg};color:${color};border:1px solid ${border};border-radius:6px;padding:3px 7px;font-size:10px;font-family:monospace;cursor:pointer;white-space:nowrap;">${active ? '✓ ' : ''}${escHtml(shortLabel)}</button>`;
+  }).join('');
+}
 function openDevConsoleModal() {
   if (!isDevAdminUser()) {
     alert('管理者権限がありません。');
@@ -146,43 +266,48 @@ function openDevConsoleModal() {
           </div>
         </div>
 
-        <div style="font-size:11px;color:#94a3b8;line-height:1.35;">全リポジトリを自動参照。AIとのチャット対話、ワンタップ定型テンプレート、Fuzzy差分パッチ生成に対応。</div>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;gap:4px;">
+            <div style="font-size:10.5px;font-weight:bold;color:#e2e8f0;">
+              📂 読込ファイル指定: <span id="dev-target-count" style="font-weight:normal;color:#94a3b8;">読込中...</span>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button type="button" onclick="clearDevTargetFiles()" style="background:#0f172a;color:#cbd5e1;border:1px solid #475569;border-radius:5px;padding:2px 6px;font-size:9.5px;cursor:pointer;">全解除</button>
+              <button type="button" onclick="loadDevRepoFileList(true)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:5px;padding:2px 6px;font-size:9.5px;cursor:pointer;">🔄</button>
+            </div>
+          </div>
+          <div id="dev-target-files-box" style="display:flex;flex-wrap:wrap;gap:4px;max-height:86px;overflow-y:auto;"></div>
+        </div>
 
-        <!-- クイックテンプレートボタン群 -->
         <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
-          <button onclick="setDevPresetInstruction('全リポジトリ内のコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
+          <button onclick="setDevPresetInstruction('指定ファイルのコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
           <button onclick="setDevPresetInstruction('ゲームUIのレイアウトやアニメーション、カラーデザインをより高級感のある見た目に改善してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🎨 UIデザイン洗練</button>
           <button onclick="setDevPresetInstruction('処理の重い箇所やCanvas描画、定期タイマーの最適化を行い動作速度を軽量化してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">⚡ パフォーマンス最適化</button>
           <button onclick="setDevPresetInstruction('新しいモンスター育成・連携要素を追加する具体的な設計案とコード修正を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">✨ 新機能提案</button>
         </div>
 
-        <!-- 対話チャットログ -->
-        <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:220px;min-height:95px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
-          <div style="color:#64748b;font-style:italic;text-align:center;">💡 開発アシスタントが待機中。指示や質問、ファイル添付を行ってください。</div>
+        <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:200px;min-height:85px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
+          <div style="color:#64748b;font-style:italic;text-align:center;">💡 対象ファイルをタップで絞ると503/429エラーを防いで高速生成できます。</div>
         </div>
 
-        <!-- 添付ファイル一覧表示 -->
         <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;background:#1e293b;padding:6px;border-radius:8px;border:1px solid #334155;"></div>
 
-        <!-- 添付ボタン ＆ 指示入力欄 -->
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
             <label style="font-size:11px;color:#cbd5e1;font-weight:bold;">指示・質問入力欄:</label>
             <button onclick="document.getElementById('dev-file-input').click()" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:bold;cursor:pointer;">📎 画像・ファイル添付</button>
             <input type="file" id="dev-file-input" multiple accept="image/*,.js,.html,.css,.json,.txt,.md,.sql" style="display:none;" onchange="handleDevFileSelect(event)">
           </div>
-          <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / アトリエUIを明るいカラーに変更して" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;line-height:1.4;"></textarea>
+          <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;line-height:1.4;"></textarea>
         </div>
 
-        <!-- 送信アクションボタン群 -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
           <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">⚡ 差分パッチを一括生成する</button>
         </div>
 
-        <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;"></div>
+        <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;line-height:1.45;"></div>
 
-        <!-- 修正プレビュー・コミットエリア -->
         <div id="dev-preview-area" style="display:none;border-top:1px solid #334155;padding-top:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
             <div style="font-size:11px;font-weight:bold;color:#4ade80;">📋 一括修正の要約：</div>
@@ -208,6 +333,7 @@ function openDevConsoleModal() {
   }
   modal.style.display = 'flex';
   renderDevChatLog();
+  loadDevRepoFileList(false);
 }
 
 function closeDevConsoleModal() {
@@ -329,7 +455,7 @@ function renderDevChatLog() {
   const logEl = document.getElementById('dev-chat-log');
   if (!logEl) return;
   if (devChatHistory.length === 0) {
-    logEl.innerHTML = '<div style="color:#64748b;font-style:italic;text-align:center;">💡 開発アシスタントが待機中。指示や質問、ファイル添付を行ってください。</div>';
+    logEl.innerHTML = '<div style="color:#64748b;font-style:italic;text-align:center;">💡 対象ファイルをタップで絞ると503/429エラーを防いで高速生成できます。</div>';
     return;
   }
   logEl.innerHTML = devChatHistory.map((msg, idx) => {
@@ -369,8 +495,10 @@ async function runDevChatSubmit(actionType) {
 
   const images = devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
   const attachments = devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
+  const targetFiles = Array.from(devSelectedFileKeys);
 
-  const userDisplay = (instruction || '（添付ファイル送信）') + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
+  const scopeTag = targetFiles.length > 0 ? `\n[対象指定: ${targetFiles.map(k => k.split(':').pop()).join(', ')}]` : '';
+  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
   devChatHistory.push({ role: 'user', text: userDisplay });
   renderDevChatLog();
   if (inputEl) inputEl.value = '';
@@ -378,9 +506,10 @@ async function runDevChatSubmit(actionType) {
   chatBtn.disabled = true;
   genBtn.disabled = true;
   const isConsult = actionType === 'chat';
-  statusEl.textContent = isConsult
-    ? '💬 AIが全リポジトリと添付内容を読み込んで回答を作成中...'
-    : '⚡ AIが全リポジトリを解析して差分パッチを生成中...';
+  const loadingBaseText = isConsult
+    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを読み込んで回答を作成中...` : '💬 AIが全リポジトリを読み込んで回答を作成中...')
+    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中...` : '⚡ AIが全リポジトリを解析して差分パッチを生成中...');
+  statusEl.textContent = loadingBaseText;
 
   if (!isConsult) {
     previewArea.style.display = 'none';
@@ -390,27 +519,16 @@ async function runDevChatSubmit(actionType) {
 
   try {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
-    const res = await fetch('/api/dev-agent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: actionType,
-        mode: isConsult ? 'consult' : 'generate',
-        instruction: instruction || '添付内容を確認してください',
-        chatHistory: devChatHistory.slice(-6),
-        images,
-        attachments,
-        userId: currentUid
-      })
-    });
-    const rawResp = await res.text();
-    let data = {};
-    try {
-      data = JSON.parse(rawResp);
-    } catch (_) {
-      throw new Error(`HTTP ${res.status}: ${rawResp.slice(0, 150) || '空レスポンス'}`);
-    }
-    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}: 処理失敗`);
+    const data = await fetchDevAgentWithRetry({
+      action: actionType,
+      mode: isConsult ? 'consult' : 'generate',
+      instruction: instruction || '添付内容を確認してください',
+      targetFiles,
+      chatHistory: devChatHistory.slice(-6),
+      images,
+      attachments,
+      userId: currentUid
+    }, statusEl, loadingBaseText);
 
     devAttachments = [];
     renderDevAttachments();
@@ -419,7 +537,7 @@ async function runDevChatSubmit(actionType) {
       const replyText = data.reply || '回答を取得しました。';
       devChatHistory.push({ role: 'ai', text: replyText });
       renderDevChatLog();
-      statusEl.textContent = `✅ 全${data.scannedCount || '?'}ファイルを参照して回答しました！続けて質問するか「⚡ 差分パッチを一括生成する」を押せます。`;
+      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました！`;
     } else {
       devBatchFiles = data.files || [];
       const summaryText = data.summary || '一括修正案を作成しました';
@@ -444,7 +562,7 @@ async function runDevChatSubmit(actionType) {
       }
 
       previewArea.style.display = 'block';
-      statusEl.textContent = `✅ 全${data.scannedCount || '?'}ファイルを読み込み、${devBatchFiles.length}個の修正案を作成しました！`;
+      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを読み込み、${devBatchFiles.length}個の修正案を作成しました！`;
     }
   } catch (e) {
     statusEl.textContent = '❌ エラー: ' + e.message;
@@ -453,7 +571,6 @@ async function runDevChatSubmit(actionType) {
     genBtn.disabled = false;
   }
 }
-
 function isServerSideFile(path, code) {
   const p = String(path || '').trim().replace(/^\/+/, '');
   if (p.startsWith('functions/') || p.startsWith('api/') || p.includes('/functions/') || p.includes('worker.js')) {
@@ -468,6 +585,7 @@ function isServerSideFile(path, code) {
   }
   return false;
 }
+
 function runDevUiPreview() {
   if (!Array.isArray(devBatchFiles) || devBatchFiles.length === 0) {
     alert('プレビューする変更ファイルがありません。');
@@ -596,19 +714,11 @@ async function runDevBatchCommit() {
 
   try {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
-    const res = await fetch('/api/dev-agent', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'commit_batch', changes, userId: currentUid })
-    });
-    const rawResp = await res.text();
-    let data = {};
-    try {
-      data = JSON.parse(rawResp);
-    } catch (_) {
-      throw new Error(`HTTP ${res.status}: ${rawResp.slice(0, 150) || '空レスポンス'}`);
-    }
-    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}: 保存失敗`);
+    const data = await fetchDevAgentWithRetry({
+      action: 'commit_batch',
+      changes,
+      userId: currentUid
+    }, statusEl, '⏳ 一括保存中...');
 
     statusEl.textContent = '🎉 ' + data.message;
     alert(data.message);
