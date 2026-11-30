@@ -441,6 +441,168 @@ function renderStampBuilderUI() {
     }
   }
 }
+async function createStampFromSelected() {
+  if (!stampBuilderState.species) return alert('先に「スタンプにしたいモンスター」を選択してください');
+  const sp = stampBuilderState.species;
+  const text = document.getElementById('stamp-text')?.value.trim() || '';
+
+  let baseImg = '';
+  if (stampBuilderState.skinIdx >= 0) {
+    baseImg = speciesSkins[sp]?.list?.at(stampBuilderState.skinIdx) || '';
+  } else {
+    baseImg = getDefaultMonsterVisualUrl(sp);
+  }
+  if (!baseImg) return alert('元画像が見つかりません');
+
+  let finalStamp = await composeStampWithCaption(baseImg, text);
+  finalStamp = await optimizeImageAsset(finalStamp, 384, 0.88);
+  stampBuilderState.previewImg = finalStamp;
+  renderStampBuilderUI();
+
+  if (!Array.isArray(aiStamps)) aiStamps = [];
+  aiStamps.push({ img: finalStamp, text: text || sp, species: sp });
+  renderStamps();
+  triggerAutoSave(true);
+  showToast('スタンプを作成して一覧に追加しました！💬');
+}
+
+function composeStampWithCaption(imgUrl, captionText) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, size, size);
+
+      const text = String(captionText || '').trim();
+      const maxImgH = text ? 176 : 228;
+      const maxImgW = 228;
+      const scale = Math.min(maxImgW / img.width, maxImgH / img.height);
+      const drawW = Math.round(img.width * scale);
+      const drawH = Math.round(img.height * scale);
+      const drawX = Math.round((size - drawW) / 2);
+      const drawY = text ? Math.round((186 - drawH) / 2) + 4 : Math.round((size - drawH) / 2);
+
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+
+      if (text) {
+        let fontSize = 32;
+        if (text.length >= 13) fontSize = 18;
+        else if (text.length >= 9) fontSize = 22;
+        else if (text.length >= 6) fontSize = 26;
+
+        ctx.font = `900 ${fontSize}px "Hiragino Maru Gothic ProN", "Yu Gothic", "Meiryo", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const textY = 218;
+
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = '#0f172a';
+        ctx.strokeText(text, size / 2, textY, size - 16);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, size / 2, textY, size - 16);
+      }
+
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(imgUrl);
+    img.src = imgUrl;
+  });
+}
+
+function flattenImageOnWhite(imgUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width || 256;
+      canvas.height = img.height || 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(imgUrl);
+    img.src = imgUrl;
+  });
+}
+
+function removeWhiteBackground(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = imgData.data;
+      const w = canvas.width;
+      const h = canvas.height;
+      const visited = new Uint8Array(w * h);
+      const stack = [];
+      const isBg = (idx) => data[idx * 4] > 235 && data[idx * 4 + 1] > 235 && data[idx * 4 + 2] > 235;
+
+      for (let x = 0; x < w; x++) {
+        if (isBg(x)) stack.push(x);
+        const bot = (h - 1) * w + x;
+        if (isBg(bot)) stack.push(bot);
+      }
+      for (let y = 0; y < h; y++) {
+        const left = y * w;
+        if (isBg(left)) stack.push(left);
+        const right = y * w + (w - 1);
+        if (isBg(right)) stack.push(right);
+      }
+
+      while (stack.length > 0) {
+        const idx = stack.pop();
+        if (visited[idx]) continue;
+        visited[idx] = 1;
+        data[idx * 4 + 3] = 0;
+        const x = idx % w;
+        const y = (idx - x) / w;
+        if (x > 0 && !visited[idx - 1] && isBg(idx - 1)) stack.push(idx - 1);
+        if (x < w - 1 && !visited[idx + 1] && isBg(idx + 1)) stack.push(idx + 1);
+        if (y > 0 && !visited[idx - w] && isBg(idx - w)) stack.push(idx - w);
+        if (y < h - 1 && !visited[idx + w] && isBg(idx + w)) stack.push(idx + w);
+      }
+      ctx.putImageData(imgData, 0, 0);
+      resolve(canvas.toDataURL('image/png'));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+function optimizeImageAsset(dataUrl, maxSize = 384, quality = 0.88) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL('image/webp', quality));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
 async function generateAI(type) {
   const statusEl = document.getElementById('ai-status');
   const kindKey = type === 'monster' ? 'mon' : type;
