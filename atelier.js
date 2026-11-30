@@ -1,5 +1,5 @@
 // ==========================================
-// 11. AIアトリエ・スキン・背景・スタンプ・チャット設定
+// 11. AIアトリエ・スキン・背景・スタンプ・マイページ設定
 // ==========================================
 let currentAtelierTab = 'monster';
 let currentAtelierPreview = null;
@@ -89,7 +89,6 @@ function equipMonsterSkin(species, skinId) {
   if (typeof updateUI === 'function') updateUI();
   renderAtelier();
 }
-
 function deleteCustomAsset(type, id) {
   if (!confirm('このカスタムデータを削除しますか？')) return;
   if (type === 'monster') {
@@ -99,12 +98,12 @@ function deleteCustomAsset(type, id) {
     }
     gameState.customSkins = (gameState.customSkins || []).filter(s => s.id !== id);
   } else if (type === 'bg') {
-    const target = (gameState.customBgs || []).find(s => s.id === id);
+    const target = (gameState.customBgs || []).find(b => b.id === id);
     if (target && gameState.equippedBg === target.image) {
       gameState.equippedBg = null;
       if (typeof applyBattleBackground === 'function') applyBattleBackground();
     }
-    gameState.customBgs = (gameState.customBgs || []).filter(s => s.id !== id);
+    gameState.customBgs = (gameState.customBgs || []).filter(b => b.id !== id);
   } else if (type === 'stamp') {
     gameState.customStamps = (gameState.customStamps || []).filter(s => s.id !== id);
   }
@@ -191,6 +190,51 @@ async function shareAtelierAsset(type, id) {
   } catch (e) {
     alert('公開失敗: ' + e.message);
   }
+}
+
+function renderMypage() {
+  const container = document.getElementById('mypage-content');
+  if (!container) return;
+
+  const ownedCount = (gameState.ownedMonsters || []).length;
+  const totalSpecies = Object.keys(MONSTER_MASTER).length;
+  const discoveredCount = (gameState.discoveredSpecies || []).length;
+  const skinCount = (gameState.customSkins || []).length;
+  const bgCount = (gameState.customBgs || []).length;
+  const stampCount = (gameState.customStamps || []).length;
+
+  container.innerHTML = `
+    <div style="background:rgba(15,23,42,0.8); border:1px solid #334155; border-radius:12px; padding:14px; margin-bottom:12px;">
+      <div style="font-size:13px; font-weight:bold; color:#38bdf8; margin-bottom:8px;">👤 冒険者プロフィール</div>
+      <div style="display:flex; gap:8px; margin-bottom:10px;">
+        <input id="mypage-name-input" type="text" maxlength="16" value="${escapeHtml(gameState.playerName || '')}" placeholder="プレイヤー名" style="flex:1; padding:8px; background:#0f172a; color:#f8fafc; border:1px solid #475569; border-radius:8px; font-size:12px;">
+        <button onclick="savePlayerName()" style="padding:8px 14px; background:#0284c7; color:white; border:none; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">変更</button>
+      </div>
+      <div style="font-size:11px; color:#94a3b8;">ユーザーID: <code style="color:#cbd5e1;">${escapeHtml(gameState.userId || '未発行')}</code></div>
+    </div>
+
+    <div style="background:rgba(15,23,42,0.8); border:1px solid #334155; border-radius:12px; padding:14px; margin-bottom:12px;">
+      <div style="font-size:13px; font-weight:bold; color:#34d399; margin-bottom:8px;">📊 プレイ実績</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px; color:#e2e8f0;">
+        <div style="background:#0f172a; padding:8px; border-radius:8px;">図鑑発見数: <strong>${discoveredCount} / ${totalSpecies}</strong></div>
+        <div style="background:#0f172a; padding:8px; border-radius:8px;">所持モンスター: <strong>${ownedCount}体</strong></div>
+        <div style="background:#0f172a; padding:8px; border-radius:8px;">作成スキン: <strong>${skinCount}個</strong></div>
+        <div style="background:#0f172a; padding:8px; border-radius:8px;">作成背景/スタンプ: <strong>${bgCount + stampCount}個</strong></div>
+      </div>
+    </div>
+  `;
+}
+
+function savePlayerName() {
+  const inp = document.getElementById('mypage-name-input');
+  if (!inp) return;
+  const name = inp.value.trim().slice(0, 16);
+  if (!name) return alert('プレイヤー名を入力してください');
+  gameState.playerName = name;
+  saveGame();
+  if (typeof updateUI === 'function') updateUI();
+  renderMypage();
+  alert('プレイヤー名を更新しました！');
 }
 function removeWhiteBackground(dataUrl) {
   return new Promise((resolve) => {
@@ -302,9 +346,10 @@ function renderAtelier() {
     ? allSpecies.filter(sp => ownedSet.has(sp))
     : allSpecies;
 
-  const selectedSpecies = filteredSpecies.includes(document.getElementById('atelier-species')?.value)
-    ? document.getElementById('atelier-species').value
-    : (filteredSpecies[0] || allSpecies[0]);
+  const curVal = document.getElementById('atelier-species')?.value || '';
+  const selectedSpecies = filteredSpecies.includes(curVal)
+    ? curVal
+    : (filteredSpecies.at(0) || allSpecies.at(0) || '');
 
   html += `<div style="background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:12px; padding:12px; margin-bottom:12px;">`;
 
@@ -319,7 +364,6 @@ function renderAtelier() {
       </div>
     `;
   }
-
   if (currentAtelierTab === 'monster' || currentAtelierTab === 'stamp') {
     html += `
       <div style="margin-bottom:10px;">
@@ -368,6 +412,7 @@ function renderAtelier() {
       ${currentAtelierTab === 'monster' ? 'スキンを生成（200 GEM）' : (currentAtelierTab === 'bg' ? '背景を生成（200 GEM）' : 'スタンプを生成（200 GEM）')}
     </button>
   </div>`;
+
   if (currentAtelierPreview) {
     html += `
       <div style="background:rgba(16,185,129,0.12); border:2px solid #10b981; border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
@@ -383,8 +428,6 @@ function renderAtelier() {
       </div>
     `;
   }
-
-  // 保存済みアセット一覧
   if (currentAtelierTab === 'monster') {
     const skins = gameState.customSkins || [];
     html += `<div style="font-size:12px; font-weight:bold; color:#f8fafc; margin-bottom:8px;">📦 保存済みモンスタースキン（${skins.length}件）</div>`;
@@ -412,11 +455,7 @@ function renderAtelier() {
   } else if (currentAtelierTab === 'bg') {
     const bgs = gameState.customBgs || [];
     html += `<div style="font-size:12px; font-weight:bold; color:#f8fafc; margin-bottom:8px;">🖼️ 保存済みカスタム背景（${bgs.length}件）</div>`;
-    html += `
-      <div style="margin-bottom:8px;">
-        <button onclick="equipCustomBg(null)" style="padding:6px 10px; font-size:11px; border-radius:6px; border:1px solid #475569; background:${!gameState.equippedBg ? '#059669' : '#1e293b'}; color:white; cursor:pointer;">デフォルト背景に戻す</button>
-      </div>
-    `;
+    html += `<div style="margin-bottom:8px;"><button onclick="equipCustomBg(null)" style="padding:6px 10px; font-size:11px; border-radius:6px; border:1px solid #475569; background:${!gameState.equippedBg ? '#059669' : '#1e293b'}; color:white; cursor:pointer;">デフォルト背景に戻す</button></div>`;
     if (bgs.length === 0) {
       html += `<div style="font-size:11px; color:#64748b; text-align:center; padding:16px;">まだカスタム背景がありません</div>`;
     } else {
@@ -509,7 +548,6 @@ async function generateAI(type) {
   try {
     let startData = null;
 
-    // 1. 初回起動確認＆ジョブ投入（スリープ中なら最大6回＝約24秒ウェイクアップ待機）
     for (let wakeAttempt = 1; wakeAttempt <= 6; wakeAttempt++) {
       startData = await postGenerate({
         step: 'start',
@@ -531,7 +569,6 @@ async function generateAI(type) {
 
     let finalImage = startData.image || '';
 
-    // 2. 描画完了まで3秒おきにポーリング（最大25回＝約75秒で安全打ち切り）
     if (startData.status === 'pending' && startData.sessionHash) {
       const startTime = Date.now();
       for (let pollAttempt = 1; pollAttempt <= 25; pollAttempt++) {
