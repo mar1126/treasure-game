@@ -98,7 +98,6 @@ function toggleAssetLock(kind, idPart, idx) {
   else if (kind === 'stamp') renderStamps();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
-
 function shiftAssetLocksAfterRemove(kind, idPart, removedIdx) {
   try {
     const raw = localStorage.getItem('ff_asset_locks');
@@ -125,6 +124,27 @@ function isOfficialDefaultAsset(kind, idPart, imgUrl) {
   }
   return Object.values(officialAssets).includes(imgUrl);
 }
+
+function buildSquareAssetCard({ kind, idPart, idx, imgUrl, innerHtml, label, active, locked }) {
+  const actClass = active ? 'active' : '';
+  const lockBadge = locked
+    ? `<span style="position:absolute; top:3px; left:3px; font-size:10px; background:rgba(15,23,42,0.85); padding:1px 4px; border-radius:4px; z-index:3;">🔒</span>`
+    : '';
+  const visual = innerHtml
+    ? `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;">${innerHtml}</div>`
+    : `<img src="${imgUrl}" alt="${escapeHtml(label)}" style="width:100%; height:100%; object-fit:contain; display:block;">`;
+
+  return `
+    <div class="skin-card ${actClass}" onclick="openAssetPreviewModal('${kind}', '${idPart}', ${idx})" style="position:relative; padding:4px; display:flex; flex-direction:column; align-items:center;">
+      ${lockBadge}
+      <div style="width:100%; aspect-ratio:1/1; background:rgba(15,23,42,0.75); border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+        ${visual}
+      </div>
+      <div class="skin-label" style="margin-top:4px; width:100%;">${escapeHtml(label)}</div>
+    </div>
+  `;
+}
+
 function openAssetPreviewModal(kind, idPart, idx) {
   let imgUrl = '';
   let label = '';
@@ -167,7 +187,6 @@ function openAssetPreviewModal(kind, idPart, idx) {
   const imgEl = document.getElementById('asset-preview-img');
   const actionsEl = document.getElementById('asset-preview-actions');
   if (!modal || !titleEl || !imgEl || !actionsEl) return;
-
   titleEl.textContent = label;
   imgEl.src = imgUrl;
 
@@ -259,24 +278,31 @@ function renderSpeciesGallery() {
   if (!grid || !sp) return;
 
   const data = speciesSkins[sp] || { list: [], activeIdx: -1 };
-  let html = `
-    <div class="skin-card ${data.activeIdx === -1 ? 'active' : ''}" onclick="openAssetPreviewModal('skin', '${sp}', -1)">
-      <div style="width:44px; height:44px; margin:0 auto; display:flex; align-items:center; justify-content:center;">${getDefaultMonsterVisualHtml(sp, 42)}</div>
-      <div class="skin-label">${data.activeIdx === -1 ? '✅適用中' : '公式デフォルト'}</div>
-    </div>
-  `;
+  let html = buildSquareAssetCard({
+    kind: 'skin',
+    idPart: sp,
+    idx: -1,
+    imgUrl: '',
+    innerHtml: getDefaultMonsterVisualHtml(sp, 52),
+    label: data.activeIdx === -1 ? '✅適用中' : '公式デフォルト',
+    active: data.activeIdx === -1,
+    locked: false
+  });
 
   data.list.forEach((imgUrl, i) => {
     const isAct = data.activeIdx === i;
     const isDef = isOfficialDefaultAsset('skin', sp, imgUrl);
     const locked = !isDef && isAssetLocked('skin', sp, i);
-    html += `
-      <div class="skin-card ${isAct ? 'active' : ''}" onclick="openAssetPreviewModal('skin', '${sp}', ${i})">
-        ${locked ? '<span style="position:absolute; top:2px; left:2px; font-size:10px; z-index:2;">🔒</span>' : ''}
-        <img src="${imgUrl}" alt="skin">
-        <div class="skin-label">${isAct ? '✅適用中' : `スキン#${i + 1}`}</div>
-      </div>
-    `;
+    html += buildSquareAssetCard({
+      kind: 'skin',
+      idPart: sp,
+      idx: i,
+      imgUrl,
+      innerHtml: '',
+      label: isAct ? '✅適用中' : `スキン#${i + 1}`,
+      active: isAct,
+      locked
+    });
   });
 
   grid.innerHTML = html;
@@ -297,24 +323,31 @@ function renderBgGallery() {
   const grid = document.getElementById('bg-skin-gallery');
   if (!grid) return;
 
-  let html = `
-    <div class="skin-card ${activeBgIdx === -1 ? 'active' : ''}" onclick="openAssetPreviewModal('bg', '', -1)" style="padding:3px;">
-      <img src="${getDefaultStageBackgroundUrl()}" alt="default-bg" style="width:100%; height:48px; object-fit:cover;">
-      <div class="skin-label">${activeBgIdx === -1 ? '✅適用中' : '公式デフォルト'}</div>
-    </div>
-  `;
+  let html = buildSquareAssetCard({
+    kind: 'bg',
+    idPart: '',
+    idx: -1,
+    imgUrl: getDefaultStageBackgroundUrl(),
+    innerHtml: '',
+    label: activeBgIdx === -1 ? '✅適用中' : '公式デフォルト',
+    active: activeBgIdx === -1,
+    locked: false
+  });
 
   (aiBackgrounds || []).forEach((bg, i) => {
     const isAct = activeBgIdx === i;
     const isDef = isOfficialDefaultAsset('bg', '', bg.img);
     const locked = !isDef && isAssetLocked('bg', '', i);
-    html += `
-      <div class="skin-card ${isAct ? 'active' : ''}" onclick="openAssetPreviewModal('bg', '', ${i})" style="padding:3px;">
-        ${locked ? '<span style="position:absolute; top:2px; left:2px; font-size:10px; z-index:2;">🔒</span>' : ''}
-        <img src="${bg.img}" alt="bg" style="width:100%; height:48px; object-fit:cover;">
-        <div class="skin-label">${isAct ? '✅適用中' : `背景#${i + 1}`}</div>
-      </div>
-    `;
+    html += buildSquareAssetCard({
+      kind: 'bg',
+      idPart: '',
+      idx: i,
+      imgUrl: bg.img,
+      innerHtml: '',
+      label: isAct ? '✅適用中' : `背景#${i + 1}`,
+      active: isAct,
+      locked
+    });
   });
 
   grid.innerHTML = html;
@@ -337,13 +370,16 @@ function renderStamps() {
   grid.innerHTML = aiStamps.map((st, i) => {
     const isDef = isOfficialDefaultAsset('stamp', '', st.img);
     const locked = !isDef && isAssetLocked('stamp', '', i);
-    return `
-      <div class="skin-card" onclick="openAssetPreviewModal('stamp', '', ${i})" style="padding:4px;">
-        ${locked ? '<span style="position:absolute; top:2px; left:2px; font-size:10px; z-index:2;">🔒</span>' : ''}
-        <img src="${st.img}" alt="stamp" style="width:48px; height:48px; object-fit:contain; margin:0 auto;">
-        <div class="skin-label">${escapeHtml(st.text || st.species || 'スタンプ')}</div>
-      </div>
-    `;
+    return buildSquareAssetCard({
+      kind: 'stamp',
+      idPart: '',
+      idx: i,
+      imgUrl: st.img,
+      innerHtml: '',
+      label: st.text || st.species || 'スタンプ',
+      active: false,
+      locked
+    });
   }).join('');
 }
 function openStampBuilderModal() {
@@ -441,6 +477,7 @@ function renderStampBuilderUI() {
     }
   }
 }
+
 async function createStampFromSelected() {
   if (!stampBuilderState.species) return alert('先に「スタンプにしたいモンスター」を選択してください');
   const sp = stampBuilderState.species;
@@ -465,7 +502,6 @@ async function createStampFromSelected() {
   triggerAutoSave(true);
   showToast('スタンプを作成して一覧に追加しました！💬');
 }
-
 function composeStampWithCaption(imgUrl, captionText) {
   return new Promise((resolve) => {
     const img = new Image();
