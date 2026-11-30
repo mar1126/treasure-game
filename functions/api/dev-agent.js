@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（待ち時間ゼロ4段階モデルリレー＋REASON完全除去＋安全ガード版）
+// ゲーム内AI開発コンソール API（ファイル指定読み込み＋503リトライ＋4段階モデルリレー＋REASON完全除去版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -10,6 +10,7 @@ export async function onRequestPost(context) {
       action,
       mode,
       instruction,
+      targetFiles,
       chatHistory,
       images,
       attachments,
@@ -50,36 +51,79 @@ export async function onRequestPost(context) {
       'User-Agent': 'Cloudflare-Pages-DevAgent'
     };
 
-    if (action === 'generate_batch' || action === 'chat') {
-      if (!env.GEMINI_API_KEY) return jsonRes({ error: 'GEMINI_API_KEY が未設定です' }, 500);
+    const targetExts = ['.html', '.js', '.css', '.json', '.sql', '.md', '.toml'];
 
-      const targetExts = ['.html', '.js', '.css', '.json', '.sql', '.md', '.toml'];
-      const validFiles = [];
-
+    // 軽量ファイル一覧取得（ファイル指定UI用）
+    if (action === 'list_files') {
+      const fileList = [];
       for (const repo of allRepos) {
-        const repoUrl = ghApi('/repos/' + repo);
-        const repoInfoRes = await fetch(repoUrl, { headers: ghHeaders });
+        const repoInfoRes = await fetchWithRetry(ghApi('/repos/' + repo), { headers: ghHeaders });
         if (!repoInfoRes.ok) {
-          const errTxt = await repoInfoRes.text();
-          return jsonRes({ error: repoUrl + ' 取得失敗 (' + repoInfoRes.status + '): ' + errTxt.slice(0, 120) }, 400);
+          return jsonRes({ error: repo + ' 取得失敗 (' + repoInfoRes.status + ')' }, repoInfoRes.status);
         }
         const repoInfo = await repoInfoRes.json();
         const branch = repoInfo.default_branch || 'main';
 
         const treeUrl = ghApi('/repos/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1');
-        const treeRes = await fetch(treeUrl, { headers: ghHeaders });
+        const treeRes = await fetchWithRetry(treeUrl, { headers: ghHeaders });
         if (!treeRes.ok) continue;
         const treeData = await treeRes.json();
 
-        const blobs = (treeData.tree || []).filter(item =>
-          item.type === 'blob' &&
-          targetExts.some(ext => item.path.toLowerCase().endsWith(ext)) &&
-          !item.path.startsWith('.')
-        );
+        (treeData.tree || []).forEach(item => {
+          if (
+            item.type === 'blob' &&
+            targetExts.some(ext => item.path.toLowerCase().endsWith(ext)) &&
+            !item.path.startsWith('.')
+          ) {
+            fileList.push({
+              key: repo + ':' + item.path,
+              repo,
+              path: item.path,
+              isMain: repo === mainRepo
+            });
+          }
+        });
+      }
+      return jsonRes({ ok: true, mainRepo, files: fileList });
+    }
+
+    if (action === 'generate_batch' || action === 'chat') {
+      if (!env.GEMINI_API_KEY) return jsonRes({ error: 'GEMINI_API_KEY が未設定です' }, 500);
+
+      const selectedSet = Array.isArray(targetFiles) && targetFiles.length > 0
+        ? new Set(targetFiles.map(s => String(s || '').trim()))
+        : null;
+
+      const validFiles = [];
+
+      for (const repo of allRepos) {
+        const repoUrl = ghApi('/repos/' + repo);
+        const repoInfoRes = await fetchWithRetry(repoUrl, { headers: ghHeaders });
+        if (!repoInfoRes.ok) {
+          return jsonRes({ error: repo + ' 情報取得失敗 (HTTP ' + repoInfoRes.status + ')' }, repoInfoRes.status);
+        }
+        const repoInfo = await repoInfoRes.json();
+        const branch = repoInfo.default_branch || 'main';
+
+        const treeUrl = ghApi('/repos/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1');
+        const treeRes = await fetchWithRetry(treeUrl, { headers: ghHeaders });
+        if (!treeRes.ok) continue;
+        const treeData = await treeRes.json();
+
+        const blobs = (treeData.tree || []).filter(item => {
+          if (item.type !== 'blob') return false;
+          if (!targetExts.some(ext => item.path.toLowerCase().endsWith(ext))) return false;
+          if (item.path.startsWith('.')) return false;
+          if (selectedSet) {
+            const fullKey = repo + ':' + item.path;
+            return selectedSet.has(fullKey) || selectedSet.has(item.path);
+          }
+          return true;
+        });
 
         const repoFiles = await Promise.all(blobs.map(async (blob) => {
           const fileUrl = ghApi('/repos/' + repo + '/contents/' + blob.path + '?ref=' + encodeURIComponent(branch));
-          const res = await fetch(fileUrl, { headers: ghHeaders });
+          const res = await fetchWithRetry(fileUrl, { headers: ghHeaders });
           if (!res.ok) return null;
           const data = await res.json();
           return {
@@ -90,6 +134,10 @@ export async function onRequestPost(context) {
         }));
 
         repoFiles.filter(Boolean).forEach(f => validFiles.push(f));
+      }
+
+      if (validFiles.length === 0) {
+        return jsonRes({ error: '指定されたファイルが見つかりませんでした。ファイル選択を確認してください。' }, 400);
       }
 
       const filesBlock = validFiles
@@ -105,9 +153,13 @@ export async function onRequestPost(context) {
         : '';
 
       const isConsult = action === 'chat' || mode === 'consult';
+      const scopeDesc = selectedSet
+        ? 'ユーザーが指定した対象' + validFiles.length + 'ファイル（' + validFiles.map(f => f.path).join(', ') + '）'
+        : '全リポジトリ内の全' + validFiles.length + 'ファイル';
+
       const promptLines = [
         'あなたはWebブラウザRPG（フロントエンド: ' + mainRepo + ' / セーブ・通信サーバー: ' + (extraRepos.join(', ') || 'なし') + '）の熟練エンジニアです。',
-        '全リポジトリ内の全' + validFiles.length + 'ファイル、会話履歴、添付画像・添付ファイルをすべて踏まえて回答してください。',
+        scopeDesc + '、会話履歴、添付画像・添付ファイルを踏まえて回答してください。',
         ''
       ];
 
@@ -125,7 +177,7 @@ export async function onRequestPost(context) {
           '- index.html を出力する際は <script src="/dev-console.js..."></script> を絶対に消さないこと。',
           '- .js ファイルのみ、変更箇所を <<<PATCH>>> <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_PATCH>>> の形式で出力すること。',
           '- 【絶対厳守】<<<SEARCH>>> の中には「// ...」「/* 省略 */」などの省略記号を絶対に書かないこと！元ファイルに実在する連続した3〜6行を一字一句そのままコピーして貼ること。',
-          '- 【絶対厳守】1回の生成で変更する .js ファイルは重要な1〜2ファイルに厳選し、既存関数や変数を勝手に削除しないこと。',
+          '- 【絶対厳守】提供されたファイル以外のファイルは出力しないこと。既存関数や変数を勝手に削除しないこと。',
           '- 必ず以下の専用ブロック形式で出力すること：',
           '',
           '<<<SUMMARY>>>',
@@ -144,7 +196,7 @@ export async function onRequestPost(context) {
         '【今回のユーザー指示】',
         instruction,
         '',
-        '【全リポジトリの全ファイル群（全' + validFiles.length + 'ファイル）】',
+        '【対象ファイル群（' + validFiles.length + 'ファイル）】',
         filesBlock
       );
 
@@ -352,17 +404,17 @@ export async function onRequestPost(context) {
 
       const savedList = [];
       for (const [repo, repoChanges] of Object.entries(byRepo)) {
-        const repoInfoRes = await fetch(ghApi('/repos/' + repo), { headers: ghHeaders });
-        if (!repoInfoRes.ok) return jsonRes({ error: repo + ' の情報取得に失敗しました' }, 500);
+        const repoInfoRes = await fetchWithRetry(ghApi('/repos/' + repo), { headers: ghHeaders });
+        if (!repoInfoRes.ok) return jsonRes({ error: repo + ' の情報取得に失敗しました (HTTP ' + repoInfoRes.status + ')' }, 500);
         const repoInfo = await repoInfoRes.json();
         const branch = repoInfo.default_branch || 'main';
 
-        const refRes = await fetch(ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch)), { headers: ghHeaders });
-        if (!refRes.ok) return jsonRes({ error: repo + ' のブランチ取得に失敗しました' }, 500);
+        const refRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch)), { headers: ghHeaders });
+        if (!refRes.ok) return jsonRes({ error: repo + ' のブランチ取得に失敗しました (HTTP ' + refRes.status + ')' }, 500);
         const refData = await refRes.json();
         const latestCommitSha = refData.object.sha;
 
-        const commitRes = await fetch(ghApi('/repos/' + repo + '/git/commits/' + latestCommitSha), { headers: ghHeaders });
+        const commitRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/commits/' + latestCommitSha), { headers: ghHeaders });
         const commitData = await commitRes.json();
         const baseTreeSha = commitData.tree.sha;
 
@@ -373,15 +425,15 @@ export async function onRequestPost(context) {
           content: ch.code
         }));
 
-        const treeRes = await fetch(ghApi('/repos/' + repo + '/git/trees'), {
+        const treeRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/trees'), {
           method: 'POST',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
         });
-        if (!treeRes.ok) return jsonRes({ error: repo + ' のGit Tree作成に失敗しました' }, 500);
+        if (!treeRes.ok) return jsonRes({ error: repo + ' のGit Tree作成に失敗しました (HTTP ' + treeRes.status + ')' }, 500);
         const newTreeData = await treeRes.json();
 
-        const newCommitRes = await fetch(ghApi('/repos/' + repo + '/git/commits'), {
+        const newCommitRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/commits'), {
           method: 'POST',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -390,15 +442,15 @@ export async function onRequestPost(context) {
             parents: [latestCommitSha]
           })
         });
-        if (!newCommitRes.ok) return jsonRes({ error: repo + ' のコミット作成に失敗しました' }, 500);
+        if (!newCommitRes.ok) return jsonRes({ error: repo + ' のコミット作成に失敗しました (HTTP ' + newCommitRes.status + ')' }, 500);
         const newCommitData = await newCommitRes.json();
 
-        const updateRefRes = await fetch(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
+        const updateRefRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
           method: 'PATCH',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({ sha: newCommitData.sha })
         });
-        if (!updateRefRes.ok) return jsonRes({ error: repo + ' のブランチ更新に失敗しました' }, 500);
+        if (!updateRefRes.ok) return jsonRes({ error: repo + ' のブランチ更新に失敗しました (HTTP ' + updateRefRes.status + ')' }, 500);
 
         repoChanges.forEach(c => savedList.push(repo + '/' + c.path));
       }
@@ -413,6 +465,21 @@ export async function onRequestPost(context) {
   } catch (e) {
     return jsonRes({ error: e.message || 'サーバーエラーが発生しました' }, 500);
   }
+}
+
+// GitHub / 通信の一時的な 502 / 503 / 504 エラーを自動リトライするヘルパー
+async function fetchWithRetry(url, options, maxRetries = 2) {
+  let lastRes = null;
+  for (let i = 0; i <= maxRetries; i++) {
+    lastRes = await fetch(url, options);
+    if (lastRes.ok) return lastRes;
+    if ((lastRes.status === 502 || lastRes.status === 503 || lastRes.status === 504) && i < maxRetries) {
+      await new Promise(r => setTimeout(r, 700 * (i + 1)));
+      continue;
+    }
+    break;
+  }
+  return lastRes;
 }
 
 function applyFuzzyPatch(sourceCode, searchBlock, replaceBlock) {
