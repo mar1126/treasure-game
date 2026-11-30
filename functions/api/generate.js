@@ -132,17 +132,15 @@ async function wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken) {
     ...(hfToken ? { "X-HF-Authorization": `Bearer ${hfToken}` } : {})
   };
 
-  // 最大5回（合計約25秒）Spaceの起動を確認し、スリープ中なら起こして待機する
   for (let i = 0; i < 5; i++) {
     try {
       const checkRes = await fetch(`${spaceBase}/gradio_api/info`, { headers: getHeaders });
       const txt = await checkRes.text();
       if (checkRes.ok && txt.trim().startsWith("{")) {
-        return true; // すでに起動完了（JSON応答）
+        return true;
       }
     } catch (_) {}
 
-    // 初回スリープ検知時は Hugging Face Spaces API にもウェイクアップ信号を送信
     if (i === 0) {
       try {
         await fetch(`https://huggingface.co{spaceRepo}`, {
@@ -161,7 +159,6 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
   const spaceBase = "https://hf.space";
   const spaceRepo = "Asahina2K/animagine-xl-4.0";
 
-  // まずスリープ状態なら自動で起こしてJSON応答するまで待機
   await wakeUpAnimagineSpace(spaceBase, spaceRepo, hfToken);
 
   const headers = {
@@ -193,7 +190,6 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
     true                  // 14: add_quality_tags
   ];
 
-  // 1. /gradio_api/info または /info から実際のエンドポイント名を自動検出
   const candidateCalls = [];
   let infoDebug = "";
 
@@ -209,37 +205,49 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
           ...Object.entries(named),
           ...Object.entries(unnamed)
         ];
-        infoDebug = allEntries.map(([k]) => k).join(", ");
 
-        for (const [epName, epDef] of allEntries) {
-          const cleanEp = String(epName).replace(/^\/+/, "");
-          const params = Array.isArray(epDef && epDef.parameters) ? epDef.parameters : [];
-          const builtArgs = params.length > 0
-            ? params.map((p, idx) => (idx < fullArgs.length ? fullArgs[idx] : (p && p.parameter_default !== undefined ? p.parameter_default : null)))
-            : fullArgs;
+        if (allEntries.length > 0) {
+          infoDebug = allEntries.map(([k]) => k).join(", ");
+          for (const [epName, epDef] of allEntries) {
+            const cleanEp = String(epName).replace(/^\/+/, "");
+            const params = Array.isArray(epDef && epDef.parameters) ? epDef.parameters : [];
+            const builtArgs = params.length > 0
+              ? params.map((p, idx) => (idx < fullArgs.length ? fullArgs[idx] : (p && p.parameter_default !== undefined ? p.parameter_default : null)))
+              : fullArgs;
 
-          candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: builtArgs });
-          candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: builtArgs });
+            candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: builtArgs });
+            candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: builtArgs });
+          }
+          break;
+        } else {
+          const apiNameMatches = [...rawInfo.matchAll(/"api_name"\s*:\s*"([^"]+)"/g)].map(m => m.at(1));
+          const uniqueApis = [...new Set(apiNameMatches.filter(Boolean))];
+          infoDebug = uniqueApis.length > 0
+            ? "api_names:" + uniqueApis.join(",")
+            : "keys:" + Object.keys(info || {}).join(",") + "|" + rawInfo.slice(0, 120);
+
+          for (const epName of uniqueApis) {
+            const cleanEp = String(epName).replace(/^\/+/, "");
+            candidateCalls.push({ url: `${spaceBase}/gradio_api/call/${cleanEp}`, args: fullArgs });
+            candidateCalls.push({ url: `${spaceBase}/call/${cleanEp}`, args: fullArgs });
+          }
+          if (candidateCalls.length > 0) break;
         }
-        if (candidateCalls.length > 0) break;
-      } else {
-        infoDebug = `info(${infoRes.status})`;
       }
     } catch (e) {
       infoDebug = `infoErr(${e && e.message ? e.message : "err"})`;
     }
   }
 
-  // 2. 予備の標準エンドポイント候補
   const fallbackPaths = [
     "/gradio_api/call/infer",
-    "/call/infer",
+    "/gradio_api/call/generate_image",
+    "/gradio_api/call/run",
     "/gradio_api/call/predict",
-    "/call/predict",
     "/gradio_api/call/txt2img",
-    "/call/txt2img",
-    "/gradio_api/call/0",
-    "/call/0"
+    "/call/infer",
+    "/call/generate_image",
+    "/call/predict"
   ];
   for (const p of fallbackPaths) {
     if (!candidateCalls.some(c => c.url === `${spaceBase}${p}`)) {
@@ -263,7 +271,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
           throw new Error("Animagine XL 4.0 の無料GPU枠（1日5分）の上限に達しました。24時間後に自動回復します。");
         }
         if (callRes.status === 404) {
-          lastError = `Space エンドポイント不一致 (404): ${cand.url.replace(spaceBase, "")} [検出: ${infoDebug || "なし"}]`;
+          lastError = `Space エンドポイント不一致 (404): ${cand.url.replace(spaceBase, "")} [${infoDebug}]`;
           continue;
         }
         lastError = `Space呼び出しエラー (${callRes.status}): ${cleanErrorText(callRaw)}`;
