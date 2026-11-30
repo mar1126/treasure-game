@@ -531,12 +531,6 @@ function renderBag() {
         </button>
       `).join('')}
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:6px 8px;margin-bottom:8px;gap:6px;">
-      <span style="font-size:10px;color:#166534;">🌿 未配置・未保護の Lv.1（+0のみ）を野に還して素材獲得</span>
-      <button onclick="bulkReleaseLowRarityMonsters()" style="padding:4px 8px;border-radius:6px;border:none;background:#16a34a;color:#fff;font-size:10px;font-weight:bold;cursor:pointer;white-space:nowrap;">
-        Lv.1・+0一括逃がし
-      </button>
-    </div>
   `;
 
   const itemsInCat = Object.values(ITEM_MASTER).filter(it => it.cat === bagSubTab);

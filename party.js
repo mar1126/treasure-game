@@ -119,7 +119,7 @@ function tryAutoRecruit(enemyObj) {
   const catchRate = Math.max(0.08, 0.35 - (stageNum - 1) * 0.02);
 
   if (Math.random() < catchRate) {
-    const lv = Math.max(1, (stageNum - 1) * 4 + Math.floor((Number(state?.floor || 1) - 1) / 3) + 1);
+    const lv = 1;
     const newMon = {
       id: 'M' + Date.now() + Math.floor(Math.random() * 1000),
       name: sp.name,
@@ -286,7 +286,7 @@ function renderCaptured() {
     bar = document.createElement('div');
     bar.id = 'bulk-release-bar';
     bar.style.cssText = 'display:flex;justify-content:flex-end;margin:6px 0 8px;';
-    bar.innerHTML = `<button onclick="releaseBulkMonsters()" style="padding:5px 10px;border-radius:8px;border:1px solid #f59e0b;background:#fffbeb;color:#b45309;font-size:10.5px;font-weight:bold;cursor:pointer;">🍃 未編成をまとめて逃がす（素材獲得）</button>`;
+    bar.innerHTML = `<button onclick="releaseBulkMonsters()" style="padding:5px 10px;border-radius:8px;border:1px solid #16a34a;background:#f0fdf4;color:#15803d;font-size:10.5px;font-weight:bold;cursor:pointer;">🌿 まとめて野に還す</button>`;
     box.parentNode.insertBefore(bar, box);
   }
 
@@ -355,7 +355,7 @@ function openMonsterModal(idx) {
 
   if (spriteEl) spriteEl.innerHTML = renderSprite(disp, 58, '12px');
   if (nameEl) nameEl.textContent = `${m.name} ${plus > 0 ? `+${plus}` : ''}`;
-  if (rarityEl) rarityEl.textContent = m.rarity || sp?.rarity || 'N';
+  if (rarityEl) { rarityEl.textContent = ''; rarityEl.style.display = 'none'; }
   if (lvEl) lvEl.textContent = `Lv.${m.lv || 1} / ${maxLv} (EXP: ${curExp}/${needExp})`;
   if (atkEl) atkEl.textContent = `HP: ${st.maxHp} ｜ 攻撃力: ${st.atk} ｜ CT: ${st.ctMax.toFixed(2)}s`;
   if (terrainEl) terrainEl.textContent = elemLabel;
@@ -376,6 +376,10 @@ function openMonsterModal(idx) {
       }
       closeMonsterModal();
     };
+  }
+  const staffBtn = document.getElementById('modal-staff-btn') || document.getElementById('modal-cafe-btn');
+  if (staffBtn && staffBtn.textContent.includes('カフェ')) {
+    staffBtn.textContent = staffBtn.textContent.replace('カフェ店員', '酒場スタッフ').replace('カフェ', '酒場スタッフ');
   }
 
   modal.style.display = 'flex';
@@ -483,14 +487,17 @@ function releaseBulkMonsters() {
     const inParty = (party || []).some(v => v === idx || v === m.id);
     const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);
     const inStaff = (staff || []).some(v => v === idx || v === m.id);
-    return !inParty && !inTrain && !inStaff;
+    if (inParty || inTrain || inStaff) return false;
+    const lv = Math.max(1, Number(m.lv || m.level) || 1);
+    const plus = getMonsterPlus(m);
+    return lv === 1 && plus === 0;
   });
 
   if (targets.length === 0) {
-    return showToast('逃がせる未編成の仲間モンスターがいません（保護・配置中除く）');
+    return showToast('対象となる Lv.1（+0）の仲間がいません（配置中・保護中除く）');
   }
 
-  if (!confirm(`保護・編成・訓練・酒場配置されていない ${targets.length} 体の仲間を野に還しますか？\n（ゴールドと素材に還元されます）`)) {
+  if (!confirm('未配置・未保護の Lv.1（+0のみ）の仲間をまとめて野に還しますか？（食材・素材に還元されます）')) {
     return;
   }
 
