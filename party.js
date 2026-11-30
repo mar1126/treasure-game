@@ -196,7 +196,7 @@ function renderParty() {
       html += `
         <div onclick="removeFromParty(${i})" style="aspect-ratio:1/1;border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
           <div style="font-size:9.5px;font-weight:bold;color:#0284c7;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
-          <div style="flex:1;display:flex;align-items:center;justify-content:center;">${renderSprite(disp, 62, '10px')}</div>
+          <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 62, '10px')}</div>
         </div>
       `;
     } else {
@@ -245,7 +245,7 @@ function renderTraining() {
       html += `
         <div onclick="removeFromTraining(${i})" style="aspect-ratio:1/1;border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
           <div style="font-size:9px;font-weight:bold;color:#2e7d32;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
-          <div style="flex:1;display:flex;align-items:center;justify-content:center;">${renderSprite(disp, 52, '9px')}</div>
+          <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 52, '9px')}</div>
         </div>
       `;
     } else {
@@ -315,7 +315,7 @@ function renderCaptured() {
           <span>Lv.${m.lv || 1}${plusText}</span>
           <span style="display:flex;align-items:center;gap:1px;">${lockMark ? `<span>${lockMark}</span>` : ''}${badge}</span>
         </div>
-        <div class="m-icon" style="flex:1;display:flex;align-items:center;justify-content:center;">${renderSprite(disp, 48, '9px')}</div>
+        <div class="m-icon" style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 48, '9px')}</div>
       </div>
     `;
   }).join('');
