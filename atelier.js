@@ -1,6 +1,11 @@
 // ==========================================
 // 9. AIアトリエ（スキン・背景・スタンプ生成＆ギャラリー＆スタンプビルダー）
 // ==========================================
+window.ADMIN_USER_IDS = window.ADMIN_USER_IDS || ['H-ORM8PM4M'];
+function isAdminUser() {
+  return window.ADMIN_USER_IDS.includes(String(userId || ''));
+}
+
 let stampBuilderState = {
   species: '',
   sourceType: 'default',
@@ -8,32 +13,58 @@ let stampBuilderState = {
   previewImg: ''
 };
 
-function initAtelier() {
-  const sel = document.getElementById('ai-species-sel');
-  if (sel) {
-    const ownedSet = new Set(capturedMonsters.map(m => m.species));
-    const list = atelierOwnedOnly ? ALL_MONSTER_SPECIES.filter(s => ownedSet.has(s)) : ALL_MONSTER_SPECIES;
-    const prevVal = sel.value;
-    if (list.length === 0) {
-      sel.innerHTML = `<option value="">所持モンスターがいません</option>`;
-    } else {
-      sel.innerHTML = list.map(s => {
-        const mark = ownedSet.has(s) ? '★' : '　';
-        const cnt = (speciesSkins[s]?.list || []).length;
-        return `<option value="${s}">${mark}${s}${cnt > 0 ? ` (スキン${cnt}枚)` : ''}</option>`;
-      }).join('');
-      if (list.includes(prevVal)) sel.value = prevVal;
-    }
-  }
+function switchAiSub(sub, btn) {
+  document.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  document.querySelectorAll('.ai-sub-pane').forEach(p => p.classList.remove('active'));
+  const target = document.getElementById('ai-sub-' + sub);
+  if (target) target.classList.add('active');
+  refreshAiSpeciesSelects();
   renderSpeciesGallery();
   renderBgGallery();
   renderStampBuilderUI();
   renderStamps();
 }
 
-function toggleAtelierOwnedFilter(checked) {
-  atelierOwnedOnly = !!checked;
-  initAtelier();
+function refreshAiSpeciesSelects() {
+  const allNames = (typeof ALL_MONSTER_SPECIES !== 'undefined')
+    ? ALL_MONSTER_SPECIES.map(s => s.name)
+    : Array.from(new Set((captured || []).map(m => m.name)));
+  if (allNames.length === 0) allNames.push('スライム');
+
+  const monSel = document.getElementById('ai-species-sel');
+  if (monSel) {
+    const prev = monSel.value;
+    monSel.innerHTML = allNames.map(n => `<option value="${n}">${n}</option>`).join('');
+    if (allNames.includes(prev)) monSel.value = prev;
+  }
+}
+
+function updateCharCount(kind) {
+  const inp = document.getElementById(`ai-${kind}-prompt`);
+  const cnt = document.getElementById(`${kind}-count`);
+  if (inp && cnt) cnt.textContent = inp.value.length;
+}
+
+function updateStampTextCount() {
+  const inp = document.getElementById('stamp-text');
+  const cnt = document.getElementById('stamp-text-count');
+  if (inp && cnt) cnt.textContent = inp.value.length;
+}
+
+function toggleExtend(kind) {
+  const chk = document.getElementById(`${kind}-ext`);
+  const inp = document.getElementById(`ai-${kind}-prompt`);
+  const maxEl = document.getElementById(`${kind}-max`);
+  const costEl = document.getElementById(`${kind}-cost`);
+  const isExt = chk ? chk.checked : false;
+  if (inp) {
+    inp.maxLength = isExt ? 500 : 200;
+    if (!isExt && inp.value.length > 200) inp.value = inp.value.slice(0, 200);
+  }
+  if (maxEl) maxEl.textContent = isExt ? '500' : '200';
+  if (costEl) costEl.textContent = isExt ? '250' : '200';
+  updateCharCount(kind);
 }
 
 function getAssetLockKey(kind, idPart, idx) {
@@ -67,9 +98,8 @@ function toggleAssetLock(kind, idPart, idx) {
   if (kind === 'skin') renderSpeciesGallery();
   else if (kind === 'bg') renderBgGallery();
   else if (kind === 'stamp') renderStamps();
-  triggerAutoSave(true);
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
-
 function shiftAssetLocksAfterRemove(kind, idPart, removedIdx) {
   try {
     const raw = localStorage.getItem('ff_asset_locks');
@@ -96,17 +126,18 @@ function isOfficialDefaultAsset(kind, idPart, imgUrl) {
   }
   return Object.values(officialAssets).includes(imgUrl);
 }
+
 function buildSquareAssetCard({ kind, idPart, idx, imgUrl, innerHtml, active, locked, isOfficial }) {
   const actClass = active ? 'active' : '';
   const badges = [];
   if (isOfficial) {
-    badges.push(`<span style="position:absolute; top:3px; left:3px; font-size:9px; font-weight:800; color:#e0f2fe; background:rgba(2,132,199,0.92); padding:1px 5px; border-radius:4px; z-index:3; pointer-events:none;">公式</span>`);
+    badges.push(`<span style="position:absolute; top:2px; left:2px; font-size:9px; font-weight:800; color:#e0f2fe; background:rgba(2,132,199,0.92); padding:1px 4px; border-radius:4px; z-index:3; pointer-events:none;">公式</span>`);
   }
   if (active) {
-    badges.push(`<span style="position:absolute; top:3px; right:3px; font-size:10px; color:#facc15; background:rgba(15,23,42,0.85); padding:0 4px; border-radius:4px; z-index:3; pointer-events:none;">★</span>`);
+    badges.push(`<span style="position:absolute; top:2px; right:2px; font-size:10px; color:#facc15; background:rgba(15,23,42,0.85); padding:0 3px; border-radius:4px; z-index:3; pointer-events:none;">★</span>`);
   }
   if (locked) {
-    badges.push(`<span style="position:absolute; bottom:3px; left:3px; font-size:10px; background:rgba(15,23,42,0.85); padding:1px 4px; border-radius:4px; z-index:3; pointer-events:none;">🔒</span>`);
+    badges.push(`<span style="position:absolute; bottom:2px; left:2px; font-size:10px; background:rgba(15,23,42,0.85); padding:1px 3px; border-radius:4px; z-index:3; pointer-events:none;">🔒</span>`);
   }
 
   const visual = innerHtml
@@ -116,7 +147,7 @@ function buildSquareAssetCard({ kind, idPart, idx, imgUrl, innerHtml, active, lo
   return `
     <div class="skin-card ${actClass}" onclick="openAssetPreviewModal('${kind}', '${idPart}', ${idx})" style="position:relative; padding:3px; aspect-ratio:1/1; display:flex; align-items:center; justify-content:center;">
       ${badges.join('')}
-      <div style="width:100%; height:100%; background:rgba(15,23,42,0.75); border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+      <div style="width:100%; height:100%; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center;">
         ${visual}
       </div>
     </div>
@@ -156,8 +187,8 @@ function openAssetPreviewModal(kind, idPart, idx) {
   const locked = !isDefault && idx >= 0 && isAssetLocked(kind, idPart, idx);
   const modal = document.getElementById('asset-preview-modal');
   const imgEl = document.getElementById('asset-preview-img');
-  const floatActions = document.getElementById('asset-preview-float-actions');
-  if (!modal || !imgEl || !floatActions) return;
+  const actionsEl = document.getElementById('asset-preview-actions');
+  if (!modal || !imgEl || !actionsEl) return;
 
   imgEl.src = imgUrl;
 
@@ -175,7 +206,7 @@ function openAssetPreviewModal(kind, idPart, idx) {
     btns += `<button onclick="event.stopPropagation(); if(deleteAssetItem('${kind}', '${idPart}', ${idx})) closeAssetPreviewModal();" style="background:rgba(220,38,38,0.92); color:white; border:1px solid rgba(255,255,255,0.25); border-radius:999px; padding:7px 12px; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,0.4);">✦ 分解する</button>`;
   }
 
-  floatActions.innerHTML = btns;
+  actionsEl.innerHTML = btns;
   modal.style.display = 'flex';
 }
 
@@ -238,8 +269,6 @@ function renderSpeciesGallery() {
   const grid = document.getElementById('species-skin-gallery');
   if (!grid || !sp) return;
 
-  grid.style.gridTemplateColumns = 'repeat(4, 1fr)';
-
   const data = speciesSkins[sp] || { list: [], activeIdx: -1 };
   let html = buildSquareAssetCard({
     kind: 'skin',
@@ -285,8 +314,6 @@ function renderBgGallery() {
   const grid = document.getElementById('bg-skin-gallery');
   if (!grid) return;
 
-  grid.style.gridTemplateColumns = 'repeat(4, 1fr)';
-
   let html = buildSquareAssetCard({
     kind: 'bg',
     idPart: '',
@@ -327,8 +354,6 @@ function selectAiBg(idx) {
 function renderStamps() {
   const grid = document.getElementById('stamp-gallery');
   if (!grid) return;
-
-  grid.style.gridTemplateColumns = 'repeat(4, 1fr)';
 
   if (!aiStamps || aiStamps.length === 0) {
     grid.innerHTML = '<div style="grid-column:1/-1; font-size:11px; color:#94a3b8; text-align:center; padding:8px;">作成したスタンプがここに並びます</div>';
