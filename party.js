@@ -597,10 +597,42 @@ function executeBulkReleaseMonsters() {
   if (typeof updateUI === 'function') updateUI();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 
-  const matSummary = Object.entries(gainedMats).map(([k, cnt]) => {
-    const item = (typeof ITEM_MASTER !== 'undefined' && ITEM_MASTER[k]) ? ITEM_MASTER[k] : { name: k, icon: '📦' };
-    return `${item.icon}${item.name}×${cnt}`;
-  }).join('・');
+  openBulkReleaseResultModal(targets.length, earnedGold, gainedMats);
+}
 
-  showToast(`${targets.length}匹を還し +${earnedGold.toLocaleString()}G / ${matSummary} を獲得！`);
+function openBulkReleaseResultModal(count, earnedGold, gainedMats) {
+  let modal = document.getElementById('bulk-release-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'bulk-release-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1080';
+    modal.onclick = closeBulkReleaseModal;
+    document.body.appendChild(modal);
+  }
+
+  const matListHtml = Object.entries(gainedMats).map(([k, cnt]) => {
+    const item = (typeof ITEM_MASTER !== 'undefined' && ITEM_MASTER[k]) ? ITEM_MASTER[k] : { name: k, icon: '📦' };
+    return `
+      <div style="display:flex;align-items:center;gap:6px;background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:6px 10px;">
+        <span style="font-size:18px;">${item.icon}</span>
+        <div style="font-size:11px;font-weight:bold;color:#334155;">${item.name} <span style="color:#0284c7;">×${cnt}</span></div>
+      </div>
+    `;
+  }).join('');
+
+  modal.innerHTML = `
+    <div class="modal-card" onclick="event.stopPropagation()" style="border-color:#16a34a;text-align:center;">
+      <div style="font-size:16px;font-weight:bold;color:#15803d;margin-bottom:8px;">🌿 野に還す完了</div>
+      <div style="font-size:12px;color:#475569;margin-bottom:12px;">
+        <b>${count}匹</b> のモンスターを自然へ還し、以下の報酬を獲得しました！
+      </div>
+      <div style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;display:flex;flex-direction:column;gap:6px;">
+        <div style="font-size:14px;font-weight:bold;color:#d97706;margin-bottom:4px;">💰 +${earnedGold.toLocaleString()} G</div>
+        ${matListHtml || '<div style="font-size:11px;color:#94a3b8;">獲得素材なし</div>'}
+      </div>
+      <button class="btn-coral" style="background:#16a34a;" onclick="closeBulkReleaseModal()">閉じる</button>
+    </div>
+  `;
+  modal.style.display = 'flex';
 }
