@@ -53,24 +53,56 @@ export async function onRequestPost(context) {
       finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, clean background, high quality, JRPG anime art style`;
     }
 
-    const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt: finalPrompt
-    });
-
     let base64Str = '';
-    if (aiRes && typeof aiRes.image === 'string') {
-      base64Str = aiRes.image;
-    } else {
-      const buf = aiRes instanceof ReadableStream
-        ? await new Response(aiRes).arrayBuffer()
-        : aiRes;
-      const bytes = new Uint8Array(buf);
-      let binary = '';
-      const chunkSize = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    let success = false;
+
+    if (env.HUGGINGFACE_API_KEY) {
+      try {
+        const hfRes = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${env.HUGGINGFACE_API_KEY.trim()}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ inputs: finalPrompt })
+        });
+        if (hfRes.ok) {
+          const buf = await hfRes.arrayBuffer();
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          const chunkSize = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+          }
+          base64Str = btoa(binary);
+          success = true;
+        }
+      } catch (e) {}
+    }
+
+    if (!success && env.AI) {
+      const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+        prompt: finalPrompt
+      });
+      if (aiRes && typeof aiRes.image === 'string') {
+        base64Str = aiRes.image;
+      } else {
+        const buf = aiRes instanceof ReadableStream
+          ? await new Response(aiRes).arrayBuffer()
+          : aiRes;
+        const bytes = new Uint8Array(buf);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        base64Str = btoa(binary);
       }
-      base64Str = btoa(binary);
+      success = true;
+    }
+
+    if (!success) {
+      return jsonRes({ error: '画像生成AIの呼び出しに失敗しました' }, 500);
     }
 
     return jsonRes({
