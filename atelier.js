@@ -268,12 +268,10 @@ function renderSpeciesGallery() {
   const spData = speciesSkins[spName] || { list: [], activeIdx: -1 };
   const list = Array.isArray(spData.list) ? spData.list : [];
 
-  const defVis = (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${spName}`])
-    ? officialAssets[`mon:${spName}`]
-    : (typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(spName) : '');
+  const defVis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(spName) : '';
   const isDefActive = Number(spData.activeIdx ?? -1) < 0;
   let html = '';
-  if (String(defVis).startsWith('data:image') || String(defVis).startsWith('http') || String(defVis).startsWith('/')) {
+  if (String(defVis).startsWith('data:image')) {
     html += buildSquareAssetCard('skin', spName, -1, defVis, isDefActive);
   }
   html += list.map((img, i) => buildSquareAssetCard('skin', spName, i, img, Number(spData.activeIdx) === i)).join('');
@@ -478,6 +476,7 @@ function renderStampBuilderUI() {
     }
   }
 }
+
 async function applyStampTextOnly() {
   if (!stampBuilderState.species) return alert('先に「スタンプにしたいモンスター」を選択してください');
   const sp = stampBuilderState.species;
@@ -498,7 +497,6 @@ async function applyStampTextOnly() {
   triggerAutoSave(true);
   showToast('文字入りスタンプを作成して一覧に追加しました！💬');
 }
-
 function composeStampWithCaption(imgUrl, captionText) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -636,6 +634,7 @@ function optimizeImageAsset(dataUrl, maxSize = 384, quality = 0.88) {
     img.src = dataUrl;
   });
 }
+
 async function generateAI(type) {
   const statusEl = document.getElementById('ai-status');
   const kindKey = type === 'monster' ? 'mon' : type;
@@ -683,71 +682,15 @@ async function generateAI(type) {
 
   if (cost > 0 && gem < cost) return alert(`ジェムが足りません（${cost} GEM 必要）`);
 
-  const postGenerate = async (payload) => {
+  if (statusEl) statusEl.textContent = '生成中（約5〜10秒）...';
+  try {
     const res = await fetch('/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ type, species, prompt: cleanPrompt, stamp_text: stampText, source_img: sourceImg })
     });
-    const raw = await res.text();
-    let parsed = null;
-    try {
-      parsed = JSON.parse(raw);
-    } catch (_) {
-      throw new Error(`サーバー応答エラー (HTTP ${res.status}): 通信タイムアウトまたはHTML応答`);
-    }
-    if (!res.ok || parsed.error) {
-      throw new Error(parsed.error || `生成エラー (HTTP ${res.status})`);
-    }
-    return parsed;
-  };
-
-  if (statusEl) statusEl.textContent = 'アニメAIへ接続中...';
-  try {
-    let startData = null;
-    for (let wakeAttempt = 1; wakeAttempt <= 6; wakeAttempt++) {
-      startData = await postGenerate({
-        step: 'start',
-        type,
-        species,
-        prompt: cleanPrompt,
-        stamp_text: stampText,
-        source_img: sourceImg
-      });
-      if (startData.status !== 'waking') break;
-      if (statusEl) statusEl.textContent = `アニメAI起動中...（${wakeAttempt * 4}秒経過）`;
-      await new Promise(r => setTimeout(r, 4000));
-    }
-
-    if (!startData || startData.status === 'waking') {
-      throw new Error('Animagine XL 4.0 サーバーの起動に時間がかかっています。もう一度お試しください。');
-    }
-
-    let finalImage = startData.image || '';
-    if (startData.status === 'pending' && startData.sessionHash) {
-      const startTime = Date.now();
-      for (let pollAttempt = 1; pollAttempt <= 25; pollAttempt++) {
-        await new Promise(r => setTimeout(r, 3000));
-        const elapsed = Math.floor((Date.now() - startTime) / 1000);
-        if (statusEl) statusEl.textContent = `${startData.message || 'Animagine XL 4.0 描画中...'}（${elapsed}秒）`;
-
-        const pollData = await postGenerate({
-          step: 'poll',
-          sessionHash: startData.sessionHash
-        });
-        if (pollData.status === 'done' && pollData.image) {
-          finalImage = pollData.image;
-          break;
-        }
-        if (pollData.message) startData.message = pollData.message;
-      }
-    }
-
-    if (!finalImage) {
-      throw new Error('描画がタイムアウトしました（混雑中の可能性があります）。少し待ってから再試行してください。');
-    }
-
-    const data = { image: finalImage };
+    const data = await res.json();
+    if (!res.ok || !data.image) throw new Error(data.error || '生成に失敗しました');
 
     if (cost > 0) gem -= cost;
 
