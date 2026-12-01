@@ -842,6 +842,15 @@ async function generateAI(type) {
     if (statusEl) statusEl.textContent = '生成完了！';
   } catch (e) {
     if (statusEl) statusEl.textContent = 'エラー発生';
-    alert('生成エラー: ' + e.message);
+    let errMessage = e.message || '不明なエラー';
+    let jpExplanation = 'もう一度お試しいただくか、プロンプトの内容を短く簡潔にしてから再度生成してください。';
+    if (errMessage.includes('503') || errMessage.includes('502') || errMessage.includes('504')) {
+      jpExplanation = '💡 サーバーやAIモデルが現在混雑しています（タイムアウト）。30秒ほど待ってから再度お試しください。';
+    } else if (errMessage.includes('429')) {
+      jpExplanation = '💡 APIの利用制限（レートリミット）に達しました。1分ほど待ってからお試しください。';
+    } else if (errMessage.includes('400')) {
+      jpExplanation = '💡 プロンプトの内容に不備があるか、文字数が長すぎます。';
+    }
+    alert(`❌ 画像生成エラー\n\n${errMessage}\n\n${jpExplanation}`);
   }
 }
