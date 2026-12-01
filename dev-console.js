@@ -730,11 +730,7 @@ async function runDevBatchCommit() {
   }
 }
 
-window.triggerAiSelfRepair = function() {
-  openDevConsoleModal();
-  const ta = document.getElementById('dev-instruction');
-  if (ta && window._lastGameError) {
-    const err = window._lastGameError;
-    ta.value = `以下の検知エラーの原因と修正案を作成してください：\nエラー: ${err.message || ''}\n場所: ${err.file || ''}:${err.line || ''}`;
-  }
-};
+window.addEventListener('DOMContentLoaded', () => {
+  initDevConsoleButton();
+  setInterval(initDevConsoleButton, 2000);
+});
