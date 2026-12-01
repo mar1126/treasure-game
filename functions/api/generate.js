@@ -1,4 +1,4 @@
-// AIアトリエ画像生成 API（Cloudflare Workers AI 同期実行版）
+// AIアトリエ画像生成 API（Hugging Face Router 同期実行版）
 export async function onRequestPost(context) {
   const { request, env } = context;
   try {
@@ -55,11 +55,12 @@ export async function onRequestPost(context) {
 
     let base64Str = '';
     try {
-      const hfRes = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
+      const hfRes = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${env.HUGGINGFACE_API_KEY.trim()}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'x-wait-for-model': 'true'
         },
         body: JSON.stringify({ inputs: finalPrompt })
       });
