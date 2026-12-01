@@ -11,14 +11,14 @@ export async function onRequestPost(context) {
     if (!rawPrompt) {
       return jsonRes({ error: 'プロンプトが空です' }, 400);
     }
-    if (!env.AI) {
-      return jsonRes({ error: 'AIバインディング(env.AI)が未設定です' }, 500);
+    if (!env.HUGGINGFACE_API_KEY) {
+      return jsonRes({ error: 'HUGGINGFACE_API_KEY が未設定です' }, 500);
     }
 
     let optimizedPrompt = '';
     if (env.GEMINI_API_KEY) {
       try {
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
+        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
         const systemInstruction = type === 'bg'
           ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
           : type === 'stamp'
@@ -54,55 +54,29 @@ export async function onRequestPost(context) {
     }
 
     let base64Str = '';
-    let success = false;
-
-    if (env.HUGGINGFACE_API_KEY) {
-      try {
-        const hfRes = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${env.HUGGINGFACE_API_KEY.trim()}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ inputs: finalPrompt })
-        });
-        if (hfRes.ok) {
-          const buf = await hfRes.arrayBuffer();
-          const bytes = new Uint8Array(buf);
-          let binary = '';
-          const chunkSize = 0x8000;
-          for (let i = 0; i < bytes.length; i += chunkSize) {
-            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-          }
-          base64Str = btoa(binary);
-          success = true;
-        }
-      } catch (e) {}
-    }
-
-    if (!success && env.AI) {
-      const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-        prompt: finalPrompt
+    try {
+      const hfRes = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${env.HUGGINGFACE_API_KEY.trim()}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ inputs: finalPrompt })
       });
-      if (aiRes && typeof aiRes.image === 'string') {
-        base64Str = aiRes.image;
-      } else {
-        const buf = aiRes instanceof ReadableStream
-          ? await new Response(aiRes).arrayBuffer()
-          : aiRes;
-        const bytes = new Uint8Array(buf);
-        let binary = '';
-        const chunkSize = 0x8000;
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-        }
-        base64Str = btoa(binary);
+      if (!hfRes.ok) {
+        const errText = await hfRes.text();
+        throw new Error(`Hugging Face API error (${hfRes.status}): ${errText}`);
       }
-      success = true;
-    }
-
-    if (!success) {
-      return jsonRes({ error: '画像生成AIの呼び出しに失敗しました' }, 500);
+      const buf = await hfRes.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+      }
+      base64Str = btoa(binary);
+    } catch (e) {
+      return jsonRes({ error: '画像生成エラー: ' + e.message }, 500);
     }
 
     return jsonRes({
