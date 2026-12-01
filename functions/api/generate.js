@@ -32,7 +32,7 @@ export async function onRequestPost(context) {
 
     const negativePrompt = 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, artist name, multiple views, grid, frame, border, dark background, complex background';
 
-    const spaceBase = 'https://cagliostrolab-animagine-xl-4-0.hf.space';
+    const spaceBase = 'https://asahina2k-animagine-xl-4-0.hf.space';
     const headers = {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${apiKey}`
@@ -41,32 +41,65 @@ export async function onRequestPost(context) {
     const width = type === 'bg' ? 1024 : 832;
     const height = type === 'bg' ? 576 : 832;
 
-    const callRes = await fetch(`${spaceBase}/gradio_api/call/run`, {
+    // まず /gradio_api/info から実際のエンドポイント名と引数構成を自動取得
+    let endpointName = 'run';
+    let payloadData = [
+      finalPrompt,
+      negativePrompt,
+      Math.floor(Math.random() * 2147483647),
+      width,
+      height,
+      5.0,
+      28,
+      'Euler a',
+      '832 x 1216',
+      'Standard v3.1',
+      false,
+      0.55,
+      1.5,
+      true
+    ];
+
+    try {
+      const infoRes = await fetch(`${spaceBase}/gradio_api/info`, {
+        headers: { 'Authorization': `Bearer ${apiKey}` }
+      });
+      if (infoRes.ok) {
+        const infoJson = await infoRes.json();
+        const endpoints = infoJson && infoJson.named_endpoints ? infoJson.named_endpoints : {};
+        const keys = Object.keys(endpoints);
+        if (keys.length > 0) {
+          const picked = keys.find(k => k.includes('infer') || k.includes('run') || k.includes('generate')) || keys[0];
+          endpointName = picked.replace(/^\//, '');
+          const params = endpoints[picked] && Array.isArray(endpoints[picked].parameters) ? endpoints[picked].parameters : [];
+          if (params.length > 0) {
+            payloadData = params.map((p, idx) => {
+              const pname = String(p.parameter_name || p.label || '').toLowerCase();
+              const defVal = p.parameter_default;
+              if (idx === 0 || pname.includes('prompt') && !pname.includes('neg')) return finalPrompt;
+              if (pname.includes('neg')) return negativePrompt;
+              if (pname.includes('seed')) return Math.floor(Math.random() * 2147483647);
+              if (pname.includes('random')) return true;
+              if (pname === 'width' || pname.includes('width')) return width;
+              if (pname === 'height' || pname.includes('height')) return height;
+              if (pname.includes('guidance') || pname.includes('cfg')) return 5.0;
+              if (pname.includes('step')) return 28;
+              return defVal !== undefined ? defVal : null;
+            });
+          }
+        }
+      }
+    } catch (e) {}
+
+    const callRes = await fetch(`${spaceBase}/gradio_api/call/${endpointName}`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({
-        data: [
-          finalPrompt,
-          negativePrompt,
-          Math.floor(Math.random() * 2147483647),
-          width,
-          height,
-          5.0,
-          28,
-          'Euler a',
-          '832 x 1216',
-          'Standard v3.1',
-          false,
-          0.55,
-          1.5,
-          true
-        ]
-      })
+      body: JSON.stringify({ data: payloadData })
     });
 
     if (!callRes.ok) {
       const errTxt = await callRes.text();
-      return jsonRes({ error: `Hugging Face Space 開始エラー (${callRes.status}): ${errTxt.slice(0, 200)}` }, 502, corsHeaders);
+      return jsonRes({ error: `Hugging Face Space 開始エラー (${callRes.status} / ${endpointName}): ${errTxt.slice(0, 200)}` }, 502, corsHeaders);
     }
 
     const callJson = await callRes.json();
@@ -75,7 +108,7 @@ export async function onRequestPost(context) {
       return jsonRes({ error: 'Hugging Face Space の event_id が取得できませんでした' }, 502, corsHeaders);
     }
 
-    const streamRes = await fetch(`${spaceBase}/gradio_api/call/run/${eventId}`, {
+    const streamRes = await fetch(`${spaceBase}/gradio_api/call/${endpointName}/${eventId}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${apiKey}`
@@ -111,6 +144,8 @@ export async function onRequestPost(context) {
                 resultImageUrl = first.url;
               } else if (Array.isArray(first) && first[0] && first[0].image && first[0].image.url) {
                 resultImageUrl = first[0].image.url;
+              } else if (Array.isArray(first) && first[0] && typeof first[0].url === 'string') {
+                resultImageUrl = first[0].url;
               }
             }
           } catch (e) {}
