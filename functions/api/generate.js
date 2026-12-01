@@ -1,112 +1,160 @@
-// Hugging Face Serverless Inference API (FLUX.1-schnell) + R2 / D1 自動保存
+// Cloudflare Pages Function: /api/generate (Hugging Face Space: Animagine XL 4.0 ZeroGPU 対応版)
 export async function onRequestPost(context) {
   const { request, env } = context;
-
-  const jsonRes = (data, status = 200) =>
-    new Response(JSON.stringify(data), {
-      status,
-      headers: {
-        'Content-Type': 'application/json',
-        'Access-Control-Allow-Origin': '*'
-      }
-    });
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
 
   try {
-    const body = await request.json().catch(() => ({}));
-    const rawPrompt = String(body.prompt || '').trim();
-    const type = String(body.type || 'monster').trim(); // 'monster' | 'bg' | 'stamp'
-    const userId = String(body.userId || '').trim();
+    const body = await request.json();
+    const prompt = String(body.prompt || '').trim();
+    const type = String(body.type || 'monster').trim();
 
-    if (!rawPrompt) {
-      return jsonRes({ error: 'プロンプトが空です' }, 400);
+    if (!prompt) {
+      return jsonRes({ error: 'プロンプトが空です' }, 400, corsHeaders);
     }
 
     const apiKey = env.HF_TOKEN || env.HUGGINGFACE_API_KEY;
     if (!apiKey) {
-      return jsonRes({ error: 'HF_TOKEN / HUGGINGFACE_API_KEY が未設定です' }, 500);
+      return jsonRes({ error: 'HF_TOKEN または HUGGINGFACE_API_KEY が未設定です' }, 500, corsHeaders);
     }
 
-    // タイプ別プロンプト構築（キャラクター・スタンプは単体・白背景指定で透過しやすくする）
-    let finalPrompt = rawPrompt;
-    let width = 512;
-    let height = 512;
-
-    if (type === 'bg') {
-      width = 768;
-      height = 512;
-      finalPrompt = `${rawPrompt}, fantasy game battle background scenery, wide landscape view, high quality anime background art, detailed environment, no characters, no text, no UI`;
+    let finalPrompt = prompt;
+    if (type === 'monster') {
+      finalPrompt = `1character, solo, full body, chibi anime game sprite, ${prompt}, solid pure white background, isolated on white, clean lineart, vibrant colors, masterpiece, best quality`;
+    } else if (type === 'bg') {
+      finalPrompt = `fantasy rpg battle background scenery, ${prompt}, no characters, no humans, detailed environment art, vibrant anime background, masterpiece, best quality`;
     } else if (type === 'stamp') {
-      finalPrompt = `${rawPrompt}, cute chibi anime game sticker illustration, single character centered, expressive face, bold clean outlines, solid pure white background #FFFFFF, isolated on white background, no text, no watermark`;
-    } else {
-      finalPrompt = `${rawPrompt}, fantasy RPG monster character sprite, full body single character centered, dynamic pose, clean anime game art style, solid pure white background #FFFFFF, isolated on pure white background, no scenery, no text`;
+      finalPrompt = `cute chibi anime character reaction sticker, ${prompt}, expressive face, solid pure white background, clean outline, vibrant colors, masterpiece, best quality`;
     }
 
-    // Hugging Face 現行公式エンドポイント (FLUX.1-schnell)
-    const modelUrl = 'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell';
+    const negativePrompt = 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, artist name, multiple views, grid, frame, border, dark background, complex background';
 
-    const hfRes = await fetch(modelUrl, {
+    const spaceBase = 'https://cagliostrolab-animagine-xl-4-0.hf.space';
+    const headers = {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`
+    };
+
+    const width = type === 'bg' ? 1024 : 832;
+    const height = type === 'bg' ? 576 : 832;
+
+    const callRes = await fetch(`${spaceBase}/gradio_api/call/run`, {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'x-wait-for-model': 'true'
-      },
+      headers,
       body: JSON.stringify({
-        inputs: finalPrompt,
-        parameters: {
+        data: [
+          finalPrompt,
+          negativePrompt,
+          Math.floor(Math.random() * 2147483647),
           width,
           height,
-          num_inference_steps: 4
-        }
+          5.0,
+          28,
+          'Euler a',
+          '832 x 1216',
+          'Standard v3.1',
+          false,
+          0.55,
+          1.5,
+          true
+        ]
       })
     });
 
-    if (!hfRes.ok) {
-      const errText = await hfRes.text().catch(() => '');
-      return jsonRes({
-        error: `Hugging Face APIエラー (${hfRes.status}): ${errText.slice(0, 200)}`
-      }, 502);
+    if (!callRes.ok) {
+      const errTxt = await callRes.text();
+      return jsonRes({ error: `Hugging Face Space 開始エラー (${callRes.status}): ${errTxt.slice(0, 200)}` }, 502, corsHeaders);
     }
 
-    const imgBuffer = await hfRes.arrayBuffer();
-    const contentType = hfRes.headers.get('content-type') || 'image/png';
-
-    // Base64 データURL生成（クライアント側で白背景透過処理を行うためにも返却）
-    const bytes = new Uint8Array(imgBuffer);
-    let binary = '';
-    const chunkSize = 0x8000;
-    for (let i = 0; i < bytes.length; i += chunkSize) {
-      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    const callJson = await callRes.json();
+    const eventId = callJson && callJson.event_id;
+    if (!eventId) {
+      return jsonRes({ error: 'Hugging Face Space の event_id が取得できませんでした' }, 502, corsHeaders);
     }
-    const base64 = btoa(binary);
-    const dataUrl = `data:${contentType};base64,${base64}`;
 
-    // R2バケットがバインドされている場合は保存して公開URLも生成
-    let r2Url = null;
-    if (env.R2_BUCKET) {
-      try {
-        const ext = contentType.includes('jpeg') || contentType.includes('jpg') ? 'jpg' : 'png';
-        const key = `ai/${type}/${userId || 'guest'}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-        await env.R2_BUCKET.put(key, imgBuffer, {
-          httpMetadata: { contentType }
-        });
-        if (env.R2_PUBLIC_URL) {
-          r2Url = `${env.R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`;
+    const streamRes = await fetch(`${spaceBase}/gradio_api/call/run/${eventId}`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`
+      }
+    });
+
+    if (!streamRes.ok) {
+      const errTxt = await streamRes.text();
+      return jsonRes({ error: `Hugging Face Space 結果取得エラー (${streamRes.status}): ${errTxt.slice(0, 200)}` }, 502, corsHeaders);
+    }
+
+    const sseText = await streamRes.text();
+    const lines = sseText.split('\n');
+    let lastEvent = '';
+    let resultImageUrl = '';
+    let errorDetail = '';
+
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        lastEvent = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        const rawData = line.slice(5).trim();
+        if (lastEvent === 'error') {
+          errorDetail = rawData;
+        } else if (lastEvent === 'complete') {
+          try {
+            const parsed = JSON.parse(rawData);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              const first = parsed[0];
+              if (typeof first === 'string') {
+                resultImageUrl = first;
+              } else if (first && typeof first.url === 'string') {
+                resultImageUrl = first.url;
+              } else if (Array.isArray(first) && first[0] && first[0].image && first[0].image.url) {
+                resultImageUrl = first[0].image.url;
+              }
+            }
+          } catch (e) {}
         }
-      } catch (r2Err) {
-        console.warn('R2 upload skipped:', r2Err);
       }
     }
 
-    return jsonRes({
-      ok: true,
-      imageUrl: dataUrl,
-      r2Url,
-      type,
-      model: 'FLUX.1-schnell'
+    if (errorDetail) {
+      return jsonRes({ error: `Animagine XL 4.0 生成エラー: ${errorDetail.slice(0, 220)}` }, 502, corsHeaders);
+    }
+
+    if (!resultImageUrl) {
+      return jsonRes({ error: `画像URLが取得できませんでした: ${sseText.slice(0, 200)}` }, 502, corsHeaders);
+    }
+
+    if (resultImageUrl.startsWith('/')) {
+      resultImageUrl = `${spaceBase}${resultImageUrl}`;
+    }
+
+    const imgFetch = await fetch(resultImageUrl, {
+      headers: { 'Authorization': `Bearer ${apiKey}` }
     });
-  } catch (e) {
-    return jsonRes({ error: `生成処理エラー: ${e.message}` }, 500);
+    if (!imgFetch.ok) {
+      return jsonRes({ error: `生成画像のダウンロードに失敗しました (${imgFetch.status})` }, 502, corsHeaders);
+    }
+
+    const imgBuffer = await imgFetch.arrayBuffer();
+    const base64 = arrayBufferToBase64(imgBuffer);
+    const dataUrl = `data:image/png;base64,${base64}`;
+
+    if (env.R2_BUCKET) {
+      const key = `ai/${type}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.png`;
+      await env.R2_BUCKET.put(key, imgBuffer, {
+        httpMetadata: { contentType: 'image/png' }
+      });
+      const publicBase = env.R2_PUBLIC_URL ? String(env.R2_PUBLIC_URL).replace(/\/$/, '') : '';
+      if (publicBase) {
+        return jsonRes({ imageUrl: `${publicBase}/${key}`, url: `${publicBase}/${key}` }, 200, corsHeaders);
+      }
+    }
+
+    return jsonRes({ imageUrl: dataUrl, url: dataUrl }, 200, corsHeaders);
+  } catch (err) {
+    return jsonRes({ error: `サーバー例外: ${err && err.message ? err.message : String(err)}` }, 500, corsHeaders);
   }
 }
 
@@ -116,7 +164,27 @@ export async function onRequestOptions() {
     headers: {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
+      'Access-Control-Allow-Headers': 'Content-Type',
+    }
+  });
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function jsonRes(obj, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...extraHeaders
     }
   });
 }
