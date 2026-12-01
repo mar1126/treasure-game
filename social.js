@@ -337,8 +337,8 @@ function updateIconPreview(shouldSave = true) {
   }
   if (miniHud) {
     miniHud.innerHTML = `
-      <div style="transform:translate(${Math.round(iconConfig.x * 0.25)}px,${Math.round(iconConfig.y * 0.25)}px) scale(${iconConfig.scale}) rotate(${iconConfig.rotate}deg);display:flex;align-items:center;justify-content:center;">
-        ${renderSprite(disp, 22, '4px')}
+      <div style="transform:translate(${Math.round(iconConfig.x * 0.3)}px,${Math.round(iconConfig.y * 0.3)}px) scale(${iconConfig.scale}) rotate(${iconConfig.rotate}deg);display:flex;align-items:center;justify-content:center;">
+        ${renderSprite(disp, 30, '6px')}
       </div>
     `;
     miniHud.style.backgroundImage = bgUrl ? `url(${bgUrl})` : 'none';
