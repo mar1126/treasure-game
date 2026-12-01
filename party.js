@@ -574,6 +574,7 @@ function executeBulkReleaseMonsters() {
 
   const targetIds = new Set(targets.map(m => m.id));
   let earnedGold = 0;
+  const gainedMats = {};
   targets.forEach(m => {
     const lv = Number(m.lv) || 1;
     earnedGold += 150 + lv * 20;
@@ -581,6 +582,7 @@ function executeBulkReleaseMonsters() {
       const matKeys = ['slime_jelly', 'fresh_meat', 'forest_herb', 'iron_scrap'];
       const k = matKeys[Math.floor(Math.random() * matKeys.length)];
       addMaterial(k, 1);
+      gainedMats[k] = (gainedMats[k] || 0) + 1;
     }
   });
 
@@ -595,5 +597,10 @@ function executeBulkReleaseMonsters() {
   if (typeof updateUI === 'function') updateUI();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 
-  showToast(`${targets.length}匹を野に還し +${earnedGold.toLocaleString()} G と素材を獲得しました！`);
+  const matSummary = Object.entries(gainedMats).map(([k, cnt]) => {
+    const item = (typeof ITEM_MASTER !== 'undefined' && ITEM_MASTER[k]) ? ITEM_MASTER[k] : { name: k, icon: '📦' };
+    return `${item.icon}${item.name}×${cnt}`;
+  }).join('・');
+
+  showToast(`${targets.length}匹を還し +${earnedGold.toLocaleString()}G / ${matSummary} を獲得！`);
 }
