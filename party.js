@@ -476,12 +476,9 @@ function toggleMonsterLock(idx) {
   if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
 }
 
-function releaseBulkMonsters() {
-  if (!Array.isArray(captured) || captured.length === 0) {
-    return showToast('仲間モンスターがいません');
-  }
-
-  const targets = captured.filter((m, idx) => {
+function getBulkReleaseTargets() {
+  if (!Array.isArray(captured) || captured.length === 0) return [];
+  return captured.filter((m, idx) => {
     if (!m) return false;
     if (m.locked) return false;
     const inParty = (party || []).some(v => v === idx || v === m.id);
@@ -492,14 +489,88 @@ function releaseBulkMonsters() {
     const plus = getMonsterPlus(m);
     return lv === 1 && plus === 0;
   });
+}
 
+function closeBulkReleaseModal() {
+  const modal = document.getElementById('bulk-release-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function releaseBulkMonsters() {
+  if (!Array.isArray(captured) || captured.length === 0) {
+    return showToast('仲間モンスターがいません');
+  }
+
+  const targets = getBulkReleaseTargets();
   if (targets.length === 0) {
     return showToast('対象となる Lv.1（+0）の仲間がいません（配置中・保護中除く）');
   }
 
-  if (!confirm('未配置・未保護の Lv.1（+0のみ）の仲間をまとめて野に還しますか？（食材・素材に還元されます）')) {
-    return;
+  let modal = document.getElementById('bulk-release-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'bulk-release-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1080';
+    modal.onclick = closeBulkReleaseModal;
+    document.body.appendChild(modal);
   }
+
+  const grouped = new Map();
+  targets.forEach(m => {
+    const key = m.name || 'モンスター';
+    if (!grouped.has(key)) {
+      grouped.set(key, { sample: m, name: key, count: 0 });
+    }
+    grouped.get(key).count += 1;
+  });
+
+  const gridHtml = Array.from(grouped.values()).map(g => {
+    const disp = getMonsterVisual(g.sample);
+    return `
+      <div style="border:1.5px solid #cbd5e1;border-radius:10px;background:#ffffff;padding:4px;display:flex;flex-direction:column;align-items:center;position:relative;">
+        <span style="position:absolute;top:2px;right:3px;background:#16a34a;color:#ffffff;font-size:9px;font-weight:bold;padding:0 4px;border-radius:6px;">×${g.count}</span>
+        <div style="width:42px;height:42px;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 38, '9px')}</div>
+        <div style="font-size:9px;font-weight:bold;color:#334155;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${g.name}</div>
+      </div>
+    `;
+  }).join('');
+
+  modal.innerHTML = `
+    <div class="modal-card" onclick="event.stopPropagation()" style="border-color:#16a34a;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="font-size:15px;font-weight:bold;color:#15803d;">🌿 まとめて野に還す確認</div>
+        <span style="background:#dcfce7;color:#15803d;border:1px solid #86efac;font-size:11px;font-weight:bold;padding:2px 8px;border-radius:10px;">合計 ${targets.length}匹</span>
+      </div>
+      <div style="font-size:11px;color:#475569;margin-bottom:8px;line-height:1.4;">
+        未配置・未保護の <b>Lv.1（+0のみ）</b> 合計 <b>${targets.length}匹</b> を野に還し、ゴールドと食材・素材に還元します。
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-height:220px;overflow-y:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px;margin-bottom:12px;">
+        ${gridHtml}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <button class="btn-gray" style="background:#eceff1;color:#37474f;" onclick="closeBulkReleaseModal()">キャンセル</button>
+        <button class="btn-coral" style="background:#16a34a;" onclick="executeBulkReleaseMonsters()">${targets.length}匹を還す</button>
+      </div>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function executeBulkReleaseMonsters() {
+  const targets = getBulkReleaseTargets();
+  closeBulkReleaseModal();
+  if (targets.length === 0) {
+    return showToast('対象となる Lv.1（+0）の仲間がいません');
+  }
+
+  const convertIndexToId = (arr) => Array.isArray(arr) ? arr.map(v => {
+    if (typeof v === 'number' && captured[v] && captured[v].id) return captured[v].id;
+    return v;
+  }) : arr;
+  party = convertIndexToId(party);
+  trainingSlots = convertIndexToId(trainingSlots);
+  staff = convertIndexToId(staff);
 
   const targetIds = new Set(targets.map(m => m.id));
   let earnedGold = 0;
@@ -507,7 +578,7 @@ function releaseBulkMonsters() {
     const lv = Number(m.lv) || 1;
     earnedGold += 150 + lv * 20;
     if (typeof addMaterial === 'function') {
-      const matKeys = ['herb', 'iron_ore', 'beast_skin', 'magic_stone'];
+      const matKeys = ['slime_jelly', 'fresh_meat', 'forest_herb', 'iron_scrap'];
       const k = matKeys[Math.floor(Math.random() * matKeys.length)];
       addMaterial(k, 1);
     }
@@ -520,8 +591,9 @@ function releaseBulkMonsters() {
   if (typeof renderParty === 'function') renderParty();
   if (typeof renderTraining === 'function') renderTraining();
   if (typeof renderCafe === 'function') renderCafe();
+  if (typeof renderBag === 'function') renderBag();
   if (typeof updateUI === 'function') updateUI();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 
-  showToast(`${targets.length}体を野に還し +${earnedGold.toLocaleString()} G と素材を獲得しました！`);
+  showToast(`${targets.length}匹を野に還し +${earnedGold.toLocaleString()} G と素材を獲得しました！`);
 }
