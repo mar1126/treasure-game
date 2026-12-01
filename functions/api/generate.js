@@ -59,13 +59,13 @@ export async function onRequestPost(context) {
       return jsonRes({ error: 'AI生成エンジンが未設定です。Workers AI(env.AI) または HF_TOKEN を設定してください' }, 500, corsHeaders);
     }
 
-    let finalPrompt = prompt;
+    let hfPrompt = prompt;
     if (type === 'monster') {
-      finalPrompt = `1character, solo, full body, chibi anime game sprite, ${prompt}, solid pure white background, isolated on white, clean lineart, vibrant colors, masterpiece, best quality`;
+      hfPrompt = `1character, solo, full body, chibi anime game sprite, ${prompt}, solid pure white background, isolated on white, clean lineart, vibrant colors, masterpiece, best quality`;
     } else if (type === 'bg') {
-      finalPrompt = `fantasy rpg battle background scenery, ${prompt}, no characters, no humans, detailed environment art, vibrant anime background, masterpiece, best quality`;
+      hfPrompt = `fantasy rpg battle background scenery, ${prompt}, no characters, no humans, detailed environment art, vibrant anime background, masterpiece, best quality`;
     } else if (type === 'stamp') {
-      finalPrompt = `cute chibi anime character reaction sticker, ${prompt}, expressive face, solid pure white background, clean outline, vibrant colors, masterpiece, best quality`;
+      hfPrompt = `cute chibi anime character reaction sticker, ${prompt}, expressive face, solid pure white background, clean outline, vibrant colors, masterpiece, best quality`;
     }
 
     const negativePrompt = 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, artist name, multiple views, grid, frame, border, dark background, complex background';

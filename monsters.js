@@ -288,9 +288,13 @@ function initDefaultMonsterImages() {
 }
 
 function getDefaultMonsterVisual(name) {
-  const sp = getSpeciesData(name);
+  const cleanName = String(name || '').replace(/^\[強敵\]\s*/, '');
+  if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${cleanName}`]) {
+    return officialAssets[`mon:${cleanName}`];
+  }
+  const sp = getSpeciesData(cleanName);
   if (validDefaultMonsterImages[sp.name]) return validDefaultMonsterImages[sp.name];
-  return `EMBLEM:${sp.elem}:${sp.name.slice(0, 1)}`;
+  return `EMBLEM:${sp.elem || 'none'}:${(sp.name || cleanName || '魔').slice(0, 1)}`;
 }
 
 window.addEventListener('DOMContentLoaded', initDefaultMonsterImages);

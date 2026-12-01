@@ -505,6 +505,8 @@ function parsePatchResponse(text, defaultRepo) {
 }
 
 function applyFuzzyPatch(source, search, replace) {
+  if (!search) return { ok: false, content: source };
+
   if (source.includes(search)) {
     return { ok: true, content: source.replace(search, () => replace) };
   }
@@ -515,33 +517,50 @@ function applyFuzzyPatch(source, search, replace) {
     return { ok: true, content: normSource.replace(normSearch, () => replace) };
   }
 
+  const trimmedSource = normSource.trim();
+  const trimmedSearch = normSearch.trim();
+  if (trimmedSource === trimmedSearch) {
+    return { ok: true, content: replace };
+  }
+
   const srcLines = normSource.split('\n');
-  const schLines = normSearch.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-  if (schLines.length === 0) return { ok: false, content: source };
+  const schLines = normSearch.split('\n');
 
   for (let i = 0; i <= srcLines.length - schLines.length; i++) {
-    let matched = true;
-    let endLineIdx = i;
-    let sPtr = 0;
-
-    while (sPtr < schLines.length && endLineIdx < srcLines.length) {
-      const curTrim = srcLines[endLineIdx].trim();
-      if (curTrim === '') {
-        endLineIdx++;
-        continue;
-      }
-      if (curTrim !== schLines[sPtr]) {
-        matched = false;
+    let match = true;
+    for (let j = 0; j < schLines.length; j++) {
+      if (srcLines[i + j].trim() !== schLines[j].trim()) {
+        match = false;
         break;
       }
-      sPtr++;
-      endLineIdx++;
     }
-
-    if (matched && sPtr === schLines.length) {
+    if (match) {
       const before = srcLines.slice(0, i);
-      const after = srcLines.slice(endLineIdx);
+      const after = srcLines.slice(i + schLines.length);
       return { ok: true, content: [...before, replace, ...after].join('\n') };
+    }
+  }
+
+  const nonEmptySch = schLines.map(l => l.trim()).filter(Boolean);
+  if (nonEmptySch.length > 0) {
+    for (let i = 0; i <= srcLines.length - nonEmptySch.length; i++) {
+      let sPtr = 0;
+      let lineOffset = 0;
+      while (sPtr < nonEmptySch.length && (i + lineOffset) < srcLines.length) {
+        const curLineTrim = srcLines[i + lineOffset].trim();
+        if (!curLineTrim) { lineOffset++; continue; }
+        if (curLineTrim === nonEmptySch[sPtr]) {
+          sPtr++;
+          lineOffset++;
+        } else {
+          break;
+        }
+      }
+      if (sPtr === nonEmptySch.length) {
+        const before = srcLines.slice(0, i);
+        const after = srcLines.slice(i + lineOffset);
+        return { ok: true, content: [...before, replace, ...after].join('\n') };
+      }
     }
   }
 
