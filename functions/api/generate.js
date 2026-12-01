@@ -1,100 +1,122 @@
-// AIアトリエ画像生成 API（Hugging Face Router 同期実行版）
+// Hugging Face Serverless Inference API (FLUX.1-schnell) + R2 / D1 自動保存
 export async function onRequestPost(context) {
   const { request, env } = context;
+
+  const jsonRes = (data, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: {
+        'Content-Type': 'application/json',
+        'Access-Control-Allow-Origin': '*'
+      }
+    });
+
   try {
-    const body = await request.json();
-    const rawPrompt = String(body.prompt || '').trim().slice(0, 500);
-    const type = String(body.type || 'monster');
-    const species = String(body.species || '').trim();
-    const stampText = String(body.stamp_text || body.stampText || '').trim().slice(0, 20);
+    const body = await request.json().catch(() => ({}));
+    const rawPrompt = String(body.prompt || '').trim();
+    const type = String(body.type || 'monster').trim(); // 'monster' | 'bg' | 'stamp'
+    const userId = String(body.userId || '').trim();
 
     if (!rawPrompt) {
       return jsonRes({ error: 'プロンプトが空です' }, 400);
     }
-    if (!env.HUGGINGFACE_API_KEY) {
-      return jsonRes({ error: 'HUGGINGFACE_API_KEY が未設定です' }, 500);
+
+    const apiKey = env.HF_TOKEN || env.HUGGINGFACE_API_KEY;
+    if (!apiKey) {
+      return jsonRes({ error: 'HF_TOKEN / HUGGINGFACE_API_KEY が未設定です' }, 500);
     }
 
-    let optimizedPrompt = '';
-    if (env.GEMINI_API_KEY) {
-      try {
-        const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
-        const systemInstruction = type === 'bg'
-          ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
-          : type === 'stamp'
-          ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
-          : "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D anime character illustration. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).";
+    // タイプ別プロンプト構築（キャラクター・スタンプは単体・白背景指定で透過しやすくする）
+    let finalPrompt = rawPrompt;
+    let width = 512;
+    let height = 512;
 
-        const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''}`;
-
-        const geminiRes = await fetch(geminiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }] }]
-          })
-        });
-        if (geminiRes.ok) {
-          const gemData = await geminiRes.json();
-          const translated = gemData?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (translated) {
-            optimizedPrompt = translated.trim().replace(/^["']|["']$/g, '');
-          }
-        }
-      } catch (e) {}
-    }
-
-    let finalPrompt = '';
     if (type === 'bg') {
-      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
+      width = 768;
+      height = 512;
+      finalPrompt = `${rawPrompt}, fantasy game battle background scenery, wide landscape view, high quality anime background art, detailed environment, no characters, no text, no UI`;
     } else if (type === 'stamp') {
-      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background`;
+      finalPrompt = `${rawPrompt}, cute chibi anime game sticker illustration, single character centered, expressive face, bold clean outlines, solid pure white background #FFFFFF, isolated on white background, no text, no watermark`;
     } else {
-      finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, clean background, high quality, JRPG anime art style`;
+      finalPrompt = `${rawPrompt}, fantasy RPG monster character sprite, full body single character centered, dynamic pose, clean anime game art style, solid pure white background #FFFFFF, isolated on pure white background, no scenery, no text`;
     }
 
-    let base64Str = '';
-    try {
-      const hfRes = await fetch('https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${env.HUGGINGFACE_API_KEY.trim()}`,
-          'Content-Type': 'application/json',
-          'x-wait-for-model': 'true'
-        },
-        body: JSON.stringify({ inputs: finalPrompt })
-      });
-      if (!hfRes.ok) {
-        const errText = await hfRes.text();
-        throw new Error(`Hugging Face API error (${hfRes.status}): ${errText}`);
+    // Hugging Face 現行公式エンドポイント (FLUX.1-schnell)
+    const modelUrl = 'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell';
+
+    const hfRes = await fetch(modelUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'x-wait-for-model': 'true'
+      },
+      body: JSON.stringify({
+        inputs: finalPrompt,
+        parameters: {
+          width,
+          height,
+          num_inference_steps: 4
+        }
+      })
+    });
+
+    if (!hfRes.ok) {
+      const errText = await hfRes.text().catch(() => '');
+      return jsonRes({
+        error: `Hugging Face APIエラー (${hfRes.status}): ${errText.slice(0, 200)}`
+      }, 502);
+    }
+
+    const imgBuffer = await hfRes.arrayBuffer();
+    const contentType = hfRes.headers.get('content-type') || 'image/png';
+
+    // Base64 データURL生成（クライアント側で白背景透過処理を行うためにも返却）
+    const bytes = new Uint8Array(imgBuffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    const base64 = btoa(binary);
+    const dataUrl = `data:${contentType};base64,${base64}`;
+
+    // R2バケットがバインドされている場合は保存して公開URLも生成
+    let r2Url = null;
+    if (env.R2_BUCKET) {
+      try {
+        const ext = contentType.includes('jpeg') || contentType.includes('jpg') ? 'jpg' : 'png';
+        const key = `ai/${type}/${userId || 'guest'}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+        await env.R2_BUCKET.put(key, imgBuffer, {
+          httpMetadata: { contentType }
+        });
+        if (env.R2_PUBLIC_URL) {
+          r2Url = `${env.R2_PUBLIC_URL.replace(/\/$/, '')}/${key}`;
+        }
+      } catch (r2Err) {
+        console.warn('R2 upload skipped:', r2Err);
       }
-      const buf = await hfRes.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let binary = '';
-      const chunkSize = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunkSize) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-      }
-      base64Str = btoa(binary);
-    } catch (e) {
-      return jsonRes({ error: '画像生成エラー: ' + e.message }, 500);
     }
 
     return jsonRes({
       ok: true,
-      image: `data:image/png;base64,${base64Str}`,
+      imageUrl: dataUrl,
+      r2Url,
       type,
-      species,
-      stamp_text: stampText
+      model: 'FLUX.1-schnell'
     });
   } catch (e) {
-    return jsonRes({ error: 'AI生成エラー: ' + (e && e.message ? e.message : String(e)) }, 500);
+    return jsonRes({ error: `生成処理エラー: ${e.message}` }, 500);
   }
 }
 
-function jsonRes(obj, status = 200) {
-  return new Response(JSON.stringify(obj), {
-    status,
-    headers: { "Content-Type": "application/json" }
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type'
+    }
   });
 }
