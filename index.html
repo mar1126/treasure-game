@@ -4,25 +4,28 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>ファンタジーフロンティア</title>
+  <link rel="preconnect" href="https://googleapis.com">
+  <link rel="preconnect" href="https://gstatic.com" crossorigin>
+  <link href="https://googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "M PLUS Rounded 1c", "Yu Gothic", sans-serif; letter-spacing: 0.025em; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
     body { background: #f2f9fc; color: #2c3e50; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
 
-    .battle-area { background: linear-gradient(180deg, #81c784 0%, #388e3c 65%, #1b5e20 100%); color: white; padding: 6px 10px 8px; height: 220px; display: flex; flex-direction: column; justify-content: space-between; position: relative; user-select: none; overflow: hidden; }
+    .battle-area { background: linear-gradient(180deg, #81c784 0%, #388e3c 65%, #1b5e20 100%); color: white; padding: 5px 10px 6px; height: 206px; display: flex; flex-direction: column; justify-content: space-between; position: relative; user-select: none; overflow: hidden; }
     .stage-art-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
     .stage-custom-img { width: 100%; height: 100%; object-fit: cover; }
     .stage-vignette { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0.32) 0%, rgba(0,0,0,0.06) 45%, rgba(0,0,0,0.42) 100%); pointer-events: none; }
     .battle-header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; z-index: 4; gap: 4px; position: relative; }
-    .area-badge { background: rgba(0,0,0,0.42); padding: 3px 9px; border-radius: 6px; font-weight: 600; border: 1px solid rgba(255,255,255,0.65); white-space: nowrap; }
+    .area-badge { background: rgba(0,0,0,0.42); padding: 3px 9px; border-radius: 6px; font-weight: 600; border: 1px solid rgba(255,255,255,0.65); white-space: nowrap; cursor: pointer; }
     .hud-mini-btn { background: rgba(0,0,0,0.48); color: #fff; border: 1px solid rgba(255,255,255,0.8); padding: 2px 7px; border-radius: 5px; font-weight: 600; font-size: 10px; cursor: pointer; white-space: nowrap; }
     .hud-mini-btn.active { background: #ffca28; color: #263238; border-color: #fff; }
     .hud-toggle-btn { background: rgba(0,0,0,0.45); color: #fff; border: 1px solid rgba(255,255,255,0.8); padding: 2px 7px; border-radius: 5px; font-weight: 600; font-size: 10px; cursor: pointer; white-space: nowrap; display: none; }
     .hud-toggle-btn.active { background: #ffca28; color: #263238; border-color: #fff; box-shadow: 0 0 8px #ffea00; }
-    .enemy-section { display: flex; align-items: flex-end; justify-content: center; gap: 12px; position: relative; margin-top: 0; z-index: 3; min-height: 76px; }
+    .enemy-section { display: flex; align-items: flex-end; justify-content: center; gap: 12px; position: relative; margin-top: 0; z-index: 3; min-height: 70px; }
     .enemy-slot { text-align: center; width: 102px; position: relative; transition: opacity 0.2s; }
     .enemy-slot.dead { opacity: 0.25; filter: grayscale(100%); }
-    .e-name { font-size: 10px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.95); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .e-sprite { height: 56px; display: flex; align-items: center; justify-content: center; margin-top: 2px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
+    .e-name { font-size: 9.5px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.95); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .e-sprite { height: 50px; display: flex; align-items: center; justify-content: center; margin-top: 1px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.5)); }
     .e-sprite img { width: 100%; height: 100%; object-fit: contain; }
     .ally-section { display: flex; flex-direction: column; align-items: center; width: 100%; position: relative; z-index: 3; }
     .units-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; max-width: 340px; }
@@ -34,7 +37,7 @@
     @keyframes allyAttack { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(-16px) scale(1.1); } 100% { transform: translateY(0) scale(1); } }
     @keyframes enemyAttack { 0% { transform: translateY(0) scale(1); } 40% { transform: translateY(16px) scale(1.12); } 100% { transform: translateY(0) scale(1); } }
     @keyframes unitHit { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-    .unit-sprite { height: 56px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.55)); }
+    .unit-sprite { height: 50px; display: flex; align-items: center; justify-content: center; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.55)); }
     .unit-sprite img { width: 100%; height: 100%; object-fit: contain; }
     .hp-text { font-size: 9.5px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.95); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
     .bar-bg { background: rgba(0,0,0,0.5); height: 4px; border-radius: 3px; overflow: hidden; margin-top: 2px; max-width: 82px; margin-left: auto; margin-right: auto; }
@@ -43,14 +46,14 @@
     .ct-fill { background: #ffea00; height: 100%; width: 0%; box-shadow: 0 0 4px #ffea00; }
     .start-battle-btn { position: absolute; top: 47%; left: 50%; transform: translate(-50%, -50%); background: #ffffff; color: #546e7a; border: 1px solid #cbd5e1; padding: 7px 22px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.14); z-index: 30; white-space: nowrap; transition: transform 0.1s; }
     .start-battle-btn:active { transform: translate(-50%, -50%) scale(0.96); }
-    .retreat-battle-btn { position: absolute; top: 32px; right: 12px; background: rgba(38,50,56,0.85); color: #fff; border: 1px solid #cfd8dc; padding: 2px 9px; border-radius: 5px; font-size: 10px; font-weight: 600; cursor: pointer; z-index: 30; display: none; white-space: nowrap; }
+    .retreat-battle-btn { position: absolute; top: 30px; right: 12px; background: rgba(38,50,56,0.85); color: #fff; border: 1px solid #cfd8dc; padding: 2px 9px; border-radius: 5px; font-size: 10px; font-weight: 600; cursor: pointer; z-index: 30; display: none; white-space: nowrap; }
     .fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 20; }
     .dmg-popup { position: absolute; font-weight: 900; font-size: 16px; color: #ffeb3b; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 2px #000; pointer-events: none; animation: floatDmg 0.8s ease-out forwards; white-space: nowrap; }
     .dmg-popup.crit { font-size: 19px; color: #ff5252; }
     .dmg-popup.ship-dmg { font-size: 17px; color: #40c4ff; }
     .dmg-popup.ally-dmg { font-size: 14px; color: #ff8a80; }
     @keyframes floatDmg { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); } 25% { opacity: 1; transform: translate(-50%, -10px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1.0); } }
-    .capture-msg { position: absolute; top: 34px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: #ffd54f; padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; display: none; white-space: nowrap; z-index: 25; }
+    .capture-msg { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: #ffd54f; padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; display: none; white-space: nowrap; z-index: 25; }
     .status-bar { background: #ffffff; border-bottom: 1px solid #d0e8f2; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: bold; gap: 4px; }
     .profile-mini { display: flex; align-items: center; gap: 5px; min-width: 0; }
     .mini-avatar { width: 28px; height: 28px; flex-shrink: 0; border-radius: 8px; background: #ffffff; background-size: cover; display: flex; align-items: center; justify-content: center; border: 2px solid #ff7043; overflow: hidden; }
@@ -63,6 +66,7 @@
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
     .card { background: #ffffff; border-top: 1px solid #dceef5; border-bottom: 1px solid #dceef5; border-left: none; border-right: none; border-radius: 0; padding: 12px; margin-bottom: 10px; }
+
     .card-title { font-size: 14px; font-weight: bold; margin-bottom: 8px; color: #0277bd; display: flex; justify-content: space-between; align-items: center; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
     .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
@@ -141,21 +145,6 @@
     .log-box { height: 140px; overflow-y: auto; background: #f8fdff; border: 1px solid #d0e8f2; border-radius: 8px; padding: 6px; font-size: 11px; color: #37474f; }
     .log-entry { padding: 3px 0; border-bottom: 1px dashed #e1f5fe; }
     .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: 11px; background: #f1f8fe; padding: 8px; border-radius: 8px; margin-top: 6px; }
-    .stage-select-btn { background: rgba(255,255,255,0.22); color: #fff; border: 1px solid rgba(255,255,255,0.75); border-radius: 5px; padding: 2px 7px; font-size: 10px; font-weight: bold; cursor: pointer; margin-left: 4px; }
-    .stage-select-btn:active { background: rgba(255,255,255,0.4); }
-    .skin-card { cursor: pointer; transition: transform 0.1s; }
-    .skin-card:active { transform: scale(0.95); }
-    .preview-overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.85); z-index: 9999; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
-    .preview-overlay.open { display: flex; }
-    .preview-actions-bar { position: fixed; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 10000; pointer-events: none; }
-    .preview-actions-bar button { pointer-events: auto; }
-    .dismantle-btn { background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; border: 1.5px solid #fca5a5; border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 800; box-shadow: 0 4px 12px rgba(0,0,0,0.45); cursor: pointer; }
-    .dismantle-btn:active { transform: scale(0.95); }
-    .preview-close-btn { background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.5); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer; }
-    .preview-big-box { width: 250px; height: 250px; display: flex; align-items: center; justify-content: center; }
-    .preview-big-box img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 20px rgba(0,0,0,0.65)); }
-    .preview-caption { color: #e2e8f0; font-size: 12px; margin-top: 12px; font-weight: bold; text-align: center; }
-
   </style>
 </head>
 <body>
@@ -168,14 +157,15 @@
     <div class="stage-vignette"></div>
   </div>
   <div class="battle-header">
-    <div style="display:flex; align-items:center; gap:2px;"><span class="area-badge" id="stage-badge">ステージ1: 緑の草原</span><button class="stage-select-btn" onclick="openStageModal()">選択</button></div>
+    <span class="area-badge" id="stage-badge" onclick="openStageModal()">S1 街周辺 1-1 ▼</span>
+    <span style="font-size:10px; font-weight:bold; color:#ffe082; text-shadow:0 1px 2px rgba(0,0,0,0.85);">売上 +<span id="hud-tavern-rate">0</span>G/秒</span>
     <div style="display:flex; gap:4px; align-items:center;">
-      <button class="hud-mini-btn" id="hud-ship-btn" onclick="openShipModal()">飛空艇 Lv1</button>
+      <button class="hud-mini-btn" id="hud-ship-btn" onclick="openStageModal()">階層連戦</button>
       <button class="hud-toggle-btn" id="hud-auto-btn" onclick="toggleAutoBattle()">AUTO:OFF</button>
       <button class="hud-toggle-btn" id="hud-speed-btn" onclick="toggleBattleSpeed()">x1</button>
     </div>
   </div>
-  <button class="start-battle-btn" id="start-battle-btn" onclick="startBattle()">冒険へ出発</button>
+  <button class="start-battle-btn" id="start-battle-btn" onclick="startBattle()">戦闘開始</button>
   <button class="retreat-battle-btn" id="retreat-battle-btn" onclick="retreatBattle()">撤退する</button>
   <div class="capture-msg" id="capture-msg"></div>
   <div class="fx-layer" id="fx-layer"></div>
@@ -184,7 +174,7 @@
 </div>
 
 <div class="status-bar">
-  <div class="profile-mini">
+  <div class="profile-mini" onclick="switchTab('profile', document.querySelectorAll('.nav-btn')[6])" style="cursor:pointer;">
     <div class="mini-avatar" id="mini-avatar">冒険</div>
     <div>
       <div style="font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:95px;" id="top-player-name">冒険者</div>
@@ -195,63 +185,66 @@
     </div>
   </div>
   <div class="currency">
-    <div class="stamina-box">⚡<span id="stamina">100</span>/100</div>
-    <div class="gold-box">🪙<span id="gold">1000</span></div>
-    <div class="gem-box">💎<span id="gem">500</span></div>
+    <div class="stamina-box">ST <span id="stamina">30</span>/<span id="stamina-max">30</span> MAX</div>
+    <div class="gold-box"><span id="gold">1000</span> G</div>
+    <div class="gem-box">GEM <span id="gem">500</span></div>
   </div>
 </div>
 
 <div class="main-content">
 
-  <!-- 1. 編成＆育成 -->
+  <!-- 1. 編成・育成（バトルパーティ＋戦車強化＋仲間一覧・訓練場・配合） -->
   <div class="tab-pane active" id="tab-party">
     <div class="card">
       <div class="card-title">
-        <span>⚔️ パーティ編成 (最大3体)</span>
-        <span style="font-size:11px; color:#546e7a;">タップで育成・着脱</span>
+        <span>バトルパーティ編成 (最大3体)</span>
+        <span style="font-size:11px; color:#0277bd;">総戦力: <b id="total-power-display">0</b></span>
       </div>
       <div class="grid-3" id="party-slots"></div>
+      <button class="btn btn-warn" id="tank-upgrade-main-btn" onclick="upgradeShip()" style="margin-top:8px;">戦車を強化 Lv.<span id="ship-lv-display">1</span>（費用: <span id="ship-cost">300</span> G）</button>
     </div>
     <div class="card">
-      <div class="card-title">
-        <span>📦 仲間ボックス (<span id="captured-count">0</span>体)</span>
-        <select id="box-sort" onchange="renderCaptured()" style="width:auto; padding:3px 6px; font-size:11px; margin:0;">
-          <option value="recent">入手順</option>
-          <option value="rarity">レア度順</option>
-          <option value="lv">レベル順</option>
-        </select>
+      <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid #e1f5fe; padding-bottom:6px; margin-bottom:8px;">
+        <div style="display:flex; gap:10px; align-items:center; font-size:12px; font-weight:bold;">
+          <span id="subtab-mon-list" onclick="switchMonSub('list')" style="color:#e65100; border-bottom:2px solid #e65100; padding-bottom:4px; cursor:pointer;">仲間一覧 <span id="captured-count">0</span>/<span id="captured-max">60</span></span>
+          <button class="btn btn-outline btn-sm" style="margin:0; padding:1px 6px;" onclick="expandBoxCapacity()">+</button>
+          <span id="subtab-mon-train" onclick="switchMonSub('train')" style="color:#607d8b; padding-bottom:4px; cursor:pointer;">訓練場 <span id="train-count">0</span>/<span id="train-max">4</span></span>
+          <button class="btn btn-outline btn-sm" style="margin:0; padding:1px 6px;" onclick="expandTrainSlots()">+</button>
+          <span id="subtab-mon-breed" onclick="switchMonSub('breed')" style="color:#607d8b; padding-bottom:4px; cursor:pointer;">配合</span>
+        </div>
       </div>
-      <div class="grid-5" id="captured-list"></div>
+
+      <div id="mon-pane-list">
+        <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+          <button class="btn btn-outline btn-sm" style="margin:0; background:#fffde7; border-color:#ffe082; color:#8d6e63;" onclick="releaseUnassignedMonsters()">⚡ 未編成をまとめて逃がす（素材獲得）</button>
+        </div>
+        <div class="grid-5" id="captured-list"></div>
+      </div>
+
+      <div id="mon-pane-train" style="display:none;">
+        <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">配置したモンスターに自動で経験値が入ります（現在: <b id="train-exp-rate">2</b> EXP/秒）。</div>
+        <div class="grid-5" id="train-slots"></div>
+        <button class="btn btn-primary" onclick="upgradeTrain()">訓練設備を強化 (<span id="train-cost">400</span> G)</button>
+      </div>
+
+      <div id="mon-pane-breed" style="display:none;">
+        <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">同じ種族のモンスター2体を配合し、プラス値(+1)と基礎ステータスを引き継ぎます。</div>
+        <div class="row-flex" style="margin-bottom:6px;">
+          <select id="breed-base-sel" onchange="renderBreedPreview()"></select>
+          <span style="font-weight:bold;">×</span>
+          <select id="breed-mat-sel" onchange="renderBreedPreview()"></select>
+        </div>
+        <div id="breed-preview" style="font-size:11px; background:#f8fdff; border:1px solid #d0e8f2; border-radius:8px; padding:8px; margin-bottom:6px;">2体を選択してください。</div>
+        <button class="btn btn-purple" onclick="executeBreed()">配合を実行する (<span id="breed-cost">500</span> G)</button>
+      </div>
     </div>
   </div>
 
-  <!-- 2. 冒険記録＆飛空艇 -->
-  <div class="tab-pane" id="tab-base">
-    <div class="card">
-      <div class="card-title">
-        <span>📜 冒険ログ</span>
-        <button class="btn btn-outline btn-sm" style="margin:0; padding:2px 7px;" onclick="clearBattleLog()">クリア</button>
-      </div>
-      <div class="log-box" id="battle-log">
-        <div class="log-entry">「冒険へ出発」を押すと探索を開始します。</div>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title"><span>🚁 飛空艇 ステータス</span><span class="badge">Lv.<span id="ship-lv-display">1</span></span></div>
-      <div style="font-size:11px; color:#546e7a;">5秒ごとに飛空艇砲撃（全体ダメージ）。レベルを上げると威力と撃破ゴールドが増えます。</div>
-      <div class="stat-grid">
-        <div>砲撃ダメージ: <b id="ship-dmg-display">25</b></div>
-        <div>ゴールド倍率: <b id="ship-gold-display">1.00倍</b></div>
-      </div>
-      <button class="btn btn-primary" onclick="upgradeShip()">飛空艇を強化 (<span id="ship-cost">300</span> G)</button>
-    </div>
-  </div>
-
-  <!-- 3. 酒場 -->
+  <!-- 2. 酒場 -->
   <div class="tab-pane" id="tab-tavern">
     <div class="card">
-      <div class="card-title"><span>🍺 酒場 経営 & バイト配置</span><span class="badge">Lv.<span id="tavern-lv">1</span></span></div>
-      <div style="font-size:12px; margin-bottom:4px;">放置収益: <b style="color:#d98200;" id="tavern-rate">20</b> G / 10秒</div>
+      <div class="card-title"><span>酒場 経営 & 店員配置</span><span class="badge">Lv.<span id="tavern-lv">1</span></span></div>
+      <div style="font-size:12px; margin-bottom:4px;">放置収益: <b style="color:#d98200;" id="tavern-rate">0</b> G / 秒</div>
       <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">
         累積売上: <b style="color:#2e7d32;" id="tavern-bank">0</b> G
         <button class="btn btn-success btn-sm" style="margin:0 0 0 6px; padding:3px 10px;" onclick="collectTavern()">回収する</button>
@@ -261,19 +254,42 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><span>🎲 冒険者ギルド ガチャ</span><span class="badge">ジェム召喚</span></div>
+      <div class="card-title"><span>冒険者ギルド ガチャ</span><span class="badge">GEM召喚</span></div>
       <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">珍しい仲間モンスターや装備品が出現します！</div>
       <div class="row-flex">
-        <button class="btn btn-warn" style="margin:0;" onclick="gacha(1)">1回 (100💎)</button>
-        <button class="btn btn-purple" style="margin:0;" onclick="gacha(5)">5連 (450💎)</button>
+        <button class="btn btn-warn" style="margin:0;" onclick="gacha(1)">1回 (100 GEM)</button>
+        <button class="btn btn-purple" style="margin:0;" onclick="gacha(5)">5連 (450 GEM)</button>
       </div>
     </div>
   </div>
 
-  <!-- 4. AIアトリエ -->
+  <!-- 3. ショップ -->
+  <div class="tab-pane" id="tab-shop">
+    <div class="card">
+      <div class="card-title"><span>ショップ</span><span class="badge">装備・スタミナ</span></div>
+      <div class="equip-item-row">
+        <div><b>スタミナ全回復薬</b><div style="font-size:10px; color:#607d8b;">スタミナを最大値まで回復します</div></div>
+        <button class="btn btn-success btn-sm" style="margin:0;" onclick="buyStaminaPotion()">50 GEM</button>
+      </div>
+      <div class="equip-item-row">
+        <div><b>ランダム装備ボックス</b><div style="font-size:10px; color:#607d8b;">武器・防具・装飾品を1つ獲得</div></div>
+        <button class="btn btn-primary btn-sm" style="margin:0;" onclick="buyEquipBox()">1,500 G</button>
+      </div>
+    </div>
+  </div>
+  <!-- 4. 倉庫 -->
+  <div class="tab-pane" id="tab-bag">
+    <div class="card">
+      <div class="card-title"><span>倉庫（装備品・素材）</span><span class="badge">所持アイテム</span></div>
+      <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">モンスター詳細画面から装備を装着できます。</div>
+      <div id="bag-equip-list"></div>
+    </div>
+  </div>
+
+  <!-- 5. アトリエ -->
   <div class="tab-pane" id="tab-ai">
     <div class="card">
-      <div class="card-title"><span>🎨 AIイラスト アトリエ</span><span class="badge">文字数拡張可</span></div>
+      <div class="card-title"><span>AIイラスト アトリエ</span><span class="badge">文字数拡張可</span></div>
       <div class="sub-tabs">
         <button class="sub-tab-btn active" onclick="switchAiSub('monster', this)">モンスター</button>
         <button class="sub-tab-btn" onclick="switchAiSub('bg', this)">背景</button>
@@ -286,76 +302,75 @@
         <select id="ai-species-sel" onchange="renderSpeciesGallery()"></select>
         <textarea id="ai-mon-prompt" rows="2" maxlength="200" oninput="updateCharCount('mon')" placeholder="例: 黄金の鎧をまとったスライム、炎のオーラ"></textarea>
         <div class="char-counter"><span id="mon-count">0</span> / <span id="mon-max">200</span>文字</div>
-        <label class="extend-row"><input type="checkbox" id="mon-ext" onchange="toggleExtend('mon')"> 文字数拡張（最大500文字 / 消費250💎）</label>
-        <button class="btn btn-primary" onclick="generateAI('monster')">スキンを生成 (<span id="mon-cost">200</span> 💎)</button>
+        <label class="extend-row"><input type="checkbox" id="mon-ext" onchange="toggleExtend('mon')"> 文字数拡張（最大500文字 / 消費250 GEM）</label>
+        <button class="btn btn-primary" onclick="generateAI('monster')">スキンを生成 (<span id="mon-cost">200</span> GEM)</button>
 
-        <div style="font-size:11px; font-weight:bold; margin-top:10px; color:#0277bd;">この種族の所持スキン（タップで適用 / 長押し・右上で削除）:</div>
-        <div class="grid-3" id="species-skin-gallery" style="margin-top:6px;"></div>
+        <div style="font-size:11px; font-weight:bold; margin-top:10px; color:#0277bd;">この種族の所持スキン（タップで適用 / 適用中タップで拡大＆分解）:</div>
+        <div class="skin-grid" id="species-skin-gallery"></div>
       </div>
+
       <!-- 背景AI生成 -->
       <div class="ai-sub-pane" id="ai-sub-bg">
         <textarea id="ai-bg-prompt" rows="2" maxlength="200" oninput="updateCharCount('bg')" placeholder="例: 幻想的な桜吹雪の古代神殿、夕焼けの天空城"></textarea>
         <div class="char-counter"><span id="bg-count">0</span> / <span id="bg-max">200</span>文字</div>
-        <label class="extend-row"><input type="checkbox" id="bg-ext" onchange="toggleExtend('bg')"> 文字数拡張（最大500文字 / 消費250💎）</label>
-        <button class="btn btn-success" onclick="generateAI('bg')">バトル背景を生成 (<span id="bg-cost">200</span> 💎)</button>
+        <label class="extend-row"><input type="checkbox" id="bg-ext" onchange="toggleExtend('bg')"> 文字数拡張（最大500文字 / 消費250 GEM）</label>
+        <button class="btn btn-success" onclick="generateAI('bg')">バトル背景を生成 (<span id="bg-cost">200</span> GEM)</button>
 
-        <div style="font-size:11px; font-weight:bold; margin-top:10px; color:#0277bd;">所持バトル背景（タップでステージ背景に適用）:</div>
-        <div class="grid-3" id="bg-gallery" style="margin-top:6px;"></div>
+        <div style="font-size:11px; font-weight:bold; margin-top:10px; color:#0277bd;">所持バトル背景（タップで適用 / 適用中タップで拡大＆分解）:</div>
+        <div class="skin-grid" id="bg-skin-gallery"></div>
       </div>
-
-      <!-- スタンプAI生成（2段階選択・文字合成対応） -->
+      <!-- スタンプビルダー＆AI生成 -->
       <div class="ai-sub-pane" id="ai-sub-stamp">
         <div style="background:#f1f8fe; border:1px solid #b3e5fc; border-radius:10px; padding:8px; margin-bottom:8px;">
-          <div style="font-size:11px; font-weight:bold; color:#0277bd; margin-bottom:5px;">STEP 1: スタンプにするモンスターを選択</div>
-          <div id="stamp-picked-species-box" onclick="openStampSpeciesModal()" style="display:flex; align-items:center; justify-content:space-between; background:#ffffff; border:1.5px solid #81d4fa; border-radius:8px; padding:6px 10px; cursor:pointer;">
+          <div style="font-size:11px; font-weight:bold; color:#0277bd; margin-bottom:6px;">① スタンプにしたいモンスターを選択</div>
+          <div onclick="openStampBuilderModal()" style="display:flex; align-items:center; justify-content:space-between; background:#ffffff; border:1.5px solid #81d4fa; border-radius:8px; padding:6px 10px; cursor:pointer;">
             <div style="display:flex; align-items:center; gap:8px;">
-              <div id="stamp-picked-species-icon" style="width:36px; height:36px; border-radius:8px; background:#f8fdff; border:1px solid #d0e8f2; display:flex; align-items:center; justify-content:center; overflow:hidden;">❓</div>
+              <div id="stamp-selected-species-preview" style="width:36px; height:36px; display:flex; align-items:center; justify-content:center; font-size:20px;">❓</div>
               <div>
-                <div id="stamp-picked-species-name" style="font-size:12px; font-weight:bold; color:#263238;">モンスターを選択する</div>
-                <div style="font-size:10px; color:#607d8b;">タップして全種族から選択</div>
+                <div style="font-size:12px; font-weight:bold; color:#263238;" id="stamp-selected-species-name">未選択（タップして選択）</div>
+                <div style="font-size:10px; color:#607d8b;">タップして全モンスター一覧から選ぶ</div>
               </div>
             </div>
-            <span style="font-size:11px; font-weight:bold; color:#0288d1;">選択 ▶</span>
+            <span style="font-size:12px; font-weight:bold; color:#0288d1;">選択 ▼</span>
           </div>
 
-          <div id="stamp-step2-area" style="display:none; margin-top:8px; border-top:1px dashed #b3e5fc; padding-top:8px;">
-            <div style="font-size:11px; font-weight:bold; color:#0277bd; margin-bottom:4px;">STEP 2: 元にする画像（デフォルト / 所持スキン）</div>
-            <div class="grid-3" id="stamp-skin-options" style="margin-bottom:8px;"></div>
+          <div id="stamp-step2-box" style="display:none; margin-top:8px; border-top:1px dashed #b3e5fc; padding-top:8px;">
+            <div style="font-size:11px; font-weight:bold; color:#0277bd; margin-bottom:4px;">② 元にする画像（デフォルト / 所持スキン）</div>
+            <div class="skin-grid" id="stamp-source-list" style="margin-top:0; margin-bottom:8px;"></div>
 
-            <div style="font-size:11px; font-weight:bold; color:#0277bd; margin-bottom:2px;">STEP 3: スタンプに入れるセリフ文字（18文字まで・無料）</div>
-            <input type="text" id="stamp-text" maxlength="18" oninput="updateStampTextCount()" placeholder="例: よろしく！ / 勝った！ / おつかれさま！">
-            <div class="char-counter"><span id="stamp-text-count">0</span> / 18文字</div>
-
-            <div style="display:flex; gap:8px; align-items:center; margin-top:6px; background:#ffffff; border:1px solid #d0e8f2; border-radius:8px; padding:6px;">
-              <div id="stamp-live-preview" style="width:72px; height:72px; border-radius:8px; border:1px solid #cfd8dc; background:#f8fdff; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;"></div>
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:6px;">
+              <div id="stamp-builder-preview" style="width:80px; height:80px; flex-shrink:0; border-radius:10px; border:1.5px solid #81d4fa; background:#ffffff; display:flex; align-items:center; justify-content:center;"></div>
               <div style="flex:1;">
-                <div style="font-size:10px; color:#546e7a; margin-bottom:4px;">選択画像にセリフ文字を合成してすぐスタンプに追加できます。</div>
-                <button class="btn btn-success btn-sm" style="margin:0; width:100%;" onclick="createTextStampFromSelected()">この画像＋文字でスタンプ作成（無料）</button>
+                <label style="font-size:11px; font-weight:bold;">③ スタンプに入れる文字（任意・18文字まで）</label>
+                <input type="text" id="stamp-text" maxlength="18" oninput="updateStampTextCount()" placeholder="例: よろしく！ / 勝った！ / ありがとう">
+                <div class="char-counter"><span id="stamp-text-count">0</span> / 18文字</div>
               </div>
             </div>
 
+            <button class="btn btn-success" style="margin-top:2px;" onclick="applyStampTextOnly()">この画像＋文字でスタンプ作成（無料）</button>
+
             <div style="margin-top:8px; border-top:1px dashed #b3e5fc; padding-top:8px;">
-              <div style="font-size:11px; font-weight:bold; color:#6a1b9a; margin-bottom:2px;">オプション: AIでポーズや表情をアレンジして生成</div>
+              <label style="font-size:11px; font-weight:bold;">④ AIでポーズ・表情を変えてスタンプ生成（任意）</label>
               <textarea id="ai-stamp-prompt" rows="2" maxlength="200" oninput="updateCharCount('stamp')" placeholder="例: 満面の笑顔でガッツポーズ、キラキラ背景"></textarea>
               <div class="char-counter"><span id="stamp-count">0</span> / <span id="stamp-max">200</span>文字</div>
-              <label class="extend-row"><input type="checkbox" id="stamp-ext" onchange="toggleExtend('stamp')"> 文字数拡張（最大500文字 / 消費250💎）</label>
-              <button class="btn btn-purple" onclick="generateAI('stamp')">AIでアレンジ生成 (<span id="stamp-cost">200</span> 💎)</button>
+              <label class="extend-row"><input type="checkbox" id="stamp-ext" onchange="toggleExtend('stamp')"> 文字数拡張（最大500文字 / 消費250 GEM）</label>
+              <button class="btn btn-purple" onclick="generateAI('stamp')">AIで新規スタンプ生成 (<span id="stamp-cost">200</span> GEM)</button>
             </div>
           </div>
         </div>
 
-        <div style="font-size:11px; font-weight:bold; margin-top:8px; color:#0277bd;">作成したスタンプ一覧:</div>
-        <div class="grid-3" id="stamp-gallery" style="margin-top:6px;"></div>
+        <div style="font-size:11px; font-weight:bold; margin-top:6px; color:#0277bd;">作成したスタンプ一覧（タップで拡大＆送信 / 分解）:</div>
+        <div class="skin-grid" id="stamp-gallery"></div>
       </div>
 
       <div id="ai-status" style="font-size:11px; color:#d98200; margin-top:6px; font-weight:bold;"></div>
     </div>
   </div>
 
-  <!-- 5. チャット -->
+  <!-- 6. チャット -->
   <div class="tab-pane" id="tab-chat">
     <div class="card">
-      <div class="card-title"><span>💬 ギルド全体チャット</span><span class="badge" id="chat-online-badge">オンライン</span></div>
+      <div class="card-title"><span>ギルド全体チャット</span><span class="badge" id="chat-online-badge">オンライン</span></div>
       <div class="chat-box" id="chat-box"></div>
       <div style="font-size:10px; color:#607d8b; margin-top:6px;">スタンプ送信（タップで即送信）:</div>
       <div class="stamp-bar" id="chat-stamp-bar"></div>
@@ -365,10 +380,10 @@
       </div>
     </div>
   </div>
-  <!-- 6. プロフィール -->
+  <!-- 7. マイページ（プロフィール＆ランキング） -->
   <div class="tab-pane" id="tab-profile">
     <div class="card">
-      <div class="card-title"><span>👤 プロフィール設定</span><span class="badge" id="user-id-badge">ID: -</span></div>
+      <div class="card-title"><span>マイページ設定</span><span class="badge" id="user-id-badge">ID: -</span></div>
       <div class="icon-preview-wrap">
         <div class="icon-preview-box" id="icon-preview-box">冒険</div>
         <div style="flex:1;">
@@ -390,20 +405,17 @@
     </div>
 
     <div class="card">
-      <div class="card-title"><span>🔄 データ引き継ぎ & 連携</span><span class="badge">クラウド保存</span></div>
+      <div class="card-title"><span>データ引き継ぎ & 連携</span><span class="badge">クラウド保存</span></div>
       <div style="font-size:11px; color:#546e7a; margin-bottom:4px;">別の端末やブラウザからデータを復元したい場合は、あなたのユーザーIDを入力してください。</div>
       <div class="row-flex">
         <input type="text" id="restore-id-input" placeholder="引き継ぎ元のユーザーID" style="margin:0;">
         <button class="btn btn-outline btn-sm" style="margin:0; padding:8px 12px;" onclick="loadFromCloudId()">復元</button>
       </div>
     </div>
-  </div>
 
-  <!-- 7. ランキング -->
-  <div class="tab-pane" id="tab-rank">
     <div class="card">
       <div class="card-title">
-        <span>🏆 サーバーランキング</span>
+        <span>サーバーランキング</span>
         <button class="btn btn-outline btn-sm" style="margin:0; padding:2px 8px;" onclick="fetchRanking()">更新</button>
       </div>
       <div class="sub-tabs-sub">
@@ -417,35 +429,34 @@
 
 </div>
 
-<!-- ボトムナビ -->
+<!-- ボトムナビ（7タブ：アイコンなし・テキストのみ） -->
 <div class="bottom-nav">
-  <button class="nav-btn active" onclick="switchTab('party', this)"><span class="nav-icon">⚔️</span>編成</button>
-  <button class="nav-btn" onclick="switchTab('base', this)"><span class="nav-icon">📜</span>記録</button>
-  <button class="nav-btn" onclick="switchTab('tavern', this)"><span class="nav-icon">🍺</span>酒場</button>
-  <button class="nav-btn" onclick="switchTab('ai', this)"><span class="nav-icon">🎨</span>アトリエ</button>
-  <button class="nav-btn" onclick="switchTab('chat', this)"><span class="nav-icon">💬</span>チャット</button>
-  <button class="nav-btn" onclick="switchTab('profile', this)"><span class="nav-icon">👤</span>設定</button>
-  <button class="nav-btn" onclick="switchTab('rank', this)"><span class="nav-icon">🏆</span>順位</button>
+  <button class="nav-btn active" onclick="switchTab('party', this)">編成・育成</button>
+  <button class="nav-btn" onclick="switchTab('tavern', this)">酒場</button>
+  <button class="nav-btn" onclick="switchTab('shop', this)">ショップ</button>
+  <button class="nav-btn" onclick="switchTab('bag', this)">倉庫</button>
+  <button class="nav-btn" onclick="switchTab('ai', this)">アトリエ</button>
+  <button class="nav-btn" onclick="switchTab('chat', this)">チャット</button>
+  <button class="nav-btn" onclick="switchTab('profile', this)">マイページ</button>
 </div>
-
 <!-- モンスター詳細・育成・装備モーダル -->
 <div class="modal-bg" id="mon-modal" onclick="if(event.target===this) closeModal('mon-modal')">
   <div class="modal-box" id="mon-modal-body"></div>
 </div>
+
 <!-- ステージ選択モーダル -->
 <div class="modal-bg" id="stage-modal" onclick="if(event.target===this) closeModal('stage-modal')">
   <div class="modal-box">
-    <div class="card-title"><span>🗺️ 探索エリア選択</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeModal('stage-modal')">閉じる</button></div>
+    <div class="card-title"><span>探索エリア選択</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeModal('stage-modal')">閉じる</button></div>
     <div class="stage-grid" id="stage-list"></div>
   </div>
 </div>
 
-<!-- 飛空艇モーダル -->
+<!-- 飛空艇モーダル（互換用） -->
 <div class="modal-bg" id="ship-modal" onclick="if(event.target===this) closeModal('ship-modal')">
   <div class="modal-box">
-    <div class="card-title"><span>🚁 飛空艇 強化</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeModal('ship-modal')">閉じる</button></div>
+    <div class="card-title"><span>戦車強化</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeModal('ship-modal')">閉じる</button></div>
     <div style="font-size:12px; margin-bottom:6px;">現在レベル: <b>Lv.<span id="modal-ship-lv">1</span></b></div>
-    <div style="font-size:11px; color:#546e7a; margin-bottom:8px;">5秒ごとに自動砲撃し、全敵にダメージを与えます。レベルに応じて撃破時の獲得ゴールドも増加します。</div>
     <button class="btn btn-primary" onclick="upgradeShip()">強化する (<span id="modal-ship-cost">300</span> G)</button>
   </div>
 </div>
@@ -456,36 +467,96 @@
 </div>
 
 <!-- スタンプ用モンスター選択モーダル -->
-<div class="modal-bg" id="stamp-picker-modal" onclick="if(event.target===this) closeStampSpeciesModal()">
+<div class="modal-bg" id="stamp-builder-modal" onclick="if(event.target===this) closeStampBuilderModal()">
   <div class="modal-box">
-    <div class="card-title"><span id="stamp-modal-title">👾 スタンプにするモンスターを選択</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeStampSpeciesModal()">閉じる</button></div>
-    <div id="stamp-modal-body"></div>
+    <div class="card-title"><span>モンスターを選択</span><button class="btn btn-outline btn-sm" style="margin:0;" onclick="closeStampBuilderModal()">閉じる</button></div>
+    <div style="font-size:11px; color:#546e7a; margin-bottom:6px;">スタンプにしたいモンスターをタップしてください。</div>
+    <div class="skin-grid" id="stamp-modal-species-grid"></div>
   </div>
 </div>
 
-<!-- スキン・背景・スタンプ タップ拡大プレビュー＆分解モーダル -->
-<div class="preview-overlay" id="asset-preview-modal" onclick="closeAssetPreviewModal()">
-  <div class="preview-actions-bar" id="asset-preview-actions"></div>
-  <div class="preview-big-box" id="asset-preview-big-img" onclick="event.stopPropagation()"></div>
-  <div class="preview-caption">画面タップで閉じる</div>
+<!-- AI画像タップ拡大・分解・保護ロックモーダル -->
+<div class="modal-bg" id="asset-preview-modal" onclick="closeAssetPreviewModal()" style="background:rgba(0,0,0,0.75); z-index:450; flex-direction:column; gap:14px;">
+  <div id="asset-preview-top-left" onclick="event.stopPropagation()" style="position:fixed; top:16px; left:16px; display:flex; gap:8px; z-index:460;"></div>
+  <img id="asset-preview-big-img" src="" alt="preview" style="max-width:86vw; max-height:68vh; object-fit:contain; border-radius:16px; filter:drop-shadow(0 8px 24px rgba(0,0,0,0.75)); pointer-events:none;">
+  <div style="color:#f8fafc; font-size:12px; font-weight:800; background:rgba(15,23,42,0.72); padding:5px 14px; border-radius:999px; border:1px solid rgba(255,255,255,0.2);">画面タップで閉じる</div>
 </div>
 
-<!-- 分割スクリプト読み込み（順序重要） -->
-<script src="/monsters.js?v=48"></script>
-<script src="/skills.js?v=48"></script>
-<script src="/traits.js?v=48"></script>
-<script src="/stage.js?v=48"></script>
-<script src="/vehicle.js?v=48"></script>
-<script src="/inventory.js?v=48"></script>
-<script src="/party.js?v=48"></script>
-<script src="/battle.js?v=48"></script>
-<script src="/cafe.js?v=48"></script>
-<script src="/shop.js?v=48"></script>
-<script src="/breed.js?v=48"></script>
-<script src="/social.js?v=48"></script>
-<script src="/storage.js?v=48"></script>
-<script src="/game.js?v=48"></script>
-<script src="/atelier.js?v=48"></script>
-<script src="/dev-console.js?v=48"></script>
+<script src="/monsters.js?v=52"></script>
+<script src="/skills.js?v=52"></script>
+<script src="/traits.js?v=52"></script>
+<script src="/stage.js?v=52"></script>
+<script src="/vehicle.js?v=52"></script>
+<script src="/inventory.js?v=52"></script>
+<script src="/party.js?v=52"></script>
+<script src="/battle.js?v=52"></script>
+<script src="/cafe.js?v=52"></script>
+<script src="/shop.js?v=52"></script>
+<script src="/breed.js?v=52"></script>
+<script src="/social.js?v=52"></script>
+<script src="/storage.js?v=52"></script>
+<script src="/game.js?v=52"></script>
+<script src="/atelier.js?v=52"></script>
+<script src="/dev-console.js?v=1"></script>
+<script>
+// 戦車6段階UI＆戦力計算を確実に反映（旧vehicle.jsや文字置換ずれ対策）
+(function(){
+  const TANKS = [
+    { name: '木製カタパルト車', unlock: 1, baseDmg: 25, baseRate: 1.00 },
+    { name: '鉄輪キャノン車', unlock: 10, baseDmg: 65, baseRate: 1.25 },
+    { name: '蒸気ガトリング戦車', unlock: 25, baseDmg: 160, baseRate: 1.55 },
+    { name: '魔導レールガン戦車', unlock: 50, baseDmg: 420, baseRate: 2.00 },
+    { name: '竜装ブレイズ戦車', unlock: 80, baseDmg: 1100, baseRate: 2.60 },
+    { name: '神機オメガフォートレス', unlock: 120, baseDmg: 3000, baseRate: 3.50 }
+  ];
+
+  window.getCurrentTankInfo = function(lv) {
+    const level = Math.max(1, Number(lv) || 1);
+    let idx = 0;
+    for (let i = 0; i < TANKS.length; i++) {
+      if (level >= TANKS[i].unlock) idx = i;
+    }
+    const cur = TANKS[idx];
+    const next = TANKS[idx + 1] || null;
+    const subLv = level - cur.unlock + 1;
+    const dmg = Math.floor(cur.baseDmg * (1 + (subLv - 1) * 0.18));
+    const goldMult = Number((cur.baseRate + (subLv - 1) * 0.03).toFixed(2));
+    return { idx, cur, next, level, dmg, goldMult };
+  };
+
+  window.renderTankCardsDirect = function() {
+    const lv = (typeof shipLv !== 'undefined' && shipLv) ? shipLv : 1;
+    const info = window.getCurrentTankInfo(lv);
+    const btn = document.getElementById('tank-upgrade-main-btn');
+    if (btn) {
+      const cost = typeof getShipUpgradeCost === 'function' ? getShipUpgradeCost() : Math.floor(300 * Math.pow(1.45, lv - 1));
+      btn.innerHTML = `${info.cur.name}を強化 Lv.<span id="ship-lv-display">${lv}</span>（費用: <span id="ship-cost">${cost.toLocaleString()}</span> G）`;
+    }
+    const pEl = document.getElementById('total-power-display');
+    if (pEl && typeof party !== 'undefined' && typeof captured !== 'undefined' && typeof getMonStats === 'function') {
+      let total = 0;
+      party.forEach(uid => {
+        if (!uid) return;
+        const m = captured.find(x => x.uid === uid);
+        if (!m) return;
+        const st = getMonStats(m);
+        total += Math.floor(st.maxHp * 0.25 + st.atk * 2.5);
+      });
+      pEl.textContent = total.toLocaleString();
+    }
+  };
+
+  const _origUpdateUI = window.updateUI;
+  window.updateUI = function() {
+    if (typeof _origUpdateUI === 'function') _origUpdateUI();
+    window.renderTankCardsDirect();
+  };
+  setTimeout(window.renderTankCardsDirect, 150);
+  setInterval(window.renderTankCardsDirect, 1500);
+})();
+</script>
+<script>
+  initCloudLoad();
+</script>
 </body>
 </html>
