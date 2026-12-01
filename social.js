@@ -49,7 +49,7 @@ function renderMiniIconHtml(cfg) {
   const bgStyle = bgUrl ? `background-image:url(${bgUrl});background-color:#ffffff;` : 'background:#ffffff;';
   const tx = Math.round((c.x || 0) * 0.3);
   const ty = Math.round((c.y || 0) * 0.3);
-  return `<div style="width:44px;height:44px;flex-shrink:0;border-radius:0;border:1.5px solid #cbd5e1;${bgStyle}background-size:cover;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+  return `<div style="width:44px;height:44px;flex-shrink:0;border-radius:50%;border:1.5px solid #cbd5e1;${bgStyle}background-size:cover;display:flex;align-items:center;justify-content:center;overflow:hidden;">
     <div style="transform:translate(${tx}px,${ty}px) scale(${c.scale || 1}) rotate(${c.rotate || 0}deg);display:flex;align-items:center;justify-content:center;">${renderSprite(disp, 32, '6px')}</div>
   </div>`;
 }
