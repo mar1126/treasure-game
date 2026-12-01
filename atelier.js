@@ -751,13 +751,36 @@ async function generateAI(type) {
 
   if (statusEl) statusEl.textContent = '生成中（約5〜10秒）...';
   try {
-    const res = await fetch('/api/generate', {
+    let res = await fetch('/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ type, species, prompt: cleanPrompt, stamp_text: stampText, source_img: sourceImg })
     });
-    const data = await res.json();
-    if (!res.ok || !data.image) throw new Error(data.error || '生成に失敗しました');
+    let data = await res.json();
+    if (!res.ok) throw new Error(data.error || '生成に失敗しました');
+
+    let finalImageUrl = data.image || '';
+    let pollCount = 0;
+    while (data.status === 'pending' && data.sessionHash) {
+      pollCount++;
+      if (pollCount > 25) throw new Error('生成がタイムアウトしました。もう一度お試しください。');
+      if (statusEl) statusEl.textContent = data.message || `生成待ち中 (${pollCount})...`;
+      await new Promise(r => setTimeout(r, 3500));
+
+      const pollRes = await fetch('/api/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step: 'poll', sessionHash: data.sessionHash })
+      });
+      data = await pollRes.json();
+      if (!pollRes.ok) throw new Error(data.error || 'ポーリングに失敗しました');
+      if (data.image) {
+        finalImageUrl = data.image;
+        break;
+      }
+    }
+
+    if (!finalImageUrl) throw new Error('画像の取得に失敗しました');
 
     if (cost > 0) gem -= cost;
 

@@ -234,7 +234,7 @@ async function generateWithAnimagineSpace(hfToken, positivePrompt, negativePromp
         continue;
       }
 
-      return { status: "pending", sessionHash, message: "Animagine XL 4.0 で描画中..." };
+      return { ok: true, status: "pending", sessionHash, message: "Animagine XL 4.0 で描画中..." };
     } catch (err) {
       lastError = err && err.message ? err.message : String(err);
       if (lastError.includes("無料GPU枠")) throw new Error(lastError);
