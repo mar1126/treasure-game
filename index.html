@@ -474,7 +474,10 @@
             <div id="modal-mon-rarity" style="font-size:11px;color:#ff7043;font-weight:bold;"></div>
           </div>
         </div>
-        <button onclick="openSkinPickerModal()" style="background:#fff3e0;color:#e65100;border:1.5px solid #ffb74d;padding:6px 10px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">画像変更</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button id="modal-lock-btn" onclick="toggleMonsterLockFromModal()" style="background:#f8fafc;color:#475569;border:1.5px solid #cbd5e1;padding:6px 9px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">🔓 保護</button>
+          <button onclick="openSkinPickerModal()" style="background:#fff3e0;color:#e65100;border:1.5px solid #ffb74d;padding:6px 10px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">画像変更</button>
+        </div>
       </div>
       <table class="stat-table">
         <tr><td>レベル</td><td id="modal-mon-lv"></td></tr>
@@ -488,6 +491,9 @@
         <button class="btn-blue" onclick="assignTrainingFromModal()">訓練場に配置する（EXP10%）</button>
         <button class="btn-gray" onclick="assignStaffFromModal()">カフェ店員に配属する</button>
         <button class="btn-gray" style="background:#cfd8dc;color:#37474f;" onclick="closeMonsterModal()">閉じる</button>
+      </div>
+      <div style="margin-top:18px;padding-top:10px;border-top:1px dashed #e2e8f0;display:flex;justify-content:flex-end;">
+        <button id="modal-release-btn" onclick="releaseMonsterFromModal()" style="background:none;border:1px solid #cbd5e1;color:#78909c;padding:4px 9px;border-radius:6px;font-size:10px;cursor:pointer;">🌿 野に還す</button>
       </div>
     </div>
   </div>
