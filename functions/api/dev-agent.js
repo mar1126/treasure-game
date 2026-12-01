@@ -210,15 +210,20 @@ export async function onRequestPost(context) {
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
       const apiKey = env.GEMINI_API_KEY.trim();
 
-      // gemini-4-hydrogen のみを使用し、503/502/504/429混雑時は待機しながら最大5回まで粘り強くリトライ
-      const targetModel = 'gemini-4-hydrogen';
-      const maxAttempts = 5;
+      const candidateModels = [
+        'gemini-4-hydrogen',
+        'gemini-3.8-flash',
+        'gemini-3.8-flash-lite',
+        'gemini-3.5-flash',
+        'gemini-3.5-flash-lite'
+      ];
       let aiText = '';
       let usedModel = '';
       const attemptErrors = [];
 
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      for (let i = 0; i < candidateModels.length; i++) {
+        const currentModel = candidateModels[i];
+        const geminiUrl = `${geminiOrigin}/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
         try {
           const geminiRes = await fetch(geminiUrl, {
             method: 'POST',
@@ -240,26 +245,19 @@ export async function onRequestPost(context) {
             const cand0 = candList.at(0);
             const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
             aiText = partList.map(p => p && p.text ? p.text : '').join('');
-            usedModel = `${targetModel} (${attempt}回目で成功)`;
+            usedModel = `${currentModel} (${i + 1}番目・1回目で成功)`;
             break;
           }
 
-          attemptErrors.push(`${attempt}回目:HTTP ${geminiRes.status}`);
-          if (attempt < maxAttempts) {
-            const waitMs = geminiRes.status === 429 ? 5000 : (1200 * attempt);
-            await new Promise(r => setTimeout(r, waitMs));
-          }
+          attemptErrors.push(`${currentModel}:HTTP ${geminiRes.status}`);
         } catch (err) {
-          attemptErrors.push(`${attempt}回目:通信エラー`);
-          if (attempt < maxAttempts) {
-            await new Promise(r => setTimeout(r, 1200 * attempt));
-          }
+          attemptErrors.push(`${currentModel}:通信エラー`);
         }
       }
 
       if (!aiText) {
         return jsonRes({
-          error: `gemini-4-hydrogen に${maxAttempts}回連続リクエストしましたが、現在サーバーが非常に混雑しています（${attemptErrors.join(' → ')}）。30秒ほど待ってからもう一度お試しください。`
+          error: `全${candidateModels.length}モデルに各1回ずつリクエストしましたが、すべて弾かれました（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`
         }, 503);
       }
 
