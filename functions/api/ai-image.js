@@ -51,7 +51,7 @@ export async function onRequestPost(context) {
       finalPrompt = `masterpiece, best quality, cute vibrant 2d game character illustration, ${optimizedPrompt || rawPrompt}, clean background, high quality, JRPG anime art style`;
     }
 
-    const aiRes = await env.AI.run('@cf/bytedance/stable-diffusion-xl-lightning', {
+    const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
       prompt: finalPrompt
     });
 
