@@ -9,16 +9,54 @@ export async function onRequestPost(context) {
 
   try {
     const body = await request.json();
-    const prompt = String(body.prompt || '').trim();
+    const prompt = String(body.prompt || body.cleanPrompt || '').trim();
     const type = String(body.type || 'monster').trim();
+    const stampText = String(body.stamp_text || body.stampText || '').trim().slice(0, 20);
 
-    if (!prompt) {
+    if (!prompt && type !== 'stamp') {
       return jsonRes({ error: 'プロンプトが空です' }, 400, corsHeaders);
+    }
+
+    let finalPrompt = prompt;
+    if (type === 'monster') {
+      finalPrompt = `masterpiece, best quality, cute 2d anime game monster character sprite, ${prompt}, solid pure white background, isolated on white`;
+    } else if (type === 'bg') {
+      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${prompt}, vibrant colors, detailed digital painting, no text`;
+    } else if (type === 'stamp') {
+      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, ${prompt}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline`;
+    }
+
+    // 1. Cloudflare Workers AI (env.AI) が利用可能な場合は超高速・高信頼性生成を優先実行
+    if (env.AI) {
+      try {
+        const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt: finalPrompt });
+        let base64Str = '';
+        if (aiRes && typeof aiRes.image === 'string') {
+          base64Str = aiRes.image;
+        } else if (aiRes) {
+          const buf = aiRes instanceof ReadableStream
+            ? await new Response(aiRes).arrayBuffer()
+            : aiRes;
+          const bytes = new Uint8Array(buf);
+          let binary = '';
+          const chunkSize = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+          }
+          base64Str = btoa(binary);
+        }
+        if (base64Str) {
+          const dataUrl = `data:image/png;base64,${base64Str}`;
+          return jsonRes({ image: dataUrl, imageUrl: dataUrl, url: dataUrl }, 200, corsHeaders);
+        }
+      } catch (aiErr) {
+        console.warn('Workers AI direct run failed, falling back to HF Space:', aiErr);
+      }
     }
 
     const apiKey = env.HF_TOKEN || env.HUGGINGFACE_API_KEY;
     if (!apiKey) {
-      return jsonRes({ error: 'HF_TOKEN または HUGGINGFACE_API_KEY が未設定です' }, 500, corsHeaders);
+      return jsonRes({ error: 'AI生成エンジンが未設定です。Workers AI(env.AI) または HF_TOKEN を設定してください' }, 500, corsHeaders);
     }
 
     let finalPrompt = prompt;

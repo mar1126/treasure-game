@@ -759,7 +759,7 @@ async function generateAI(type) {
     let data = await res.json();
     if (!res.ok) throw new Error(data.error || '生成に失敗しました');
 
-    let finalImageUrl = data.image || '';
+    let finalImageUrl = data.image || data.imageUrl || data.url || '';
     let pollCount = 0;
     while (data.status === 'pending' && data.sessionHash) {
       pollCount++;
