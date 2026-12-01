@@ -19,7 +19,7 @@ export async function onRequestPost(context) {
 
     let finalPrompt = prompt;
     if (type === 'monster') {
-      finalPrompt = `masterpiece, best quality, cute 2d anime game monster character sprite, ${prompt}, solid pure white background, isolated on white`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d anime game monster character sprite, ${prompt}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white`;
     } else if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${prompt}, vibrant colors, detailed digital painting, no text`;
     } else if (type === 'stamp') {
@@ -61,14 +61,14 @@ export async function onRequestPost(context) {
 
     let hfPrompt = prompt;
     if (type === 'monster') {
-      hfPrompt = `1character, solo, full body, chibi anime game sprite, ${prompt}, solid pure white background, isolated on white, clean lineart, vibrant colors, masterpiece, best quality`;
+      hfPrompt = `1character, solo, full body, japanese anime style, retro pixel art, 16-bit dot art, pixelated game sprite, chibi cute anime monster, ${prompt}, solid pure white background, isolated on white, crisp pixel art outline, vibrant anime colors, masterpiece, best quality, highly detailed`;
     } else if (type === 'bg') {
       hfPrompt = `fantasy rpg battle background scenery, ${prompt}, no characters, no humans, detailed environment art, vibrant anime background, masterpiece, best quality`;
     } else if (type === 'stamp') {
       hfPrompt = `cute chibi anime character reaction sticker, ${prompt}, expressive face, solid pure white background, clean outline, vibrant colors, masterpiece, best quality`;
     }
 
-    const negativePrompt = 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, artist name, multiple views, grid, frame, border, dark background, complex background';
+    const negativePrompt = 'lowres, bad anatomy, bad hands, text, error, missing fingers, extra digit, fewer digits, cropped, worst quality, low quality, normal quality, jpeg artifacts, signature, watermark, username, blurry, artist name, multiple views, grid, frame, border, dark background, complex background, 3d render, realistic, photorealistic';
 
     const spaceBase = 'https://asahina2k-animagine-xl-4-0.hf.space';
     const headers = {
