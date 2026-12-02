@@ -368,12 +368,22 @@ function updateUI() {
 
   if (typeof updateVehicleUI === 'function') updateVehicleUI();
 }
+const _imgPreloadCache = {};
+function getCachedSpriteUrl(url) {
+  if (!url) return '/images/mon_slime.png';
+  if (!_imgPreloadCache[url]) {
+    const img = new Image();
+    img.src = url;
+    _imgPreloadCache[url] = img;
+  }
+  return url;
+}
+
 function renderSprite(disp, size = 36, fontSize = '14px') {
   const val = String(disp || '');
-  if (val.startsWith('data:image') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) {
-    return `<img src="${val}" onerror="this.onerror=null;this.src='/images/mon_slime.png';" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
-  }
-  return `<img src="/images/mon_slime.png" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
+  const targetUrl = (val.startsWith('data:image') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) ? val : '/images/mon_slime.png';
+  const cachedUrl = getCachedSpriteUrl(targetUrl);
+  return `<img src="${cachedUrl}" onerror="this.onerror=null;this.src='/images/mon_slime.png';" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
 }
 
 function updateSelectOptions() {
