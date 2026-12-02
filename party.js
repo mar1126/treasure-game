@@ -297,14 +297,49 @@ function renderCaptured() {
     return;
   }
 
-  box.innerHTML = captured.map((m, idx) => {
+  const isParty = (m, idx) => (party || []).some(v => v === idx || v === m.id);
+  const isTrain = (m, idx) => (trainingSlots || []).some(v => v === idx || v === m.id);
+  const isStaff = (m, idx) => (staff || []).some(v => v === idx || v === m.id);
+
+  const sortedList = captured.map((m, idx) => ({ m, idx })).sort((itemA, itemB) => {
+    const mA = itemA.m, iA = itemA.idx;
+    const mB = itemB.m, iB = itemB.idx;
+
+    const pA = isParty(mA, iA) ? 1 : 0;
+    const pB = isParty(mB, iB) ? 1 : 0;
+    if (pA !== pB) return pB - pA;
+
+    const tA = isTrain(mA, iA) ? 1 : 0;
+    const tB = isTrain(mB, iB) ? 1 : 0;
+    if (tA !== tB) return tB - tA;
+
+    const sA = isStaff(mA, iA) ? 1 : 0;
+    const sB = isStaff(mB, iB) ? 1 : 0;
+    if (sA !== sB) return sB - sA;
+
+    const nameA = String(mA.name || '');
+    const nameB = String(mB.name || '');
+    if (nameA !== nameB) return nameA.localeCompare(nameB, 'ja');
+
+    const plusA = getMonsterPlus(mA);
+    const plusB = getMonsterPlus(mB);
+    if (plusA !== plusB) return plusB - plusA;
+
+    const lvA = Number(mA.lv || 1);
+    const lvB = Number(mB.lv || 1);
+    if (lvA !== lvB) return lvB - lvA;
+
+    return iA - iB;
+  });
+
+  box.innerHTML = sortedList.map(({ m, idx }) => {
     if (!m) return '';
     const disp = getMonsterVisual(m);
     const plus = getMonsterPlus(m);
     const plusText = plus > 0 ? ` +${plus}` : '';
-    const inParty = (party || []).some(v => v === idx || v === m.id);
-    const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);
-    const inStaff = (staff || []).some(v => v === idx || v === m.id);
+    const inParty = isParty(m, idx);
+    const inTrain = isTrain(m, idx);
+    const inStaff = isStaff(m, idx);
     const badge = inParty ? '<span style="background:#0284c7;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">編</span>'
       : (inTrain ? '<span style="background:#2e7d32;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">訓</span>'
       : (inStaff ? '<span style="background:#e65100;color:#fff;padding:0 2px;border-radius:3px;font-size:7px;font-weight:bold;">酒</span>' : ''));
