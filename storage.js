@@ -9,6 +9,58 @@ if (typeof lastCloudSaveAt === 'undefined') {
 let tabChannel = null;
 let tabInstanceId = 'TAB-' + Math.random().toString(36).slice(2, 8);
 let isReadOnlyTab = false;
+let multiTabDetected = false;
+
+function checkMultiTabConflict() {
+  try {
+    const key = 'ff_active_tab_session';
+    const now = Date.now();
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.id && data.id !== tabInstanceId && (now - data.at) < 3500) {
+        showMultiTabErrorOverlay();
+        return true;
+      }
+    }
+    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now }));
+  } catch (e) {}
+  return false;
+}
+
+function showMultiTabErrorOverlay() {
+  if (document.getElementById('multi-tab-overlay')) return;
+  multiTabDetected = true;
+  const overlay = document.createElement('div');
+  overlay.id = 'multi-tab-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px;text-align:center;font-family:sans-serif;';
+  overlay.innerHTML = `
+    <div style="font-size:42px;margin-bottom:12px;">⚠️</div>
+    <div style="font-size:18px;font-weight:bold;margin-bottom:8px;color:#f87171;">複数のタブで開かれています</div>
+    <div style="font-size:13px;color:#cbd5e1;max-width:320px;line-height:1.5;margin-bottom:20px;">
+      セーブデータの破損を防ぐため、同時に1つのタブでのみプレイ可能です。<br>他のタブを閉じるか、このタブで続行する場合は下のボタンを押してください。
+    </div>
+    <button onclick="window.location.reload()" style="padding:10px 20px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;">このタブで再読み込みしてプレイ</button>
+  `;
+  document.body && document.body.appendChild(overlay);
+}
+
+setInterval(() => {
+  if (multiTabDetected) return;
+  try {
+    const key = 'ff_active_tab_session';
+    const now = Date.now();
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.id && data.id !== tabInstanceId && (now - data.at) < 3500) {
+        showMultiTabErrorOverlay();
+        return;
+      }
+    }
+    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now }));
+  } catch (e) {}
+}, 2000);
 
 function initTabSyncChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
