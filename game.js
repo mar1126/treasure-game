@@ -379,6 +379,36 @@ function getCachedSpriteUrl(url) {
   return url;
 }
 
+function preloadAllMonsterImages() {
+  if (typeof ALL_MONSTER_SPECIES !== 'undefined') {
+    ALL_MONSTER_SPECIES.forEach(sp => {
+      const imgUrl = sp.imgFile || getDefaultMonsterVisual(sp.name);
+      if (imgUrl && !_imgPreloadCache[imgUrl]) {
+        const img = new Image();
+        img.src = imgUrl;
+        _imgPreloadCache[imgUrl] = img;
+      }
+    });
+  }
+  if (typeof speciesSkins === 'object' && speciesSkins) {
+    Object.values(speciesSkins).forEach(spData => {
+      if (spData && Array.isArray(spData.list)) {
+        spData.list.forEach(imgUrl => {
+          if (imgUrl && !_imgPreloadCache[imgUrl]) {
+            const img = new Image();
+            img.src = imgUrl;
+            _imgPreloadCache[imgUrl] = img;
+          }
+        });
+      }
+    });
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(preloadAllMonsterImages, 400);
+});
+
 function renderSprite(disp, size = 36, fontSize = '14px') {
   const val = String(disp || '');
   const targetUrl = (val.startsWith('data:image') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) ? val : '/images/mon_slime.png';
