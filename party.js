@@ -190,11 +190,12 @@ function renderParty() {
     const val = (party || [])[i];
     const m = (val !== null && val !== undefined) ? ((captured || []).find(x => x && (x.id === val || captured.indexOf(x) === val))) : null;
     if (m) {
+      const capIdx = (captured || []).indexOf(m);
       const disp = getMonsterVisual(m);
       const plus = getMonsterPlus(m);
       const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="removeFromParty(${i})" style="aspect-ratio:1/1;border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
+        <div onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromParty(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
           <div style="font-size:9.5px;font-weight:bold;color:#0284c7;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
           <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 62, '10px')}</div>
         </div>
@@ -239,11 +240,12 @@ function renderTraining() {
     const val = trainingSlots[i];
     const m = (val !== null && val !== undefined) ? ((captured || []).find(x => x && (x.id === val || captured.indexOf(x) === val))) : null;
     if (m) {
+      const capIdx = (captured || []).indexOf(m);
       const disp = getMonsterVisual(m);
       const plus = getMonsterPlus(m);
       const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="removeFromTraining(${i})" style="aspect-ratio:1/1;border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
+        <div onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromTraining(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
           <div style="font-size:9px;font-weight:bold;color:#2e7d32;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
           <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 52, '9px')}</div>
         </div>
@@ -334,14 +336,24 @@ function openMonsterModal(idx) {
   const maxLv = getMonsterMaxLevel(m);
   const plus = getMonsterPlus(m);
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(m.name) : null;
-  const skillId = (Array.isArray(m.skills) ? m.skills[0] : m.skillId) || sp?.innateSkill || null;
-  const skill = (typeof SKILL_MASTER === 'object' && SKILL_MASTER[skillId]) ? SKILL_MASTER[skillId] : (typeof getSkillById === 'function' ? getSkillById(skillId) : null);
+  const elemKey = m.elem || sp?.elem || 'none';
   const elemMap = { fire: '🔥 火属性', water: '💧 水属性', wind: '🍃 風属性', sky: '⚡ 空属性', earth: '🪨 地属性', light: '✨ 光属性', dark: '🌙 闇属性', none: '⚪ 無属性' };
-  const elemLabel = elemMap[m.elem || sp?.elem || 'none'] || '無属性';
+  const elemLabel = elemMap[elemKey] || '無属性';
+  const elemInfo = typeof getElementInfo === 'function' ? getElementInfo(elemKey) : null;
+  const resistInfo = elemInfo && elemInfo.resistTo && typeof getElementInfo === 'function' ? getElementInfo(elemInfo.resistTo) : null;
+  const weakInfo = elemInfo && elemInfo.weakTo && typeof getElementInfo === 'function' ? getElementInfo(elemInfo.weakTo) : null;
+  const resistText = resistInfo ? `${resistInfo.name}(0.6x)` : 'なし';
+  const weakText = weakInfo ? `${weakInfo.name}(1.5x)` : 'なし';
+
   const needExp = Math.floor(25 * Math.pow(1.22, (Number(m.lv) || 1) - 1));
   const curExp = Number(m.exp) || 0;
 
-  const inParty = (party || []).some(v => v === idx || v === m.id);
+  const pIdx = (party || []).findIndex(v => v === idx || v === m.id);
+  const tIdx = (trainingSlots || []).findIndex(v => v === idx || v === m.id);
+  const sIdx = (staff || []).findIndex(v => v === idx || v === m.id);
+  const inParty = pIdx !== -1;
+  const inTrain = tIdx !== -1;
+  const inStaff = sIdx !== -1;
 
   const spriteEl = document.getElementById('modal-mon-sprite');
   const nameEl = document.getElementById('modal-mon-name');
@@ -352,34 +364,69 @@ function openMonsterModal(idx) {
   const skillEl = document.getElementById('modal-mon-skill');
   const traitEl = document.getElementById('modal-mon-trait');
   const partyBtn = document.getElementById('modal-party-btn');
+  const trainBtn = document.getElementById('modal-train-btn');
+  const staffBtn = document.getElementById('modal-staff-btn') || document.getElementById('modal-cafe-btn');
 
   if (spriteEl) spriteEl.innerHTML = renderSprite(disp, 58, '12px');
   if (nameEl) nameEl.textContent = `${m.name} ${plus > 0 ? `+${plus}` : ''}`;
   if (rarityEl) { rarityEl.textContent = ''; rarityEl.style.display = 'none'; }
   if (lvEl) lvEl.textContent = `Lv.${m.lv || 1} / ${maxLv} (EXP: ${curExp}/${needExp})`;
   if (atkEl) atkEl.textContent = `HP: ${st.maxHp} ｜ 攻撃力: ${st.atk} ｜ CT: ${st.ctMax.toFixed(2)}s`;
-  if (terrainEl) terrainEl.textContent = elemLabel;
-  if (skillEl) skillEl.textContent = skill ? `${skill.name}（威力${Math.round((skill.mult||1)*100)}%）` : (skillId || '通常攻撃');
+  if (terrainEl) {
+    terrainEl.innerHTML = `${elemLabel}<div style="font-size:10.5px;color:#546e7a;font-weight:normal;margin-top:2px;">耐性: <b style="color:#1e88e5;">${resistText}</b> ／ 弱点: <b style="color:#e53935;">${weakText}</b></div>`;
+  }
+  if (skillEl) {
+    const skillIds = (Array.isArray(m.skills) && m.skills.length > 0)
+      ? m.skills
+      : (m.skillId ? [m.skillId] : [sp?.innateSkill || 'tackle']);
+    skillEl.innerHTML = skillIds.map(sid => {
+      const sk = (typeof SKILL_MASTER === 'object' && SKILL_MASTER[sid]) ? SKILL_MASTER[sid] : (typeof getSkillById === 'function' ? getSkillById(sid) : null);
+      if (!sk) return `<div style="margin-bottom:2px;">・${sid}</div>`;
+      const skElem = typeof getElementInfo === 'function' ? getElementInfo(sk.elem || 'none') : { name: '無' };
+      return `<div style="margin-bottom:3px;line-height:1.35;"><b>${sk.name}</b> <span style="font-size:10px;color:#546e7a;">[${skElem.name}] 威力${Math.round((sk.mult || 1) * 100)}% / 発動${Math.round((sk.rate || 0.3) * 100)}%</span><div style="font-size:10px;color:#607d8b;font-weight:normal;">${sk.desc || ''}</div></div>`;
+    }).join('');
+  }
   if (traitEl) {
-    const traitId = Array.isArray(m.traits) ? m.traits[0] : (m.trait || sp?.innateTrait || 'valor');
-    const tr = typeof getMonsterTrait === 'function' ? getMonsterTrait(traitId) : { name: traitId, desc: '' };
-    traitEl.textContent = `${tr.name}: ${tr.desc}`;
+    const traitIds = (Array.isArray(m.traits) && m.traits.length > 0)
+      ? m.traits
+      : (m.trait ? [m.trait] : [sp?.innateTrait || 'valor']);
+    traitEl.innerHTML = traitIds.map(tid => {
+      const tr = typeof getMonsterTrait === 'function' ? getMonsterTrait(tid) : { name: tid, desc: '' };
+      return `<div style="margin-bottom:3px;line-height:1.35;"><b>${tr.name}</b><div style="font-size:10px;color:#607d8b;font-weight:normal;">${tr.desc || ''}</div></div>`;
+    }).join('');
   }
   if (partyBtn) {
-    partyBtn.textContent = inParty ? '⚔️ パーティから外す' : '⚔️ パーティに編成する';
+    partyBtn.textContent = inParty ? '⚔️ 編成から外す' : '⚔️ パーティに編成する';
     partyBtn.onclick = () => {
       if (inParty) {
-        const pIdx = party.findIndex(v => v === idx || v === m.id);
-        if (pIdx !== -1) removeFromParty(pIdx);
+        removeFromParty(pIdx);
+        closeMonsterModal();
       } else {
         assignMonsterToParty(idx);
       }
-      closeMonsterModal();
     };
   }
-  const staffBtn = document.getElementById('modal-staff-btn') || document.getElementById('modal-cafe-btn');
-  if (staffBtn && staffBtn.textContent.includes('カフェ')) {
-    staffBtn.textContent = staffBtn.textContent.replace('カフェ店員', '酒場スタッフ').replace('カフェ', '酒場スタッフ');
+  if (trainBtn) {
+    trainBtn.textContent = inTrain ? '🏋️ 訓練場から外す' : '訓練場に配置する（EXP10%）';
+    trainBtn.onclick = () => {
+      if (inTrain) {
+        removeFromTraining(tIdx);
+        closeMonsterModal();
+      } else {
+        assignTrainingFromModal();
+      }
+    };
+  }
+  if (staffBtn) {
+    staffBtn.textContent = inStaff ? '🍺 酒場から外す' : '酒場に配属する';
+    staffBtn.onclick = () => {
+      if (inStaff) {
+        removeFromStaff(sIdx);
+        closeMonsterModal();
+      } else {
+        assignStaffFromModal();
+      }
+    };
   }
 
   const lockBtn = document.getElementById('modal-lock-btn');
@@ -476,11 +523,38 @@ function assignTrainingFromModal() {
 }
 
 function assignStaffFromModal() {
-  if (selectedMonsterIdx !== null && selectedMonsterIdx >= 0) {
-    if (typeof openStaffSelectModal === 'function') {
-      closeMonsterModal();
-      openStaffSelectModal(0);
-    }
+  if (selectedMonsterIdx === null || selectedMonsterIdx < 0) return;
+  const idx = selectedMonsterIdx;
+  const m = (captured || [])[idx];
+  if (!m) return;
+  if (!Array.isArray(staff)) staff = [null, null, null];
+  if (staff.some(v => v === idx || v === m.id)) return alert('すでに酒場に配属されています');
+  if (Array.isArray(party) && party.some(v => v === idx || v === m.id)) {
+    return alert('パーティに編成されているモンスターは酒場に配置できません');
+  }
+  if (Array.isArray(trainingSlots) && trainingSlots.some(v => v === idx || v === m.id)) {
+    return alert('訓練場に配置されているモンスターは酒場に配置できません');
+  }
+  let emptySlot = -1;
+  for (let i = 0; i < 3; i++) {
+    if (staff[i] === null || staff[i] === undefined) { emptySlot = i; break; }
+  }
+  if (emptySlot === -1) return alert('酒場の看板店員枠（3体）がいっぱいです');
+  closeMonsterModal();
+  if (typeof assignStaffSlot === 'function') {
+    assignStaffSlot(emptySlot, idx);
+  }
+}
+
+function removeFromStaff(slotIdx) {
+  if (typeof assignStaffSlot === 'function') {
+    assignStaffSlot(slotIdx, null);
+  } else if (Array.isArray(staff) && slotIdx >= 0 && slotIdx < staff.length) {
+    staff[slotIdx] = null;
+    if (typeof renderCafe === 'function') renderCafe();
+    if (typeof renderCaptured === 'function') renderCaptured();
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(false);
   }
 }
 
