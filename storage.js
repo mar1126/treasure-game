@@ -107,6 +107,26 @@ function triggerAutoSave(immediateCloud = false) {
 
 function applySaveData(d) {
   if (!d || typeof d !== 'object') return;
+  if (d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
+    const now = Date.now();
+    const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
+    if (elapsedSeconds >= 600 && elapsedSeconds > 0) {
+      const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
+      const gps = getCafeIncome();
+      const offlineGain = Math.floor(gps * effectiveSeconds);
+      if (offlineGain > 0) {
+        gold += offlineGain;
+        d.savedAt = now;
+        if (typeof saveToLocalOnly === 'function') saveToLocalOnly(d);
+        setTimeout(() => {
+          if (typeof showToast === 'function') {
+            const hours = (effectiveSeconds / 3600).toFixed(1);
+            showToast(`💤 放置収益（約${hours}時間分）として +${offlineGain.toLocaleString()} G 獲得！`);
+          }
+        }, 1200);
+      }
+    }
+  }
   if (d.userName) playerName = String(d.userName);
   if (typeof d.gold === 'number') gold = d.gold;
   if (typeof d.gem === 'number') gem = d.gem;
