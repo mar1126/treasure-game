@@ -1,6 +1,32 @@
 // セーブデータ構築・ローカル＆クラウド自動保存・ロード復元 (storage.js)
-let autoSaveTimer = null;
-let lastCloudSaveAt = 0;
+if (typeof autoSaveTimer === 'undefined') {
+  var autoSaveTimer = null;
+}
+if (typeof lastCloudSaveAt === 'undefined') {
+  var lastCloudSaveAt = 0;
+}
+
+let tabChannel = null;
+let tabInstanceId = 'TAB-' + Math.random().toString(36).slice(2, 8);
+let isReadOnlyTab = false;
+
+function initTabSyncChannel() {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    if (!tabChannel) {
+      tabChannel = new BroadcastChannel('ff_tab_sync_channel');
+      tabChannel.onmessage = (event) => {
+        const data = event.data;
+        if (!data) return;
+        if (data.type === 'SAVE_UPDATED' && data.senderId !== tabInstanceId) {
+          if (data.payload && typeof applySaveData === 'function') {
+            applySaveData(data.payload);
+          }
+        }
+      };
+    }
+  } catch (e) {}
+}
 
 function getLocalSaveKey() {
   return 'ff_save_' + (userId || 'default');
@@ -53,6 +79,9 @@ function saveToLocalOnly(payload) {
   try {
     const data = payload || buildSavePayload();
     localStorage.setItem(getLocalSaveKey(), JSON.stringify(data));
+    if (tabChannel) {
+      tabChannel.postMessage({ type: 'SAVE_UPDATED', senderId: tabInstanceId, payload: data });
+    }
   } catch (e) {}
 }
 
@@ -262,5 +291,6 @@ if (!window._autoSaveIntervalTimer) {
 window.addEventListener('DOMContentLoaded', () => {
   const uidEl = document.getElementById('my-user-id');
   if (uidEl) uidEl.textContent = userId;
+  initTabSyncChannel();
   initCloudLoad();
 });
