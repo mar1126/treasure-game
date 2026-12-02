@@ -417,11 +417,11 @@ function ensureWaveEnemies() {
 
 function getDefaultMonsterVisual(speciesName) {
   const name = String(speciesName || '').replace(/^\[強敵\]\s*/, '');
+  const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : { name, elem: 'none' };
+  if (sp && sp.imgFile) return sp.imgFile;
   if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
     return officialAssets[`mon:${name}`];
   }
-  const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : { name, elem: 'none' };
-  if (sp && sp.imgFile) return sp.imgFile;
   return '/images/mon_slime.png';
 }
 
@@ -432,6 +432,8 @@ function getSpeciesDisplay(speciesName) {
     const img = spData.list[spData.activeIdx];
     if (img) return img;
   }
+  const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : null;
+  if (sp && sp.imgFile) return sp.imgFile;
   if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
     return officialAssets[`mon:${name}`];
   }
