@@ -195,15 +195,15 @@ function renderParty() {
       const plus = getMonsterPlus(m);
       const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromParty(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
+        <div data-slot-group="party" data-slot-idx="${i}" data-has-mon="1" onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromParty(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #4fc3f7;background:#f0f9ff;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
           <div style="font-size:9.5px;font-weight:bold;color:#0284c7;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
           <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 62, '10px')}</div>
         </div>
       `;
     } else {
       html += `
-        <div style="aspect-ratio:1/1;border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:11px;font-weight:bold;">
-          空き枠 ${i + 1}
+        <div data-slot-group="party" data-slot-idx="${i}" onclick="openSlotAssignModal('party', ${i})" style="aspect-ratio:1/1;border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:11px;font-weight:bold;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
+          ＋ 空き枠 ${i + 1}
         </div>
       `;
     }
@@ -245,15 +245,15 @@ function renderTraining() {
       const plus = getMonsterPlus(m);
       const plusText = plus > 0 ? ` +${plus}` : '';
       html += `
-        <div onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromTraining(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;">
+        <div data-slot-group="training" data-slot-idx="${i}" data-has-mon="1" onclick="${capIdx >= 0 ? `openMonsterModal(${capIdx})` : `removeFromTraining(${i})`}" style="aspect-ratio:1/1;border:1.5px solid #81c784;background:#f1f8e9;border-radius:10px;padding:4px;text-align:center;cursor:pointer;position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
           <div style="font-size:9px;font-weight:bold;color:#2e7d32;text-align:left;">Lv.${m.lv || 1}${plusText}</div>
           <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 52, '9px')}</div>
         </div>
       `;
     } else {
       html += `
-        <div style="aspect-ratio:1/1;border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10px;font-weight:bold;">
-          訓練枠 ${i + 1}
+        <div data-slot-group="training" data-slot-idx="${i}" onclick="openSlotAssignModal('training', ${i})" style="aspect-ratio:1/1;border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:10px;font-weight:bold;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
+          ＋ 訓練枠 ${i + 1}
         </div>
       `;
     }
@@ -829,3 +829,268 @@ function openBulkReleaseResultModal(count, earnedGold, gainedMats) {
   `;
   modal.style.display = 'flex';
 }
+
+function openSlotAssignModal(group, slotIdx) {
+  let modal = document.getElementById('slot-assign-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'slot-assign-modal';
+    modal.onclick = closeSlotAssignModal;
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.62);display:none;align-items:center;justify-content:center;z-index:9998;padding:16px;';
+    document.body.appendChild(modal);
+  }
+
+  const title = group === 'party' ? '⚔️ バトルパーティを選択' : '🏋️ 訓練場に配置するモンスターを選択';
+  const accent = group === 'party' ? '#0284c7' : '#2e7d32';
+
+  let cardsHtml = '';
+  (captured || []).forEach((m, idx) => {
+    if (!m) return;
+    const inParty = (party || []).some(v => v === idx || v === m.id);
+    const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);
+    const inStaff = (staff || []).some(v => v === idx || v === m.id);
+    if (inParty || inTrain || inStaff) return;
+
+    const disp = getMonsterVisual(m);
+    const plus = getMonsterPlus(m);
+    const plusText = plus > 0 ? ` +${plus}` : '';
+    cardsHtml += `
+      <div onclick="assignSlotDirect('${group}', ${slotIdx}, ${idx})" style="border:1.5px solid #e2e8f0;border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;background:#ffffff;">
+        <div style="display:flex;justify-content:center;height:38px;align-items:center;">${renderSprite(disp, 36, '8px')}</div>
+        <div style="font-size:10px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</div>
+        <div style="font-size:9.5px;color:${accent};">Lv.${m.lv || 1}${plusText}</div>
+      </div>
+    `;
+  });
+
+  if (!cardsHtml) {
+    cardsHtml = '<div style="grid-column:1/-1;text-align:center;padding:18px 8px;font-size:11.5px;color:#64748b;">配置できる待機中のモンスターがいません</div>';
+  }
+
+  modal.innerHTML = `
+    <div onclick="event.stopPropagation()" style="background:#fff;border-radius:16px;padding:14px;width:100%;max-width:340px;border:2px solid ${accent};box-shadow:0 10px 25px rgba(0,0,0,0.3);">
+      <div style="font-size:14px;font-weight:bold;color:${accent};margin-bottom:8px;">${title}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:280px;overflow-y:auto;">
+        ${cardsHtml}
+      </div>
+      <button onclick="closeSlotAssignModal()" style="margin-top:10px;width:100%;padding:8px;border-radius:8px;border:none;background:#64748b;color:#fff;font-size:12px;font-weight:bold;cursor:pointer;">閉じる</button>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function closeSlotAssignModal() {
+  const modal = document.getElementById('slot-assign-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function assignSlotDirect(group, slotIdx, capIdx) {
+  const m = (captured || [])[capIdx];
+  if (!m) return;
+  if (group === 'party') {
+    if (!Array.isArray(party)) party = [null, null, null];
+    party[slotIdx] = capIdx;
+    if (!state?.inBattle) resetBattleAllies();
+    renderParty();
+  } else if (group === 'training') {
+    const maxSlots = getTrainingCap();
+    if (!Array.isArray(trainingSlots)) trainingSlots = new Array(maxSlots).fill(null);
+    while (trainingSlots.length < maxSlots) trainingSlots.push(null);
+    trainingSlots[slotIdx] = capIdx;
+    renderTraining();
+  }
+  closeSlotAssignModal();
+  renderCaptured();
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+}
+
+function swapSlotOrder(group, fromIdx, toIdx) {
+  if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+  if (group === 'party') {
+    if (!Array.isArray(party)) party = [null, null, null];
+    if (fromIdx >= 3 || toIdx >= 3) return;
+    const tmp = party[fromIdx];
+    party[fromIdx] = party[toIdx];
+    party[toIdx] = tmp;
+    if (!state?.inBattle) resetBattleAllies();
+    renderParty();
+    renderCaptured();
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+    showToast('パーティの順番を入れ替えました');
+  } else if (group === 'training') {
+    const maxSlots = getTrainingCap();
+    if (!Array.isArray(trainingSlots)) trainingSlots = new Array(maxSlots).fill(null);
+    while (trainingSlots.length < maxSlots) trainingSlots.push(null);
+    if (fromIdx >= maxSlots || toIdx >= maxSlots) return;
+    const tmp = trainingSlots[fromIdx];
+    trainingSlots[fromIdx] = trainingSlots[toIdx];
+    trainingSlots[toIdx] = tmp;
+    renderTraining();
+    renderCaptured();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+    showToast('訓練場の順番を入れ替えました');
+  } else if (group === 'staff') {
+    if (!Array.isArray(staff)) staff = [null, null, null];
+    if (fromIdx >= 3 || toIdx >= 3) return;
+    const tmp = staff[fromIdx];
+    staff[fromIdx] = staff[toIdx];
+    staff[toIdx] = tmp;
+    if (typeof renderCafe === 'function') renderCafe();
+    renderCaptured();
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+    showToast('酒場店員の順番を入れ替えました');
+  }
+}
+
+(function initSlotLongPressReorder() {
+  if (typeof document === 'undefined' || window._slotReorderInitialized) return;
+  window._slotReorderInitialized = true;
+
+  const st = document.createElement('style');
+  st.textContent = `
+    .slot-dragging-src { opacity: 0.35 !important; transform: scale(0.95); transition: transform 0.12s, opacity 0.12s; }
+    .slot-drop-target { outline: 2.5px solid #ff7043 !important; outline-offset: -2px; background: #fff3e0 !important; transform: scale(1.04); transition: transform 0.1s; }
+  `;
+  document.head.appendChild(st);
+
+  let holdTimer = null;
+  let dragging = false;
+  let srcEl = null;
+  let srcGroup = '';
+  let srcIdx = -1;
+  let startX = 0;
+  let startY = 0;
+  let ghostEl = null;
+  let currentTargetEl = null;
+  let suppressClickUntil = 0;
+
+  function cleanupDrag() {
+    if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    if (srcEl) srcEl.classList.remove('slot-dragging-src');
+    if (currentTargetEl) currentTargetEl.classList.remove('slot-drop-target');
+    if (ghostEl) { ghostEl.remove(); ghostEl = null; }
+    dragging = false;
+    srcEl = null;
+    srcGroup = '';
+    srcIdx = -1;
+    currentTargetEl = null;
+  }
+
+  function createGhost(el, x, y) {
+    const rect = el.getBoundingClientRect();
+    const clone = el.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.left = `${x - rect.width / 2}px`;
+    clone.style.top = `${y - rect.height / 2}px`;
+    clone.style.width = `${rect.width}px`;
+    clone.style.height = `${rect.height}px`;
+    clone.style.margin = '0';
+    clone.style.zIndex = '99999';
+    clone.style.pointerEvents = 'none';
+    clone.style.opacity = '0.9';
+    clone.style.transform = 'scale(1.08)';
+    clone.style.boxShadow = '0 8px 20px rgba(0,0,0,0.28)';
+    document.body.appendChild(clone);
+    return clone;
+  }
+
+  function startHold(el, x, y) {
+    cleanupDrag();
+    srcEl = el;
+    srcGroup = el.getAttribute('data-slot-group') || '';
+    srcIdx = Number(el.getAttribute('data-slot-idx'));
+    startX = x;
+    startY = y;
+
+    holdTimer = setTimeout(() => {
+      if (!srcEl) return;
+      dragging = true;
+      suppressClickUntil = Date.now() + 500;
+      srcEl.classList.add('slot-dragging-src');
+      ghostEl = createGhost(srcEl, startX, startY);
+      if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+    }, 300);
+  }
+
+  function moveHold(x, y, ev) {
+    if (!srcEl) return;
+    if (!dragging) {
+      if (Math.hypot(x - startX, y - startY) > 10) {
+        cleanupDrag();
+      }
+      return;
+    }
+    if (ev && ev.cancelable) ev.preventDefault();
+    if (ghostEl) {
+      const w = parseFloat(ghostEl.style.width) || 60;
+      const h = parseFloat(ghostEl.style.height) || 60;
+      ghostEl.style.left = `${x - w / 2}px`;
+      ghostEl.style.top = `${y - h / 2}px`;
+    }
+
+    const under = document.elementFromPoint(x, y);
+    const targetSlot = under ? under.closest(`[data-slot-group="${srcGroup}"][data-slot-idx]`) : null;
+    if (currentTargetEl && currentTargetEl !== targetSlot) {
+      currentTargetEl.classList.remove('slot-drop-target');
+      currentTargetEl = null;
+    }
+    if (targetSlot && Number(targetSlot.getAttribute('data-slot-idx')) !== srcIdx) {
+      currentTargetEl = targetSlot;
+      currentTargetEl.classList.add('slot-drop-target');
+    }
+  }
+
+  function endHold() {
+    if (dragging) {
+      suppressClickUntil = Date.now() + 350;
+      const group = srcGroup;
+      const fromIdx = srcIdx;
+      const toIdx = currentTargetEl ? Number(currentTargetEl.getAttribute('data-slot-idx')) : -1;
+      cleanupDrag();
+      if (toIdx >= 0 && fromIdx !== toIdx) {
+        swapSlotOrder(group, fromIdx, toIdx);
+      }
+    } else {
+      cleanupDrag();
+    }
+  }
+
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    const slot = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
+    if (!slot) return;
+    startHold(slot, e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+
+  document.addEventListener('touchmove', (e) => {
+    if (!srcEl || e.touches.length !== 1) return;
+    moveHold(e.touches[0].clientX, e.touches[0].clientY, e);
+  }, { passive: false });
+
+  document.addEventListener('touchend', endHold);
+  document.addEventListener('touchcancel', cleanupDrag);
+
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const slot = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
+    if (!slot) return;
+    startHold(slot, e.clientX, e.clientY);
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!srcEl) return;
+    moveHold(e.clientX, e.clientY, e);
+  });
+
+  document.addEventListener('mouseup', endHold);
+
+  document.addEventListener('click', (e) => {
+    if (Date.now() < suppressClickUntil) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);
+})();

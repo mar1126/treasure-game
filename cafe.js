@@ -131,7 +131,7 @@ function renderCafe() {
       const disp = typeof getMonsterVisual === 'function' ? getMonsterVisual(m) : (typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(m.name) : 'EMBLEM:none:魔');
       staffHtml += `
 
-        <div onclick="${capIdx >= 0 && typeof openMonsterModal === 'function' ? `openMonsterModal(${capIdx})` : `openStaffSelectModal(${i})`}" style="border:1.5px solid #ffb74d;background:#fff8e1;border-radius:12px;padding:8px 4px;text-align:center;cursor:pointer;">
+        <div data-slot-group="staff" data-slot-idx="${i}" data-has-mon="1" onclick="${capIdx >= 0 && typeof openMonsterModal === 'function' ? `openMonsterModal(${capIdx})` : `openStaffSelectModal(${i})`}" style="border:1.5px solid #ffb74d;background:#fff8e1;border-radius:12px;padding:8px 4px;text-align:center;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
           <div style="font-size:9.5px;color:#e65100;font-weight:bold;">看板店員 ${i + 1}</div>
           <div style="display:flex;justify-content:center;margin:3px 0;">${renderSprite(disp, 40, '8px')}</div>
           <div style="font-size:10.5px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${m.name}</div>
@@ -140,7 +140,7 @@ function renderCafe() {
       `;
     } else {
       staffHtml += `
-        <div onclick="openStaffSelectModal(${i})" style="border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:14px 4px;text-align:center;cursor:pointer;color:#94a3b8;font-size:11px;font-weight:bold;">
+        <div data-slot-group="staff" data-slot-idx="${i}" onclick="openStaffSelectModal(${i})" style="border:1.5px dashed #cbd5e1;background:#f8fafc;border-radius:12px;padding:14px 4px;text-align:center;cursor:pointer;color:#94a3b8;font-size:11px;font-weight:bold;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;">
           ＋<br>店員配置
         </div>
       `;
