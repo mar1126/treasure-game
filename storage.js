@@ -6,11 +6,15 @@ if (typeof lastCloudSaveAt === 'undefined') {
   var lastCloudSaveAt = 0;
 }
 
-let tabChannel = null;
-let tabInstanceId = sessionStorage.getItem('ff_tab_instance_id');
-if (!tabInstanceId) {
-  tabInstanceId = 'TAB-' + Math.random().toString(36).slice(2, 8);
-  sessionStorage.setItem('ff_tab_instance_id', tabInstanceId);
+if (typeof tabChannel === 'undefined') {
+  var tabChannel = null;
+}
+if (typeof tabInstanceId === 'undefined' || !tabInstanceId) {
+  var tabInstanceId = sessionStorage.getItem('ff_tab_instance_id');
+  if (!tabInstanceId) {
+    tabInstanceId = 'TAB-' + Math.random().toString(36).slice(2, 8);
+    sessionStorage.setItem('ff_tab_instance_id', tabInstanceId);
+  }
 }
 let isReadOnlyTab = false;
 let multiTabDetected = false;
