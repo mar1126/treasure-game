@@ -469,20 +469,27 @@ try {
 
 async function loadOfficialAssets() {
   try {
-    const res = await fetch('/api/assets');
+    const res = await fetch('/api/assets', { cache: 'no-store' });
     if (res.ok) {
       const map = await res.json();
-      if (map && typeof map === 'object') {
-        officialAssets = map;
-        try { localStorage.setItem('ff_official_assets_cache', JSON.stringify(map)); } catch (e) {}
-        if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
-        if (typeof renderParty === 'function') renderParty();
-        if (typeof renderCaptured === 'function') renderCaptured();
-        if (typeof renderTraining === 'function') renderTraining();
-        if (typeof updateIconPreview === 'function') updateIconPreview(false);
-        if (typeof renderStageBackground === 'function') renderStageBackground();
-        if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
-        updateUI();
+      if (map && typeof map === 'object' && !Array.isArray(map)) {
+        const hasServerData = Object.keys(map).length > 0;
+        const hasLocalCache = officialAssets && Object.keys(officialAssets).length > 0;
+        if (hasServerData || !hasLocalCache) {
+          officialAssets = map;
+          try {
+            localStorage.setItem('ff_official_assets_cache', JSON.stringify(map));
+            localStorage.setItem('ff_official_assets_updated_at', Date.now().toString());
+          } catch (e) {}
+          if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
+          if (typeof renderParty === 'function') renderParty();
+          if (typeof renderCaptured === 'function') renderCaptured();
+          if (typeof renderTraining === 'function') renderTraining();
+          if (typeof updateIconPreview === 'function') updateIconPreview(false);
+          if (typeof renderStageBackground === 'function') renderStageBackground();
+          if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
+          updateUI();
+        }
       }
     }
   } catch (e) {}

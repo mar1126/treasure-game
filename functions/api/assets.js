@@ -11,7 +11,12 @@ async function ensureAssetsTable(db) {
 export async function onRequestGet({ env }) {
   try {
     const db = env.DB || env.TREASURE_DB || env.DATABASE || Object.values(env).find(v => v && typeof v.prepare === 'function');
-    if (!db) return new Response(JSON.stringify({}), { headers: { "Content-Type": "application/json" } });
+    if (!db) {
+      return new Response(JSON.stringify({ error: "No D1 DB" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
+      });
+    }
 
     await ensureAssetsTable(db);
     const { results } = await db.prepare("SELECT asset_key, image_data FROM default_assets").all();
@@ -21,11 +26,12 @@ export async function onRequestGet({ env }) {
     });
 
     return new Response(JSON.stringify(map), {
-      headers: { "Content-Type": "application/json" }
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
     });
   } catch (e) {
-    return new Response(JSON.stringify({}), {
-      headers: { "Content-Type": "application/json" }
+    return new Response(JSON.stringify({ error: e.message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
     });
   }
 }

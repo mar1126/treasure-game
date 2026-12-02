@@ -710,7 +710,13 @@ async function saveOfficialAsset(assetKey, imageData) {
     body: JSON.stringify({ asset_key: assetKey, image_data: imageData })
   });
   if (!res.ok) throw new Error('公式アセットの保存に失敗しました');
-  if (typeof officialAssets === 'object') officialAssets[assetKey] = imageData;
+  if (typeof officialAssets === 'object' && officialAssets) {
+    officialAssets[assetKey] = imageData;
+    try {
+      localStorage.setItem('ff_official_assets_cache', JSON.stringify(officialAssets));
+      localStorage.setItem('ff_official_assets_updated_at', Date.now().toString());
+    } catch (e) {}
+  }
 }
 
 async function generateAI(type) {
