@@ -437,9 +437,8 @@ function getDefaultMonsterVisual(speciesName) {
     return officialAssets[`mon:${name}`];
   }
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : { name, elem: 'none' };
-  const elem = sp.elem || 'none';
-  const label = String(sp.name || name || '魔').slice(0, 1);
-  return `EMBLEM:${elem}:${label}`;
+  if (sp && sp.imgFile) return sp.imgFile;
+  return '/images/mon_slime.png';
 }
 
 function getSpeciesDisplay(speciesName) {

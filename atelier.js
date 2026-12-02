@@ -418,7 +418,7 @@ function getStampSelectedSourceVisual() {
   if (stampBuilderState.skinIdx >= 0 && spData && Array.isArray(spData.list) && spData.list[stampBuilderState.skinIdx]) {
     return spData.list[stampBuilderState.skinIdx];
   }
-  return typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(sp) : `EMBLEM:none:${sp.slice(0, 1)}`;
+  return typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(sp) : '/images/mon_slime.png';
 }
 
 function renderStampBuilderUI() {
