@@ -23,7 +23,7 @@ export async function onRequestPost(context) {
     } else if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${prompt}, vibrant colors, detailed digital painting, no text`;
     } else if (type === 'stamp') {
-      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration, ${prompt}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline`;
+      finalPrompt = `masterpiece, best quality, ${prompt}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline`;
     }
 
     if (!env.AI) {
