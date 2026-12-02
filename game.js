@@ -75,10 +75,12 @@ window.hideSelfRepairBadge = hideSelfRepairBadge;
 
 
 // グローバル変数・基本UI・画面演出・サブタブ管理 (game.js)
-let userId = localStorage.getItem('treasure_uid');
-if (!userId) {
-  userId = 'H-' + Math.random().toString(36).slice(2, 10).toUpperCase();
-  localStorage.setItem('treasure_uid', userId);
+if (typeof userId === 'undefined' || !userId) {
+  var userId = localStorage.getItem('treasure_uid');
+  if (!userId) {
+    userId = 'H-' + Math.random().toString(36).slice(2, 10).toUpperCase();
+    localStorage.setItem('treasure_uid', userId);
+  }
 }
 
 let playerName = 'ハンター';
@@ -363,27 +365,9 @@ function updateUI() {
 function renderSprite(disp, size = 36, fontSize = '14px') {
   const val = String(disp || '');
   if (val.startsWith('data:image') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) {
-    return `<img src="${val}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
+    return `<img src="${val}" onerror="this.onerror=null;this.src='/images/mon_slime.png';" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
   }
-  let bg = '#0288d1';
-  let label = val;
-  if (val.startsWith('EMBLEM:')) {
-    const parts = val.split(':');
-    const elem = parts.slice(1, 2).pop() || 'none';
-    label = parts.slice(2, 3).pop() || '魔';
-    const colors = {
-      fire: '#ef5350',
-      water: '#29b6f6',
-      earth: '#66bb6a',
-      sky: '#26a69a',
-      light: '#ffa726',
-      dark: '#7e57c2',
-      none: '#78909c'
-    };
-    bg = colors[elem] || '#78909c';
-  }
-  const circleSize = Math.max(20, Math.round(size * 0.85));
-  return `<div style="width:${circleSize}px;height:${circleSize}px;border-radius:50%;background:${bg};color:#ffffff;font-weight:bold;font-size:${fontSize};display:flex;align-items:center;justify-content:center;border:2px solid #ffffff;box-shadow:0 2px 4px rgba(0,0,0,0.25);margin:0 auto;">${String(label).slice(0, 2)}</div>`;
+  return `<img src="/images/mon_slime.png" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
 }
 
 function updateSelectOptions() {

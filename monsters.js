@@ -293,8 +293,10 @@ function getDefaultMonsterVisual(name) {
     return officialAssets[`mon:${cleanName}`];
   }
   const sp = getSpeciesData(cleanName);
-  if (validDefaultMonsterImages[sp.name]) return validDefaultMonsterImages[sp.name];
-  return `EMBLEM:${sp.elem || 'none'}:${(sp.name || cleanName || '魔').slice(0, 1)}`;
+  if (sp && sp.imgFile) return sp.imgFile;
+  if (validDefaultMonsterImages[cleanName]) return validDefaultMonsterImages[cleanName];
+  if (sp && validDefaultMonsterImages[sp.name]) return validDefaultMonsterImages[sp.name];
+  return '/images/mon_slime.png';
 }
 
 window.addEventListener('DOMContentLoaded', initDefaultMonsterImages);
