@@ -363,7 +363,7 @@ function updateUI() {
 function renderSprite(disp, size = 36, fontSize = '14px') {
   const val = String(disp || '');
   if (val.startsWith('data:image') || val.startsWith('http://') || val.startsWith('https://') || val.startsWith('/')) {
-    return `<img src="${val}" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;">`;
+    return `<img src="${val}" draggable="false" style="width:100%;height:100%;object-fit:contain;border-radius:0;display:block;margin:0;padding:0;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;">`;
   }
   let bg = '#0288d1';
   let label = val;

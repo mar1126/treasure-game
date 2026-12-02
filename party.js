@@ -956,8 +956,10 @@ function swapSlotOrder(group, fromIdx, toIdx) {
   `;
   document.head.appendChild(st);
 
+  const MONSTER_TOUCH_SELECTOR = '[data-slot-group][data-slot-idx][data-has-mon="1"], .mini-mon-card, .slot-box, .unit, .enemy-slot, .picker-thumb';
   let holdTimer = null;
   let dragging = false;
+  let longPressTriggered = false;
   let srcEl = null;
   let srcGroup = '';
   let srcIdx = -1;
@@ -973,6 +975,7 @@ function swapSlotOrder(group, fromIdx, toIdx) {
     if (currentTargetEl) currentTargetEl.classList.remove('slot-drop-target');
     if (ghostEl) { ghostEl.remove(); ghostEl = null; }
     dragging = false;
+    longPressTriggered = false;
     srcEl = null;
     srcGroup = '';
     srcIdx = -1;
@@ -997,21 +1000,24 @@ function swapSlotOrder(group, fromIdx, toIdx) {
     return clone;
   }
 
-  function startHold(el, x, y) {
+  function startHold(el, x, y, isSortableSlot) {
     cleanupDrag();
     srcEl = el;
-    srcGroup = el.getAttribute('data-slot-group') || '';
-    srcIdx = Number(el.getAttribute('data-slot-idx'));
+    srcGroup = isSortableSlot ? (el.getAttribute('data-slot-group') || '') : '';
+    srcIdx = isSortableSlot ? Number(el.getAttribute('data-slot-idx')) : -1;
     startX = x;
     startY = y;
 
     holdTimer = setTimeout(() => {
       if (!srcEl) return;
-      dragging = true;
+      longPressTriggered = true;
       suppressClickUntil = Date.now() + 500;
-      srcEl.classList.add('slot-dragging-src');
-      ghostEl = createGhost(srcEl, startX, startY);
-      if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+      if (isSortableSlot) {
+        dragging = true;
+        srcEl.classList.add('slot-dragging-src');
+        ghostEl = createGhost(srcEl, startX, startY);
+        if (navigator.vibrate) { try { navigator.vibrate(20); } catch (e) {} }
+      }
     }, 300);
   }
 
@@ -1045,7 +1051,7 @@ function swapSlotOrder(group, fromIdx, toIdx) {
 
   function endHold() {
     if (dragging) {
-      suppressClickUntil = Date.now() + 350;
+      suppressClickUntil = Date.now() + 450;
       const group = srcGroup;
       const fromIdx = srcIdx;
       const toIdx = currentTargetEl ? Number(currentTargetEl.getAttribute('data-slot-idx')) : -1;
@@ -1053,16 +1059,33 @@ function swapSlotOrder(group, fromIdx, toIdx) {
       if (toIdx >= 0 && fromIdx !== toIdx) {
         swapSlotOrder(group, fromIdx, toIdx);
       }
+    } else if (longPressTriggered) {
+      suppressClickUntil = Date.now() + 450;
+      cleanupDrag();
     } else {
       cleanupDrag();
     }
   }
 
+  function cancelHold() {
+    if (dragging || longPressTriggered) {
+      suppressClickUntil = Date.now() + 450;
+    }
+    cleanupDrag();
+  }
+
+  document.addEventListener('contextmenu', (e) => {
+    if (e.target && e.target.closest && e.target.closest(MONSTER_TOUCH_SELECTOR)) {
+      e.preventDefault();
+    }
+  });
+
   document.addEventListener('touchstart', (e) => {
     if (e.touches.length !== 1) return;
-    const slot = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
-    if (!slot) return;
-    startHold(slot, e.touches[0].clientX, e.touches[0].clientY);
+    const sortable = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
+    const target = sortable || e.target.closest(MONSTER_TOUCH_SELECTOR);
+    if (!target) return;
+    startHold(target, e.touches[0].clientX, e.touches[0].clientY, Boolean(sortable));
   }, { passive: true });
 
   document.addEventListener('touchmove', (e) => {
@@ -1071,13 +1094,14 @@ function swapSlotOrder(group, fromIdx, toIdx) {
   }, { passive: false });
 
   document.addEventListener('touchend', endHold);
-  document.addEventListener('touchcancel', cleanupDrag);
+  document.addEventListener('touchcancel', cancelHold);
 
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
-    const slot = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
-    if (!slot) return;
-    startHold(slot, e.clientX, e.clientY);
+    const sortable = e.target.closest('[data-slot-group][data-slot-idx][data-has-mon="1"]');
+    const target = sortable || e.target.closest(MONSTER_TOUCH_SELECTOR);
+    if (!target) return;
+    startHold(target, e.clientX, e.clientY, Boolean(sortable));
   });
 
   document.addEventListener('mousemove', (e) => {
