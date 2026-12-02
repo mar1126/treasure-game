@@ -83,9 +83,15 @@ if (typeof userId === 'undefined' || !userId) {
   }
 }
 
-let playerName = 'ハンター';
-let gold = 200;
-let gem = 1000;
+if (typeof playerName === 'undefined') {
+  var playerName = 'ハンター';
+}
+if (typeof gold === 'undefined') {
+  var gold = 200;
+}
+if (typeof gem === 'undefined') {
+  var gem = 1000;
+}
 let stamina = 30;
 const MAX_STAMINA = 30;
 let maxStamina = 30;
