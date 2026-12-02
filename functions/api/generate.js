@@ -49,8 +49,8 @@ export async function onRequestPost(context) {
       }
       base64Str = btoa(binary);
     }
-    const dataUrl = `data:image/png;base64,${base64Str}`;
-    return jsonRes({ image: dataUrl, imageUrl: dataUrl, url: dataUrl }, 200, corsHeaders);
+    const resultImageUrl = `data:image/png;base64,${base64Str}`;
+    return jsonRes({ image: resultImageUrl, imageUrl: resultImageUrl, url: resultImageUrl }, 200, corsHeaders);
   } catch (err) {
     return jsonRes({ error: `サーバー例外: ${err && err.message ? err.message : String(err)}` }, 500, corsHeaders);
   }
