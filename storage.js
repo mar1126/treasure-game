@@ -44,7 +44,7 @@ function showMultiTabErrorOverlay() {
     <div style="font-size:13px;color:#cbd5e1;max-width:320px;line-height:1.5;margin-bottom:20px;">
       セーブデータの破損を防ぐため、同時に1つのタブでのみプレイ可能です。<br>他のタブを閉じるか、このタブで続行する場合は下のボタンを押してください。
     </div>
-    <button onclick="window.location.reload()" style="padding:10px 20px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;">このタブで再読み込みしてプレイ</button>
+    <button onclick="try { localStorage.setItem('ff_active_tab_session', JSON.stringify({ id: tabInstanceId, at: Date.now() })); } catch(e){} window.location.reload();" style="padding:10px 20px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;">このタブで再読み込みしてプレイ</button>
   `;
   document.body && document.body.appendChild(overlay);
 }
