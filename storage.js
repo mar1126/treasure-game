@@ -248,6 +248,9 @@ async function initCloudLoad() {
     setSaveBadgeStatus('端末保存', false);
   }
 }
+window.initCloudLoad = initCloudLoad;
+window.loadFromCloudById = loadFromCloudById;
+window.triggerAutoSave = triggerAutoSave;
 
 async function loadFromCloudById() {
   const inp = document.getElementById('import-id-input');
