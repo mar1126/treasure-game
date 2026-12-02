@@ -1,5 +1,47 @@
 // パーティ編成・訓練場・仲間一覧・モンスター詳細・野に還す (party.js)
-let selectedMonsterIdx = null;
+var selectedMonsterIdx = typeof selectedMonsterIdx !== 'undefined' ? selectedMonsterIdx : null;
+
+function getSortedCapturedList() {
+  if (!Array.isArray(captured)) return [];
+  const isParty = (m, idx) => (party || []).some(v => v === idx || v === m.id);
+  const isTrain = (m, idx) => (trainingSlots || []).some(v => v === idx || v === m.id);
+  const isStaff = (m, idx) => (staff || []).some(v => v === idx || v === m.id);
+
+  return captured
+    .map((m, idx) => ({ m, idx }))
+    .filter(({ m }) => Boolean(m))
+    .sort((itemA, itemB) => {
+      const mA = itemA.m, iA = itemA.idx;
+      const mB = itemB.m, iB = itemB.idx;
+
+      const pA = isParty(mA, iA) ? 1 : 0;
+      const pB = isParty(mB, iB) ? 1 : 0;
+      if (pA !== pB) return pB - pA;
+
+      const tA = isTrain(mA, iA) ? 1 : 0;
+      const tB = isTrain(mB, iB) ? 1 : 0;
+      if (tA !== tB) return tB - tA;
+
+      const sA = isStaff(mA, iA) ? 1 : 0;
+      const sB = isStaff(mB, iB) ? 1 : 0;
+      if (sA !== sB) return sB - sA;
+
+      const nameA = String(mA.name || '');
+      const nameB = String(mB.name || '');
+      if (nameA !== nameB) return nameA.localeCompare(nameB, 'ja');
+
+      const plusA = getMonsterPlus(mA);
+      const plusB = getMonsterPlus(mB);
+      if (plusA !== plusB) return plusB - plusA;
+
+      const lvA = Number(mA.lv || 1);
+      const lvB = Number(mB.lv || 1);
+      if (lvA !== lvB) return lvB - lvA;
+
+      return iA - iB;
+    });
+}
+window.getSortedCapturedList = getSortedCapturedList;
 
 function getMonsterVisual(mon) {
   if (!mon) return 'EMBLEM:none:魔';
@@ -301,36 +343,7 @@ function renderCaptured() {
   const isTrain = (m, idx) => (trainingSlots || []).some(v => v === idx || v === m.id);
   const isStaff = (m, idx) => (staff || []).some(v => v === idx || v === m.id);
 
-  const sortedList = captured.map((m, idx) => ({ m, idx })).sort((itemA, itemB) => {
-    const mA = itemA.m, iA = itemA.idx;
-    const mB = itemB.m, iB = itemB.idx;
-
-    const pA = isParty(mA, iA) ? 1 : 0;
-    const pB = isParty(mB, iB) ? 1 : 0;
-    if (pA !== pB) return pB - pA;
-
-    const tA = isTrain(mA, iA) ? 1 : 0;
-    const tB = isTrain(mB, iB) ? 1 : 0;
-    if (tA !== tB) return tB - tA;
-
-    const sA = isStaff(mA, iA) ? 1 : 0;
-    const sB = isStaff(mB, iB) ? 1 : 0;
-    if (sA !== sB) return sB - sA;
-
-    const nameA = String(mA.name || '');
-    const nameB = String(mB.name || '');
-    if (nameA !== nameB) return nameA.localeCompare(nameB, 'ja');
-
-    const plusA = getMonsterPlus(mA);
-    const plusB = getMonsterPlus(mB);
-    if (plusA !== plusB) return plusB - plusA;
-
-    const lvA = Number(mA.lv || 1);
-    const lvB = Number(mB.lv || 1);
-    if (lvA !== lvB) return lvB - lvA;
-
-    return iA - iB;
-  });
+  const sortedList = getSortedCapturedList();
 
   box.innerHTML = sortedList.map(({ m, idx }) => {
     if (!m) return '';
@@ -599,7 +612,7 @@ function togglePartyFromModal() {
   }
 }
 
-let selectedBulkReleaseIds = new Set();
+var selectedBulkReleaseIds = typeof selectedBulkReleaseIds !== 'undefined' ? selectedBulkReleaseIds : new Set();
 
 function toggleMonsterLock(idx) {
   const m = (captured || [])[idx];
@@ -628,7 +641,9 @@ function isMonsterBlockedFromRelease(m, idx) {
 
 function getReleasableMonsters() {
   if (!Array.isArray(captured) || captured.length === 0) return [];
-  return captured.filter((m, idx) => !isMonsterBlockedFromRelease(m, idx));
+  return getSortedCapturedList()
+    .filter(({ m, idx }) => !isMonsterBlockedFromRelease(m, idx))
+    .map(({ m }) => m);
 }
 
 function releaseMonsterFromModal() {
@@ -879,7 +894,7 @@ function openSlotAssignModal(group, slotIdx) {
   const accent = group === 'party' ? '#0284c7' : '#2e7d32';
 
   let cardsHtml = '';
-  (captured || []).forEach((m, idx) => {
+  getSortedCapturedList().forEach(({ m, idx }) => {
     if (!m) return;
     const inParty = (party || []).some(v => v === idx || v === m.id);
     const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);

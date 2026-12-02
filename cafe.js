@@ -65,7 +65,11 @@ function openStaffSelectModal(slotIdx) {
   let html = `<button onclick="assignStaffSlot(${slotIdx}, null)" style="width:100%;padding:8px;margin-bottom:8px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#475569;font-size:12px;font-weight:bold;cursor:pointer;">店員を外す（空きにする）</button>`;
   html += `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:260px;overflow-y:auto;">`;
 
-  (captured || []).forEach((m, idx) => {
+  const sortedList = typeof getSortedCapturedList === 'function'
+    ? getSortedCapturedList()
+    : (captured || []).map((m, idx) => ({ m, idx }));
+
+  sortedList.forEach(({ m, idx }) => {
     if (!m) return;
     const inParty = (party || []).some(v => v === idx || v === m.id);
     const inTrain = (trainingSlots || []).some(v => v === idx || v === m.id);

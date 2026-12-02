@@ -112,7 +112,11 @@ function renderBreedTab() {
     ${(monA && monB) ? `<button class="btn-coral" style="margin-bottom:10px;" onclick="openBreedConfirmModal()">配合確認へ</button>` : `<div style="font-size:11px;color:#546e7a;margin-bottom:8px;">下のリストから <b>Lv.10以上</b> の仲間を2体タップして選んでください</div>`}
   `;
 
-  gridEl.innerHTML = (captured || []).map(m => {
+  const sortedList = typeof getSortedCapturedList === 'function'
+    ? getSortedCapturedList()
+    : (captured || []).map((m, idx) => ({ m, idx }));
+
+  gridEl.innerHTML = sortedList.map(({ m }) => {
     const st = getMonStats(m);
     const isEligible = st.lv >= 10;
     const isA = m.id === breedState.parentAId;
