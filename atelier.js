@@ -604,7 +604,7 @@ function removeWhiteBackground(dataUrl) {
         bgB = Math.round(bgB / 4);
 
         const isNearBg = (r, g, b) => {
-          return Math.abs(r - bgR) < 40 && Math.abs(g - bgG) < 40 && Math.abs(b - bgB) < 40 && (r > 175 && g > 175 && b > 175);
+          return Math.abs(r - bgR) < 25 && Math.abs(g - bgG) < 25 && Math.abs(b - bgB) < 25 && (r > 215 && g > 215 && b > 215);
         };
 
         for (let x = 0; x < size; x++) {
