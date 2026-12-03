@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（gemini-4-hydrogen 専用 5回自動リトライ・ファイル指定読み込み・REASON完全除去版）
+// ゲーム内AI開発コンソール API（5段階モデル自動移行・二重パッチ自動統合・構文検証版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -139,6 +139,7 @@ export async function onRequestPost(context) {
       if (validFiles.length === 0) {
         return jsonRes({ error: '指定されたファイルが見つかりませんでした。ファイル選択を確認してください。' }, 400);
       }
+
       const repoSummary = allRepos.map(r => (r === mainRepo ? `${r} (メイン)` : `${r} (外部/サーバー)`)).join(', ');
       const contextText = validFiles
         .map(f => `=== REPO: ${f.repo} | FILE: ${f.path} ===\n${f.content}`)
@@ -166,9 +167,14 @@ export async function onRequestPost(context) {
             'あなたはWebゲーム開発のシニアエンジニアです。',
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
- ブロックには、置換後の新しいコードのみを記述すること。',
+            '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
+            '【重要ルール】',
+            '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みは絶対に使わないこと）。',
+            '2. 1回の応答につき、同じファイル（同じREPOとPATH）に対する <<<FILE>>> ブロックは必ず1つだけに厳守すること。同一ファイルに複数箇所の修正が必要な場合は、1つの <<<FILE>>> ブロック内に複数の <<<PATCH>>> を順番に並べるか、1つの <<<PATCH>>> にまとめて出力し、同じファイルを2回出力しないこと。',
+            '3. 既存機能やセーブデータ互換性は絶対に壊さないこと。既存変数（var/let/const）の二重宣言や括弧の閉じ忘れなどの構文エラーを絶対に出さないこと。',
+            '4. <<<SEARCH>>> ブロックには、対象ファイル内に現在存在する行を前後2〜3行含めて1文字も違わず正確にコピーすること。',
             '5. <<<REPLACE>>> ブロックには、置換後の新しいコードのみを記述すること。',
-            '5. <<<REASON>>> ブロックには、変更理由を1行の日本語で記述すること（<<<REASON>>> 閉じタグは書かず、次の <<<PATCH>>> または <<<END_FILE>>> で区切ること）。',
+            '6. <<<REASON>>> ブロックには、変更理由を1行の日本語で記述すること（<<<REASON>>> 閉じタグは書かず、次の <<<PATCH>>> または <<<END_FILE>>> で区切ること）。',
             '',
             '【出力フォーマット】',
             '<<<SUMMARY>>>',
@@ -206,7 +212,8 @@ export async function onRequestPost(context) {
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
       const apiKey = env.GEMINI_API_KEY.trim();
 
-      const candidateModels = [
+      // 5段階モデル（各1回ずつ試行、弾かれたら待機なしで即座に次のモデルへ移行）
+      const modelCandidates = [
         'gemini-4-hydrogen',
         'gemini-3.8-flash',
         'gemini-3.8-flash-lite',
@@ -217,9 +224,9 @@ export async function onRequestPost(context) {
       let usedModel = '';
       const attemptErrors = [];
 
-      for (let i = 0; i < candidateModels.length; i++) {
-        const currentModel = candidateModels[i];
-        const geminiUrl = `${geminiOrigin}/v1beta/models/${currentModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      for (let i = 0; i < modelCandidates.length; i++) {
+        const targetModel = modelCandidates[i];
+        const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
         try {
           const geminiRes = await fetch(geminiUrl, {
             method: 'POST',
@@ -241,19 +248,19 @@ export async function onRequestPost(context) {
             const cand0 = candList.at(0);
             const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
             aiText = partList.map(p => p && p.text ? p.text : '').join('');
-            usedModel = `${currentModel} (${i + 1}番目・1回目で成功)`;
+            usedModel = `${targetModel} (${i + 1}番目・1回目で成功)`;
             break;
           }
 
-          attemptErrors.push(`${currentModel}:HTTP ${geminiRes.status}`);
+          attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
         } catch (err) {
-          attemptErrors.push(`${currentModel}:通信エラー`);
+          attemptErrors.push(`${targetModel}:通信エラー`);
         }
       }
 
       if (!aiText) {
         return jsonRes({
-          error: `全${candidateModels.length}モデルに各1回ずつリクエストしましたが、すべて弾かれました（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`
+          error: `全5モデルに1回ずつリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`
         }, 503);
       }
 
@@ -265,6 +272,7 @@ export async function onRequestPost(context) {
           usedModel
         });
       }
+
       const parsed = parsePatchResponse(aiText, mainRepo);
       const updatedFiles = [];
       const skippedFiles = [];
@@ -291,6 +299,16 @@ export async function onRequestPost(context) {
         }
 
         if (appliedCount > 0 && newContent !== orig.content) {
+          // JSファイルの場合は反映前に簡易構文チェックを実施
+          if (orig.path.toLowerCase().endsWith('.js')) {
+            try {
+              new Function(newContent);
+            } catch (syntaxErr) {
+              skippedFiles.push(`${orig.repo}/${orig.path} (構文エラー検出のため自動ブロック: ${syntaxErr.message})`);
+              continue;
+            }
+          }
+
           updatedFiles.push({
             repo: orig.repo,
             path: orig.path,
@@ -422,6 +440,7 @@ export async function onRequestPost(context) {
     return jsonRes({ error: 'サーバーエラー: ' + (err && err.message ? err.message : String(err)) }, 500);
   }
 }
+
 async function fetchWithRetry(url, options, maxRetries = 2) {
   let lastRes = null;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -444,13 +463,14 @@ async function fetchWithRetry(url, options, maxRetries = 2) {
 
 function parsePatchResponse(text, defaultRepo) {
   let cleanText = String(text || '').trim();
-  cleanText = cleanText.replace(/^```[a-zA-Z]*\(\r?\n/, '').replace(/\r\)?\n```$/, '').trim();
+  cleanText = cleanText.replace(/^```[a-zA-Z]*\r?\n/, '').replace(/\r?\n```$/, '').trim();
 
   let summary = '一括差分パッチを作成しました';
   const sumMatch = cleanText.match(/<<<SUMMARY>>>([\s\S]*?)(?=<<<FILE>>>|$)/);
   if (sumMatch && sumMatch.at(1)) summary = sumMatch.at(1).trim();
 
-  const files = [];
+  // 同一ファイル（repo + path）が複数回出力された場合は1つに自動統合する安全ガード
+  const fileMap = new Map();
   const fileBlocks = cleanText.split('<<<FILE>>>').slice(1);
 
   for (const fb of fileBlocks) {
@@ -493,16 +513,21 @@ function parsePatchResponse(text, defaultRepo) {
     }
 
     if (patches.length > 0) {
-      files.push({ repo, path, patches, reasons });
+      const key = `${repo}::${path}`;
+      if (fileMap.has(key)) {
+        const existing = fileMap.get(key);
+        existing.patches.push(...patches);
+        existing.reasons.push(...reasons);
+      } else {
+        fileMap.set(key, { repo, path, patches, reasons });
+      }
     }
   }
 
-  return { summary, files };
+  return { summary, files: Array.from(fileMap.values()) };
 }
 
 function applyFuzzyPatch(source, search, replace) {
-  if (!search) return { ok: false, content: source };
-
   if (source.includes(search)) {
     return { ok: true, content: source.replace(search, () => replace) };
   }
@@ -513,50 +538,33 @@ function applyFuzzyPatch(source, search, replace) {
     return { ok: true, content: normSource.replace(normSearch, () => replace) };
   }
 
-  const trimmedSource = normSource.trim();
-  const trimmedSearch = normSearch.trim();
-  if (trimmedSource === trimmedSearch) {
-    return { ok: true, content: replace };
-  }
-
   const srcLines = normSource.split('\n');
-  const schLines = normSearch.split('\n');
+  const schLines = normSearch.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+  if (schLines.length === 0) return { ok: false, content: source };
 
   for (let i = 0; i <= srcLines.length - schLines.length; i++) {
-    let match = true;
-    for (let j = 0; j < schLines.length; j++) {
-      if (srcLines[i + j].trim() !== schLines[j].trim()) {
-        match = false;
+    let matched = true;
+    let endLineIdx = i;
+    let sPtr = 0;
+
+    while (sPtr < schLines.length && endLineIdx < srcLines.length) {
+      const curTrim = srcLines[endLineIdx].trim();
+      if (curTrim === '') {
+        endLineIdx++;
+        continue;
+      }
+      if (curTrim !== schLines[sPtr]) {
+        matched = false;
         break;
       }
+      sPtr++;
+      endLineIdx++;
     }
-    if (match) {
-      const before = srcLines.slice(0, i);
-      const after = srcLines.slice(i + schLines.length);
-      return { ok: true, content: [...before, replace, ...after].join('\n') };
-    }
-  }
 
-  const nonEmptySch = schLines.map(l => l.trim()).filter(Boolean);
-  if (nonEmptySch.length > 0) {
-    for (let i = 0; i <= srcLines.length - nonEmptySch.length; i++) {
-      let sPtr = 0;
-      let lineOffset = 0;
-      while (sPtr < nonEmptySch.length && (i + lineOffset) < srcLines.length) {
-        const curLineTrim = srcLines[i + lineOffset].trim();
-        if (!curLineTrim) { lineOffset++; continue; }
-        if (curLineTrim === nonEmptySch[sPtr]) {
-          sPtr++;
-          lineOffset++;
-        } else {
-          break;
-        }
-      }
-      if (sPtr === nonEmptySch.length) {
-        const before = srcLines.slice(0, i);
-        const after = srcLines.slice(i + lineOffset);
-        return { ok: true, content: [...before, replace, ...after].join('\n') };
-      }
+    if (matched && sPtr === schLines.length) {
+      const before = srcLines.slice(0, i);
+      const after = srcLines.slice(endLineIdx);
+      return { ok: true, content: [...before, replace, ...after].join('\n') };
     }
   }
 
