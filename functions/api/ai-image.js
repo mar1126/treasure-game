@@ -48,7 +48,7 @@ export async function onRequestPost(context) {
     } else if (type === 'stamp') {
       finalPrompt = `masterpiece, best quality, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background, no ground shadow`;
     } else {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, crisp pixel edges, solid pure white background, isolated on white, no ground shadow, no shadow underneath, flat lighting`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, crisp pixel edges, solid pure white background, isolated on white, absolutely no ground shadow, no shadow underneath, no floor, no ground, completely flat lighting, cutout character`;
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
