@@ -18,12 +18,14 @@ export async function onRequestPost(context) {
     }
 
     let finalPrompt = prompt;
+    let negativePrompt = 'shadow, ground, floor, platform, pedestal, earth, grass, dirt, gradient background, drop shadow, vignette, framing, multiple characters, 3d render, realistic photo';
     if (type === 'monster') {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d anime game monster character sprite, ${prompt}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d anime game monster character sprite, ${prompt}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character, floating in center`;
     } else if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${prompt}, vibrant colors, detailed digital painting, no text`;
+      negativePrompt = 'characters, people, text, watermark';
     } else if (type === 'stamp') {
-      finalPrompt = `masterpiece, best quality, ${prompt}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline`;
+      finalPrompt = `masterpiece, best quality, ${prompt}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline, absolutely NO ground shadow, NO shadow underneath`;
     }
 
     if (!env.AI) {
@@ -31,7 +33,8 @@ export async function onRequestPost(context) {
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt: finalPrompt
+      prompt: finalPrompt,
+      negative_prompt: negativePrompt
     });
 
     let base64Str = '';

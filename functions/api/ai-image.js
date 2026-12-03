@@ -43,16 +43,19 @@ export async function onRequestPost(context) {
     }
 
     let finalPrompt = '';
+    let negativePrompt = 'shadow, ground, floor, platform, pedestal, earth, grass, dirt, gradient background, drop shadow, vignette, framing, multiple characters, 3d render, realistic photo';
     if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
+      negativePrompt = 'characters, people, text, watermark';
     } else if (type === 'stamp') {
-      finalPrompt = `masterpiece, best quality, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background, no ground shadow`;
+      finalPrompt = `masterpiece, best quality, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background, absolutely NO ground shadow, NO shadow underneath`;
     } else {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, crisp pixel edges, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, crisp pixel edges, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character, floating in center`;
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt: finalPrompt
+      prompt: finalPrompt,
+      negative_prompt: negativePrompt
     });
 
 
