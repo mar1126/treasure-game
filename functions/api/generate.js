@@ -33,8 +33,7 @@ export async function onRequestPost(context) {
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt: finalPrompt,
-      negative_prompt: negativePrompt
+      prompt: finalPrompt
     });
 
     let base64Str = '';
