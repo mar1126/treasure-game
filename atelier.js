@@ -628,37 +628,6 @@ function removeWhiteBackground(dataUrl) {
           if (y < size - 1) queue.push(p + size);
         }
 
-        // キャラの内側に囲まれた隙間（閉領域の白背景）も確実に透過処理
-        for (let i = 0; i < len; i++) {
-          if (d[i * 4 + 3] === 0) continue;
-          const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
-          const maxDiff = Math.max(r, g, b) - Math.min(r, g, b);
-
-          // 1. 背景色の純白に近い閉じた隙間領域（腕と体、足の間など）の白を透過
-          if (r >= 232 && g >= 232 && b >= 232 && maxDiff <= 18) {
-            d[i * 4 + 3] = 0;
-            continue;
-          }
-
-          // 2. 透過領域と隣接する輪郭・フチのアンチエイリアス白残りを除去
-          if (r > 195 && g > 195 && b > 195 && maxDiff < 35) {
-            let transCount = 0;
-            const x = i % size, y = Math.floor(i / size);
-            for (let dy = -2; dy <= 2; dy++) {
-              for (let dx = -2; dx <= 2; dx++) {
-                if (dx === 0 && dy === 0) continue;
-                const nx = x + dx, ny = y + dy;
-                if (nx >= 0 && nx < size && ny >= 0 && ny < size) {
-                  if (d[(ny * size + nx) * 4 + 3] === 0) transCount++;
-                }
-              }
-            }
-            if (transCount >= 2) {
-              d[i * 4 + 3] = 0;
-            }
-          }
-        }
-
         ctx.putImageData(imgData, 0, 0);
         resolve(canvas.toDataURL('image/png'));
       } catch (e) { resolve(dataUrl); }
