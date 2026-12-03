@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（5段階モデル自動移行・二重パッチ自動統合・構文検証版）
+// ゲーム内AI開発コンソール API（5段階モデル自動移行・二重パッチ自動統合・Workers対応版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -299,16 +299,6 @@ export async function onRequestPost(context) {
         }
 
         if (appliedCount > 0 && newContent !== orig.content) {
-          // JSファイルの場合は反映前に簡易構文チェックを実施
-          if (orig.path.toLowerCase().endsWith('.js')) {
-            try {
-              new Function(newContent);
-            } catch (syntaxErr) {
-              skippedFiles.push(`${orig.repo}/${orig.path} (構文エラー検出のため自動ブロック: ${syntaxErr.message})`);
-              continue;
-            }
-          }
-
           updatedFiles.push({
             repo: orig.repo,
             path: orig.path,
@@ -322,11 +312,11 @@ export async function onRequestPost(context) {
 
       if (parsed.files.length > 0 && updatedFiles.length === 0) {
         return jsonRes({
-          error: `差分パッチの照合または構文安全チェックで弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
+          error: `差分パッチの照合で弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
         }, 422);
       }
 
-      const skipNote = skippedFiles.length > 0 ? `（※安全チェック不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
+      const skipNote = skippedFiles.length > 0 ? `（※照合不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
       return jsonRes({
         ok: true,
         summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
