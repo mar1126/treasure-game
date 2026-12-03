@@ -19,7 +19,7 @@ export async function onRequestPost(context) {
 
     let finalPrompt = prompt;
     if (type === 'monster') {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d anime game monster character sprite, ${prompt}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d anime game monster character sprite, ${prompt}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character`;
     } else if (type === 'bg') {
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${prompt}, vibrant colors, detailed digital painting, no text`;
     } else if (type === 'stamp') {
