@@ -730,6 +730,55 @@ async function runDevBatchCommit() {
   }
 }
 
+window.triggerAiSelfRepair = async function() {
+  if (!isDevAdminUser()) {
+    alert('管理者権限がありません。');
+    return;
+  }
+  openDevConsoleModal();
+  if (typeof hideSelfRepairBadge === 'function') {
+    hideSelfRepairBadge();
+  }
+
+  const err = window._lastGameError;
+  const ta = document.getElementById('dev-instruction');
+  if (!err) {
+    if (ta) {
+      ta.value = '直近のエラー詳細が見つかりませんでした。コードを点検して不具合がないか確認してください。';
+      ta.focus();
+    }
+    return;
+  }
+
+  const actionsText = Array.isArray(err.actions) && err.actions.length > 0
+    ? err.actions.join('\n')
+    : 'なし';
+
+  const prompt = [
+    'ゲーム実行中に以下のエラーが発生しました。原因を特定し、修正パッチを生成してください。',
+    `【エラー内容】${err.message || '不明なエラー'}`,
+    err.file ? `【発生ファイル】${err.file} (${err.line || '?'}:${err.col || '?'})` : '',
+    `【発生時刻】${err.time || ''}`,
+    `【スタックトレース】\n${err.stack || 'なし'}`,
+    `【直前の操作履歴】\n${actionsText}`
+  ].filter(Boolean).join('\n');
+
+  if (ta) ta.value = prompt;
+
+  if (err.file) {
+    if (devRepoFileList.length === 0) {
+      await loadDevRepoFileList(false);
+    }
+    const matched = devRepoFileList.find(f => f.path === err.file || f.path.endsWith('/' + err.file));
+    if (matched) {
+      devSelectedFileKeys.add(matched.key);
+      renderDevRepoFileChips();
+    }
+  }
+
+  runDevChatSubmit('generate_batch');
+};
+
 window.addEventListener('DOMContentLoaded', () => {
   initDevConsoleButton();
   setInterval(initDevConsoleButton, 2000);

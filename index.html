@@ -230,10 +230,7 @@
           <span>バトルパーティ編成（最大3体）</span>
           <span>総戦力: <span id="power-disp">10</span></span>
         </div>
-        <div class="grid-3" id="party-slots" style="margin-bottom:8px;"></div>
-        <button class="btn-coral" id="vehicle-upgrade-btn" onclick="upgradeUnit()">
-          戦車を強化 Lv.<span id="ally-lv">1</span>（費用: <span id="up-cost">500</span> G）
-        </button>
+        <div class="grid-3" id="party-slots"></div>
       </div>
 
       <div class="card">
@@ -569,11 +566,10 @@
 
       if (cur) {
         const curAtk = typeof getTankSupportAtk === 'function' ? getTankSupportAtk() : cur.atk;
-        const curLv = typeof getTankLevel === 'function' ? getTankLevel() : 1;
         out += `
           <div class="shop-item-card" style="background:#f8fdff;border-color:#81d4fa;">
             <div class="shop-item-info">
-              <div style="font-size:10px;font-weight:bold;color:#0288d1;margin-bottom:2px;">現在の愛車（Rank ${cur.tier} / Lv.${curLv}）</div>
+              <div style="font-size:10px;font-weight:bold;color:#0288d1;margin-bottom:2px;">現在の愛車（Rank ${cur.tier}）</div>
               <div class="shop-item-title">${cur.name}</div>
               <div class="shop-item-desc">${cur.desc}<br>現在の砲撃力: <b>${curAtk.toLocaleString()}</b>（${cur.iv}秒ごと）</div>
             </div>
@@ -613,7 +609,7 @@
           <div class="shop-item-card" style="background:#fff8e1;border-color:#ffe082;">
             <div class="shop-item-info">
               <div class="shop-item-title" style="color:#d84315;">最大ランク到達（Rank 6）</div>
-              <div class="shop-item-desc">すべての改造が完了しました！編成タブからレベル強化を続けられます。</div>
+              <div class="shop-item-desc">すべての改造が完了しました！</div>
             </div>
           </div>
         `;

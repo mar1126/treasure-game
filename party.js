@@ -1168,3 +1168,177 @@ function swapSlotOrder(group, fromIdx, toIdx) {
     }
   }, true);
 })();
+
+let skinPickerState = {
+  monIdx: -1,
+  selectedSkinIdx: -1,
+  selectedBgIdx: -1
+};
+
+function openSkinPickerModal() {
+  if (selectedMonsterIdx === null || selectedMonsterIdx < 0) return;
+  const m = (captured || [])[selectedMonsterIdx];
+  if (!m) return;
+
+  const spData = (typeof speciesSkins === 'object' && speciesSkins && speciesSkins[m.name])
+    ? speciesSkins[m.name]
+    : { list: [], activeIdx: -1 };
+  const hasIndividualSkin = Boolean(m.customSkin) || (typeof m.customSkinIdx === 'number' && m.customSkinIdx >= -1 && m.customSkin !== undefined);
+
+  let initSkinIdx = typeof spData.activeIdx === 'number' ? spData.activeIdx : -1;
+  if (typeof m.customSkinIdx === 'number') {
+    initSkinIdx = m.customSkinIdx;
+  } else if (m.customSkin && Array.isArray(spData.list)) {
+    const foundIdx = spData.list.indexOf(m.customSkin);
+    initSkinIdx = foundIdx >= 0 ? foundIdx : -1;
+  }
+
+  skinPickerState = {
+    monIdx: selectedMonsterIdx,
+    selectedSkinIdx: initSkinIdx,
+    selectedBgIdx: typeof m.customBgIdx === 'number' ? m.customBgIdx : -1
+  };
+
+  const titleEl = document.getElementById('skin-picker-title');
+  if (titleEl) titleEl.textContent = `${m.name}の画像`;
+
+  const chkEl = document.getElementById('skin-individual-chk');
+  if (chkEl) chkEl.checked = hasIndividualSkin;
+
+  renderSkinPickerChoices();
+  renderSkinPickerPreview();
+
+  const modal = document.getElementById('skin-picker-modal');
+  if (modal) modal.style.display = 'flex';
+}
+window.openSkinPickerModal = openSkinPickerModal;
+
+function closeSkinPickerModal() {
+  const modal = document.getElementById('skin-picker-modal');
+  if (modal) modal.style.display = 'none';
+}
+window.closeSkinPickerModal = closeSkinPickerModal;
+
+function selectSkinPickerImage(idx) {
+  skinPickerState.selectedSkinIdx = idx;
+  renderSkinPickerChoices();
+  renderSkinPickerPreview();
+}
+window.selectSkinPickerImage = selectSkinPickerImage;
+
+function selectSkinPickerBg(bgIdx) {
+  skinPickerState.selectedBgIdx = bgIdx;
+  renderSkinPickerChoices();
+  renderSkinPickerPreview();
+}
+window.selectSkinPickerBg = selectSkinPickerBg;
+
+function renderSkinPickerChoices() {
+  const m = (captured || [])[skinPickerState.monIdx];
+  if (!m) return;
+
+  const imgRow = document.getElementById('skin-picker-images');
+  const bgRow = document.getElementById('skin-picker-bgs');
+  const spData = (typeof speciesSkins === 'object' && speciesSkins && speciesSkins[m.name])
+    ? speciesSkins[m.name]
+    : { list: [], activeIdx: -1 };
+  const list = Array.isArray(spData.list) ? spData.list : [];
+  const defVis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(m.name) : '/images/mon_slime.png';
+
+  if (imgRow) {
+    let html = `
+      <div class="picker-thumb ${skinPickerState.selectedSkinIdx === -1 ? 'selected' : ''}" onclick="selectSkinPickerImage(-1)">
+        ${spData.activeIdx === -1 ? '<span class="picker-star">★</span>' : ''}
+        ${renderSprite(defVis, 48, '10px')}
+      </div>
+    `;
+    html += list.map((imgUrl, idx) => {
+      if (String(imgUrl) === String(defVis)) return '';
+      return `
+        <div class="picker-thumb ${skinPickerState.selectedSkinIdx === idx ? 'selected' : ''}" onclick="selectSkinPickerImage(${idx})">
+          ${spData.activeIdx === idx ? '<span class="picker-star">★</span>' : ''}
+          <img src="${imgUrl}" style="width:100%;height:100%;object-fit:contain;">
+        </div>
+      `;
+    }).join('');
+    imgRow.innerHTML = html;
+  }
+
+  if (bgRow) {
+    const bgs = Array.isArray(aiBackgrounds) ? aiBackgrounds : [];
+    let bgHtml = `
+      <div class="picker-thumb ${skinPickerState.selectedBgIdx === -1 ? 'selected' : ''}" onclick="selectSkinPickerBg(-1)" style="background:#ffffff;font-size:11px;color:#64748b;font-weight:bold;">
+        なし
+      </div>
+    `;
+    bgHtml += bgs.map((bgItem, idx) => {
+      const bgUrl = typeof bgItem === 'string' ? bgItem : (bgItem ? bgItem.img : '');
+      if (!bgUrl) return '';
+      return `
+        <div class="picker-thumb ${skinPickerState.selectedBgIdx === idx ? 'selected' : ''}" onclick="selectSkinPickerBg(${idx})">
+          <img src="${bgUrl}" style="width:100%;height:100%;object-fit:cover;">
+        </div>
+      `;
+    }).join('');
+    bgRow.innerHTML = bgHtml;
+  }
+}
+
+function renderSkinPickerPreview() {
+  const m = (captured || [])[skinPickerState.monIdx];
+  const prevBox = document.getElementById('skin-picker-preview');
+  if (!m || !prevBox) return;
+
+  const spData = (typeof speciesSkins === 'object' && speciesSkins && speciesSkins[m.name])
+    ? speciesSkins[m.name]
+    : { list: [] };
+  const list = Array.isArray(spData.list) ? spData.list : [];
+  const defVis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(m.name) : '/images/mon_slime.png';
+  const imgUrl = (skinPickerState.selectedSkinIdx >= 0 && list[skinPickerState.selectedSkinIdx])
+    ? list[skinPickerState.selectedSkinIdx]
+    : defVis;
+
+  const bgItem = (skinPickerState.selectedBgIdx >= 0 && Array.isArray(aiBackgrounds))
+    ? aiBackgrounds[skinPickerState.selectedBgIdx]
+    : null;
+  const bgUrl = bgItem ? (typeof bgItem === 'string' ? bgItem : bgItem.img) : '';
+
+  prevBox.style.backgroundImage = bgUrl ? `url(${bgUrl})` : 'none';
+  prevBox.style.backgroundColor = '#ffffff';
+  prevBox.innerHTML = `<div style="width:130px;height:130px;display:flex;align-items:center;justify-content:center;">${renderSprite(imgUrl, 130, '18px')}</div>`;
+}
+
+function applySkinPicker() {
+  const m = (captured || [])[skinPickerState.monIdx];
+  if (!m) return;
+
+  const isIndividual = Boolean(document.getElementById('skin-individual-chk')?.checked);
+  if (!speciesSkins[m.name]) speciesSkins[m.name] = { list: [], activeIdx: -1 };
+  const list = Array.isArray(speciesSkins[m.name].list) ? speciesSkins[m.name].list : [];
+  const defVis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(m.name) : '/images/mon_slime.png';
+
+  if (isIndividual) {
+    m.customSkinIdx = skinPickerState.selectedSkinIdx;
+    m.customSkin = (skinPickerState.selectedSkinIdx >= 0 && list[skinPickerState.selectedSkinIdx])
+      ? list[skinPickerState.selectedSkinIdx]
+      : defVis;
+  } else {
+    m.customSkinIdx = null;
+    m.customSkin = null;
+    speciesSkins[m.name].activeIdx = skinPickerState.selectedSkinIdx;
+  }
+  m.customBgIdx = skinPickerState.selectedBgIdx;
+
+  closeSkinPickerModal();
+  if (!state?.inBattle) resetBattleAllies();
+  renderParty();
+  renderCaptured();
+  renderTraining();
+  if (typeof renderCafe === 'function') renderCafe();
+  if (typeof renderSpeciesGallery === 'function') renderSpeciesGallery();
+  if (typeof updateUI === 'function') updateUI();
+  openMonsterModal(skinPickerState.monIdx);
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+  showToast('モンスターの画像を変更しました！');
+}
+window.applySkinPicker = applySkinPicker;
