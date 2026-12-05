@@ -196,24 +196,6 @@ function triggerAutoSave(immediateCloud = false) {
 
 function applySaveData(d) {
   if (!d || typeof d !== 'object') return;
-  if (d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
-    const now = Date.now();
-    const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
-    if (elapsedSeconds >= 10 && elapsedSeconds > 0) {
-      const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
-      const gps = getCafeIncome();
-      const offlineGain = Math.floor(gps * effectiveSeconds);
-      if (offlineGain > 0) {
-        gold += offlineGain;
-        const savedElapsed = effectiveSeconds;
-        setTimeout(() => {
-          showOfflineBonusModal(savedElapsed, offlineGain);
-        }, 800);
-      }
-    }
-    d.savedAt = now;
-    if (typeof saveToLocalOnly === 'function') saveToLocalOnly(d);
-  }
   if (d.userName) playerName = String(d.userName);
   if (typeof d.gold === 'number') gold = d.gold;
   if (typeof d.gem === 'number') gem = d.gem;
@@ -262,6 +244,25 @@ function applySaveData(d) {
   if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
+
+  if (d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
+    const now = Date.now();
+    const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
+    if (elapsedSeconds >= 10 && elapsedSeconds > 0) {
+      const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
+      const gps = getCafeIncome();
+      const offlineGain = Math.floor(gps * effectiveSeconds);
+      if (offlineGain > 0) {
+        gold += offlineGain;
+        const savedElapsed = effectiveSeconds;
+        setTimeout(() => {
+          showOfflineBonusModal(savedElapsed, offlineGain);
+        }, 800);
+      }
+    }
+    d.savedAt = now;
+    if (typeof saveToLocalOnly === 'function') saveToLocalOnly();
+  }
 
   const nameInp = document.getElementById('player-name');
   if (nameInp) nameInp.value = playerName;
