@@ -279,6 +279,18 @@ function openDevConsoleModal() {
           <div id="dev-target-files-box" style="display:flex;flex-wrap:wrap;gap:4px;max-height:86px;overflow-y:auto;"></div>
         </div>
 
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 使用モデル:</label>
+          <select id="dev-model-select" style="flex:1;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
+            <option value="">自動（優先順5段階）</option>
+            <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
+            <option value="gemini-3.8-flash-lite">gemini-3.8-flash-lite (3rd)</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash (4th)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (5th)</option>
+          </select>
+        </div>
+
         <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
           <button onclick="setDevPresetInstruction('指定ファイルのコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
           <button onclick="setDevPresetInstruction('ゲームUIのレイアウトやアニメーション、カラーデザインをより高級感のある見た目に改善してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🎨 UIデザイン洗練</button>
@@ -496,9 +508,11 @@ async function runDevChatSubmit(actionType) {
   const images = devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
   const attachments = devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
   const targetFiles = Array.from(devSelectedFileKeys);
+  const selectedModel = document.getElementById('dev-model-select')?.value || '';
 
   const scopeTag = targetFiles.length > 0 ? `\n[対象指定: ${targetFiles.map(k => k.split(':').pop()).join(', ')}]` : '';
-  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
+  const modelTag = selectedModel ? `\n[モデル指定: ${selectedModel}]` : '';
+  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + modelTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
   devChatHistory.push({ role: 'user', text: userDisplay });
   renderDevChatLog();
   if (inputEl) inputEl.value = '';
@@ -524,6 +538,7 @@ async function runDevChatSubmit(actionType) {
       mode: isConsult ? 'consult' : 'generate',
       instruction: instruction || '添付内容を確認してください',
       targetFiles,
+      selectedModel,
       chatHistory: devChatHistory.slice(-6),
       images,
       attachments,

@@ -11,6 +11,7 @@ export async function onRequestPost(context) {
       mode,
       instruction,
       targetFiles,
+      selectedModel,
       chatHistory,
       images,
       attachments,
@@ -213,13 +214,16 @@ export async function onRequestPost(context) {
       const apiKey = env.GEMINI_API_KEY.trim();
 
       // 5段階モデル（各1回ずつ試行、弾かれたら待機なしで即座に次のモデルへ移行）
-      const modelCandidates = [
+      const defaultModels = [
         'gemini-4-hydrogen',
         'gemini-3.8-flash',
         'gemini-3.8-flash-lite',
         'gemini-3.5-flash',
         'gemini-3.5-flash-lite'
       ];
+      const reqModel = String(selectedModel || '').trim();
+      const isValidReqModel = reqModel && defaultModels.includes(reqModel);
+      const modelCandidates = isValidReqModel ? [reqModel] : defaultModels;
       let aiText = '';
       let usedModel = '';
       const attemptErrors = [];
@@ -248,7 +252,9 @@ export async function onRequestPost(context) {
             const cand0 = candList.at(0);
             const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
             aiText = partList.map(p => p && p.text ? p.text : '').join('');
-            usedModel = `${targetModel} (${i + 1}番目・1回目で成功)`;
+            usedModel = isValidReqModel
+              ? `${targetModel} (指定モデルで成功)`
+              : `${targetModel} (${i + 1}番目・1回目で成功)`;
             break;
           }
 
@@ -259,9 +265,10 @@ export async function onRequestPost(context) {
       }
 
       if (!aiText) {
-        return jsonRes({
-          error: `全5モデルに1回ずつリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`
-        }, 503);
+        const errMsg = isValidReqModel
+          ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順5段階）に戻すか、別のモデルをお試しください。`
+          : `全5モデルに1回ずつリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
+        return jsonRes({ error: errMsg }, 503);
       }
 
       if (isConsult) {
