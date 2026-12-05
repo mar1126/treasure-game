@@ -199,22 +199,20 @@ function applySaveData(d) {
   if (d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
     const now = Date.now();
     const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
-    if (elapsedSeconds >= 600 && elapsedSeconds > 0) {
+    if (elapsedSeconds >= 10 && elapsedSeconds > 0) {
       const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
       const gps = getCafeIncome();
       const offlineGain = Math.floor(gps * effectiveSeconds);
       if (offlineGain > 0) {
         gold += offlineGain;
-        d.savedAt = now;
-        if (typeof saveToLocalOnly === 'function') saveToLocalOnly(d);
+        const savedElapsed = effectiveSeconds;
         setTimeout(() => {
-          if (typeof showToast === 'function') {
-            const hours = (effectiveSeconds / 3600).toFixed(1);
-            showToast(`💤 放置収益（約${hours}時間分）として +${offlineGain.toLocaleString()} G 獲得！`);
-          }
-        }, 1200);
+          showOfflineBonusModal(savedElapsed, offlineGain);
+        }, 800);
       }
     }
+    d.savedAt = now;
+    if (typeof saveToLocalOnly === 'function') saveToLocalOnly(d);
   }
   if (d.userName) playerName = String(d.userName);
   if (typeof d.gold === 'number') gold = d.gold;
@@ -281,6 +279,50 @@ function applySaveData(d) {
   if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
   if (typeof updateIconPreview === 'function') updateIconPreview(false);
   if (typeof updateUI === 'function') updateUI();
+}
+
+function showOfflineBonusModal(totalSeconds, goldGain) {
+  let modal = document.getElementById('offline-bonus-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'offline-bonus-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1190';
+    modal.onclick = closeOfflineBonusModal;
+    document.body.appendChild(modal);
+  }
+
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  const timeStr = [
+    hours > 0 ? `${hours}時間` : '',
+    mins > 0 ? `${mins}分` : '',
+    hours === 0 && mins === 0 ? `${secs}秒` : ''
+  ].filter(Boolean).join('') || '数秒';
+
+  modal.innerHTML = `
+    <div class="modal-card" onclick="event.stopPropagation()" style="border-color:#ffb300;text-align:center;">
+      <div style="font-size:32px;margin-bottom:6px;">💤</div>
+      <div style="font-size:16px;font-weight:bold;color:#e65100;margin-bottom:6px;">おかえりなさいませ！</div>
+      <div style="font-size:12px;color:#546e7a;margin-bottom:12px;">
+        オフタイマー放置時間: <b style="color:#0277bd;">${timeStr}</b>
+      </div>
+      <div style="background:#fff8e1;border:1.5px solid #ffe0b2;border-radius:12px;padding:12px;margin-bottom:14px;">
+        <div style="font-size:11px;color:#d84315;font-weight:bold;margin-bottom:4px;">酒場売上ボーナス獲得</div>
+        <div style="font-size:18px;font-weight:900;color:#ef6c00;">+${goldGain.toLocaleString()} G</div>
+      </div>
+      <button class="btn-coral" onclick="closeOfflineBonusModal()">受け取る</button>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function closeOfflineBonusModal() {
+  const modal = document.getElementById('offline-bonus-modal');
+  if (modal) modal.style.display = 'none';
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
 
 async function initCloudLoad() {
