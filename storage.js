@@ -18,25 +18,43 @@ if (typeof tabInstanceId === 'undefined' || !tabInstanceId) {
 }
 let isReadOnlyTab = false;
 let multiTabDetected = false;
+let multiTabConflictCount = 0;
+
+function claimActiveTabSession() {
+  multiTabDetected = false;
+  multiTabConflictCount = 0;
+  try {
+    localStorage.setItem('ff_active_tab_session', JSON.stringify({ id: tabInstanceId, at: Date.now(), active: true }));
+    if (tabChannel) {
+      tabChannel.postMessage({ type: 'TAB_CLAIMED', senderId: tabInstanceId });
+    }
+  } catch (e) {}
+  const overlay = document.getElementById('multi-tab-overlay');
+  if (overlay) overlay.remove();
+  showToast('このタブでプレイを再開しました');
+}
+window.claimActiveTabSession = claimActiveTabSession;
 
 function checkMultiTabConflict() {
+  if (window.self !== window.top) return false;
   try {
     const key = 'ff_active_tab_session';
     const now = Date.now();
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && (now - data.at) < 3500) {
+      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 5000) {
         showMultiTabErrorOverlay();
         return true;
       }
     }
-    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now }));
+    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: document.visibilityState !== 'hidden' }));
   } catch (e) {}
   return false;
 }
 
 function showMultiTabErrorOverlay() {
+  if (window.self !== window.top) return;
   if (document.getElementById('multi-tab-overlay')) return;
   multiTabDetected = true;
   const overlay = document.createElement('div');
@@ -46,29 +64,40 @@ function showMultiTabErrorOverlay() {
     <div style="font-size:42px;margin-bottom:12px;">⚠️</div>
     <div style="font-size:18px;font-weight:bold;margin-bottom:8px;color:#f87171;">複数のタブで開かれています</div>
     <div style="font-size:13px;color:#cbd5e1;max-width:320px;line-height:1.5;margin-bottom:20px;">
-      セーブデータの破損を防ぐため、同時に1つのタブでのみプレイ可能です。<br>他のタブを閉じるか、このタブで続行する場合は下のボタンを押してください。
+      セーブデータの破損を防ぐため、1つのタブでのみ操作を推奨しています。<br>このタブでプレイを続ける場合は下のボタンを押してください。
     </div>
-    <button onclick="try { localStorage.setItem('ff_active_tab_session', JSON.stringify({ id: tabInstanceId, at: Date.now() })); } catch(e){} window.location.reload();" style="padding:10px 20px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;">このタブで再読み込みしてプレイ</button>
+    <button onclick="claimActiveTabSession()" style="padding:10px 22px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(2,132,199,0.4);">このタブでプレイを続ける</button>
   `;
   document.body && document.body.appendChild(overlay);
 }
 
 setInterval(() => {
+  if (window.self !== window.top) return;
   if (multiTabDetected) return;
   try {
     const key = 'ff_active_tab_session';
     const now = Date.now();
+    const isVisible = document.visibilityState !== 'hidden';
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && (now - data.at) < 3500) {
-        showMultiTabErrorOverlay();
-        return;
+      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 5000) {
+        if (isVisible) {
+          multiTabConflictCount++;
+          if (multiTabConflictCount >= 2) {
+            showMultiTabErrorOverlay();
+            return;
+          }
+        }
+      } else {
+        multiTabConflictCount = 0;
       }
     }
-    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now }));
+    if (isVisible) {
+      localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: true }));
+    }
   } catch (e) {}
-}, 2000);
+}, 2500);
 
 function initTabSyncChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
