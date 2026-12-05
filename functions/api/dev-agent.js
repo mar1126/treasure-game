@@ -231,6 +231,9 @@ export async function onRequestPost(context) {
       for (let i = 0; i < modelCandidates.length; i++) {
         const targetModel = modelCandidates[i];
         const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const thinkingLevel = targetModel === 'gemini-3.5-flash-lite'
+          ? 'high'
+          : (isConsult ? 'low' : 'medium');
         try {
           const geminiRes = await fetch(geminiUrl, {
             method: 'POST',
@@ -240,7 +243,7 @@ export async function onRequestPost(context) {
               generationConfig: {
                 maxOutputTokens: 32768,
                 temperature: isConsult ? 0.35 : 0.1,
-                thinkingConfig: { thinkingLevel: isConsult ? 'low' : 'medium' }
+                thinkingConfig: { thinkingLevel }
               }
             })
           });
