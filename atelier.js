@@ -575,7 +575,7 @@ function removeWhiteBackground(dataUrl) {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 1024;
+        const size = 512;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -587,8 +587,6 @@ function removeWhiteBackground(dataUrl) {
         const imgData = ctx.getImageData(0, 0, size, size);
         const d = imgData.data;
         const len = size * size;
-        const visited = new Uint8Array(len);
-        const queue = [];
 
         const sampleCorners = [
           0, size - 1,
@@ -604,8 +602,13 @@ function removeWhiteBackground(dataUrl) {
         bgB = Math.round(bgB / 4);
 
         const isNearBg = (r, g, b) => {
-          return Math.abs(r - bgR) < 35 && Math.abs(g - bgG) < 35 && Math.abs(b - bgB) < 35 && (r > 200 && g > 200 && b > 200);
+          const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+          return chroma <= 16 && r >= 228 && g >= 228 && b >= 228 &&
+                 Math.abs(r - bgR) <= 20 && Math.abs(g - bgG) <= 20 && Math.abs(b - bgB) <= 20;
         };
+
+        const isBg = new Uint8Array(len);
+        const queue = [];
 
         for (let x = 0; x < size; x++) {
           queue.push(x, (size - 1) * size + x);
@@ -616,16 +619,24 @@ function removeWhiteBackground(dataUrl) {
 
         while (queue.length > 0) {
           const p = queue.pop();
-          if (visited[p]) continue;
-          visited[p] = 1;
+          if (isBg[p]) continue;
           const r = d[p * 4], g = d[p * 4 + 1], b = d[p * 4 + 2];
           if (!isNearBg(r, g, b)) continue;
-          d[p * 4 + 3] = 0;
+
+          isBg[p] = 1;
           const x = p % size, y = Math.floor(p / size);
           if (x > 0) queue.push(p - 1);
           if (x < size - 1) queue.push(p + 1);
           if (y > 0) queue.push(p - size);
           if (y < size - 1) queue.push(p + size);
+        }
+
+        for (let i = 0; i < len; i++) {
+          if (isBg[i]) {
+            d[i * 4 + 3] = 0;
+          } else {
+            d[i * 4 + 3] = 255;
+          }
         }
 
         ctx.putImageData(imgData, 0, 0);
