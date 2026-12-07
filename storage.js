@@ -274,10 +274,11 @@ function applySaveData(d) {
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
 
-  if (d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
+  if (!window._offlineIncomeProcessed && d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
     const now = Date.now();
     const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
     if (elapsedSeconds >= 10 && elapsedSeconds > 0) {
+      window._offlineIncomeProcessed = true;
       const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
       const gps = getCafeIncome();
       const offlineGain = Math.floor(gps * effectiveSeconds);
@@ -340,7 +341,7 @@ function showOfflineBonusModal(totalSeconds, goldGain) {
         離れていた時間: <b style="color:#0277bd;">${timeStr}</b>
       </div>
       <div style="background:#fff8e1;border:1.5px solid #ffe0b2;border-radius:12px;padding:12px;margin-bottom:14px;">
-        <div style="font-size:11px;color:#d84315;font-weight:bold;margin-bottom:4px;">酒場売上が所持金に加算されました</div>
+        <div style="font-size:11px;color:#d84315;font-weight:bold;margin-bottom:4px;">ログアウト中の売上が自動加算されました</div>
         <div style="font-size:18px;font-weight:900;color:#ef6c00;">+${goldGain.toLocaleString()} G</div>
       </div>
       <button class="btn-coral" onclick="closeOfflineBonusModal()">確認</button>
