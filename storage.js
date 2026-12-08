@@ -82,10 +82,20 @@ function checkMultiTabConflict() {
   return false;
 }
 
+function unlockSingleTabDisplay() {
+  document.documentElement.classList.remove('tab-checking');
+  const mask = document.getElementById('tab-check-mask');
+  if (mask) mask.remove();
+}
+
 function showMultiTabErrorOverlay(reason = 'duplicate') {
   if (window.self !== window.top) return;
   multiTabDetected = true;
   isReadOnlyTab = true;
+  document.documentElement.classList.remove('tab-checking');
+  document.documentElement.classList.add('multi-tab-blocked');
+  const mask = document.getElementById('tab-check-mask');
+  if (mask) mask.remove();
   releaseTabLock();
   if (typeof autoSaveTimer !== 'undefined' && autoSaveTimer) {
     clearTimeout(autoSaveTimer);
@@ -103,7 +113,7 @@ function showMultiTabErrorOverlay(reason = 'duplicate') {
     if (!overlay) {
       overlay = document.createElement('div');
       overlay.id = 'multi-tab-overlay';
-      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.95);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px;text-align:center;font-family:sans-serif;';
+      overlay.style.cssText = 'position:fixed;inset:0;background:#0f172a;z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px;text-align:center;font-family:sans-serif;';
       document.body && document.body.appendChild(overlay);
     }
     overlay.innerHTML = `
@@ -230,6 +240,7 @@ function ensureSingleTabLock() {
         active: true
       }));
     } catch (e) {}
+    unlockSingleTabDisplay();
     return true;
   })();
 
@@ -285,6 +296,13 @@ if (typeof window !== 'undefined') {
       try {
         const req = JSON.parse(e.newValue);
         if (req && req.targetId && req.targetId !== tabInstanceId && !isGameTabBlocked()) {
+          showMultiTabErrorOverlay('taken_over');
+        }
+      } catch (_) {}
+    } else if (e.key === 'ff_active_tab_session' && e.newValue && hasTabLock && !isGameTabBlocked()) {
+      try {
+        const data = JSON.parse(e.newValue);
+        if (data && data.id && data.id !== tabInstanceId && data.active) {
           showMultiTabErrorOverlay('taken_over');
         }
       } catch (_) {}

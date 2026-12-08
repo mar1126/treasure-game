@@ -143,9 +143,32 @@
     .nav-item { background: none; border: none; color: #78909c; font-size: 11px; font-weight: bold; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; flex: 1; height: 100%; border-right: 1px solid #f1f5f9; }
     .nav-item:last-child { border-right: none; }
     .nav-item.active { color: #ff7043; background: #fff8f6; }
+    #tab-check-mask { display: none; }
+    html.tab-checking #tab-check-mask {
+      position: fixed;
+      inset: 0;
+      background: #f2f9fc;
+      z-index: 999990;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #64748b;
+      font-size: 13px;
+      font-weight: bold;
+    }
+    html.tab-checking body > :not(#tab-check-mask):not(#multi-tab-overlay),
+    html.multi-tab-blocked body > :not(#multi-tab-overlay) {
+      display: none !important;
+    }
   </style>
+  <script>
+    if (window.self === window.top) {
+      document.documentElement.classList.add('tab-checking');
+    }
+  </script>
 </head>
 <body>
+  <div id="tab-check-mask">起動確認中...</div>
   <div class="battle-area" id="battle-bg">
     <div class="stage-art-layer" id="stage-art-layer"></div>
     <div class="fx-layer" id="fx-layer"></div>
@@ -544,7 +567,7 @@
   <script src="/inventory.js?v=51"></script>
   <script src="/stage.js?v=48"></script>
   <script src="/game.js?v=48"></script>
-  <script src="/storage.js?v=48"></script>
+  <script src="/storage.js?v=49"></script>
   <script src="/battle.js?v=48"></script>
   <script src="/social.js?v=48"></script>
   <script src="/dev-console.js?v=1"></script>
