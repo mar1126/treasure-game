@@ -712,8 +712,8 @@ function removeWhiteBackground(dataUrl) {
         // 外周背景色のみを厳密に特定する判定（描画領域・輪郭線・モンスター内部の白パーツに侵入しない閾値）
         const isNearBg = (r, g, b) => {
           const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-          return chroma <= 12 && r >= 235 && g >= 235 && b >= 235 &&
-                 Math.abs(r - bgR) <= 15 && Math.abs(g - bgG) <= 15 && Math.abs(b - bgB) <= 15;
+          return chroma <= 6 && r >= 248 && g >= 248 && b >= 248 &&
+                 Math.abs(r - bgR) <= 8 && Math.abs(g - bgG) <= 8 && Math.abs(b - bgB) <= 8;
         };
 
         const isBg = new Uint8Array(len);
