@@ -231,7 +231,7 @@ export async function onRequestPost(context) {
       for (let i = 0; i < modelCandidates.length; i++) {
         const targetModel = modelCandidates[i];
         const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const thinkingLevel = targetModel === 'gemini-4-hydrogen' ? 'xhigh' : 'high';
+        const thinkingLevel = 'high';
         try {
           const geminiRes = await fetch(geminiUrl, {
             method: 'POST',
