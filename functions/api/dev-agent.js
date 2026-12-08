@@ -213,11 +213,10 @@ export async function onRequestPost(context) {
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
       const apiKey = env.GEMINI_API_KEY.trim();
 
-      // 5段階モデル（各1回ずつ試行、弾かれたら待機なしで即座に次のモデルへ移行）
+      // 4段階モデル（各1回ずつ試行、弾かれたら待機なしで即座に次のモデルへ移行）
       const defaultModels = [
         'gemini-4-hydrogen',
         'gemini-3.8-flash',
-        'gemini-3.8-flash-lite',
         'gemini-3.5-flash',
         'gemini-3.5-flash-lite'
       ];

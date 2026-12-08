@@ -282,12 +282,11 @@ function openDevConsoleModal() {
         <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 使用モデル:</label>
           <select id="dev-model-select" style="flex:1;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
-            <option value="">自動（優先順5段階）</option>
+            <option value="">自動（優先順4段階）</option>
             <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
             <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
-            <option value="gemini-3.8-flash-lite">gemini-3.8-flash-lite (3rd)</option>
-            <option value="gemini-3.5-flash">gemini-3.5-flash (4th)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (5th)</option>
+            <option value="gemini-3.5-flash">gemini-3.5-flash (3rd)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (4th)</option>
           </select>
         </div>
 
