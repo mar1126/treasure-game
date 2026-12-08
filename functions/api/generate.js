@@ -13,12 +13,13 @@ export async function onRequestPost(context) {
     const type = String(body.type || 'monster').trim();
     const species = String(body.species || '').trim().slice(0, 40);
     const stampText = String(body.stamp_text || body.stampText || '').trim().slice(0, 20);
+    const sourceImg = String(body.source_img || body.sourceImg || '').trim();
 
     if (!prompt && type !== 'stamp') {
       return jsonRes({ error: 'プロンプトが空です' }, 400, corsHeaders);
     }
 
-    const translatedTags = await translatePromptToEnglish(env, type, species, prompt, stampText);
+    const translatedTags = await translatePromptToEnglish(env, type, species, prompt, stampText, sourceImg);
     const fallbackSpecies = species ? (SPECIES_EN_MAP[species] || species) : '';
 
     let finalPrompt = prompt;
@@ -99,7 +100,7 @@ const SPECIES_EN_MAP = {
   'フロストスライム': 'icy frost slime blob creature'
 };
 
-async function translatePromptToEnglish(env, type, species, rawPrompt, stampText) {
+async function translatePromptToEnglish(env, type, species, rawPrompt, stampText, sourceImg) {
   if (!env || !env.GEMINI_API_KEY) return '';
   const apiKey = env.GEMINI_API_KEY.trim();
   if (!apiKey) return '';
@@ -108,14 +109,27 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
     ? 'You are an expert Japanese-to-English visual prompt translator for JRPG 2D fantasy background scenery. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
     : type === 'stamp'
     ? 'You are an expert Japanese-to-English visual prompt translator for cute chibi sticker illustrations. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
-    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 2D fantasy game monster art. Output ONLY a concise comma-separated list of English visual tags (max 40 words).';
+    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 2D fantasy game monster art. The user is creating a variation skin of an existing official monster design. Reference the provided reference image (official default design) for character identity, colors, and key features, while incorporating the user customization prompt. Output ONLY a concise comma-separated list of English visual tags (max 40 words).';
 
   const userLines = [];
   if (species && type !== 'bg') userLines.push(`Monster Species: ${species}`);
   if (rawPrompt) userLines.push(`User Customization Prompt: ${rawPrompt}`);
   if (stampText && type === 'stamp') userLines.push(`Caption context: ${stampText}`);
   const userPrompt = userLines.join('\n');
-  if (!userPrompt) return '';
+
+  const parts = [];
+  if (sourceImg && sourceImg.startsWith('data:image')) {
+    const matches = sourceImg.match(/^data:([^;]+);base64,(.+)$/);
+    if (matches && matches.length === 3) {
+      parts.push({
+        inlineData: {
+          mimeType: matches[1],
+          data: matches[2]
+        }
+      });
+    }
+  }
+  parts.push({ text: `${systemInstruction}\n\n${userPrompt}` });
 
   const models = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
   for (const model of models) {
@@ -125,7 +139,7 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: `${systemInstruction}\n\n${userPrompt}` }] }]
+          contents: [{ parts }]
         })
       });
       if (!geminiRes.ok) continue;

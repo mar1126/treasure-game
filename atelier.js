@@ -825,6 +825,10 @@ async function generateAI(type) {
     species = document.getElementById('ai-species-sel')?.value || 'スライム';
     rawInput = document.getElementById('ai-mon-prompt')?.value.trim() || '';
     if (!rawInput) return alert('どんな姿にするかプロンプトを入力してください');
+    if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${species}`]) {
+      const defImg = officialAssets[`mon:${species}`];
+      if (String(defImg).startsWith('data:image')) sourceImg = await flattenImageOnWhite(defImg);
+    }
   } else if (type === 'bg') {
     rawInput = document.getElementById('ai-bg-prompt')?.value.trim() || '';
     if (!rawInput) return alert('どんな背景にするかプロンプトを入力してください');
