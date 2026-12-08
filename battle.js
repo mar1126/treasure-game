@@ -498,6 +498,7 @@ function updateBattleBarsOnly() {
 }
 
 function tickBattleLoop() {
+  if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
   const now = Date.now();
   const dt = Math.min(0.25, (now - lastTickAt) / 1000);
   lastTickAt = now;
@@ -572,6 +573,7 @@ function startBattleLoop() {
 
 function startBattle(ev) {
   if (ev && ev.cancelable) ev.preventDefault();
+  if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
   if (state.inBattle) return;
 
   const hasMember = Array.isArray(party) && party.some(val =>

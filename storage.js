@@ -10,94 +10,249 @@ if (typeof tabChannel === 'undefined') {
   var tabChannel = null;
 }
 if (typeof tabInstanceId === 'undefined' || !tabInstanceId) {
-  var tabInstanceId = sessionStorage.getItem('ff_tab_instance_id');
-  if (!tabInstanceId) {
-    tabInstanceId = 'TAB-' + Math.random().toString(36).slice(2, 8);
-    sessionStorage.setItem('ff_tab_instance_id', tabInstanceId);
-  }
+  var tabInstanceId = 'TAB-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
 let isReadOnlyTab = false;
 let multiTabDetected = false;
 let multiTabConflictCount = 0;
+let hasTabLock = false;
+let releaseTabLockFn = null;
+let tabLockInitPromise = null;
+let cloudLoadStarted = false;
 
-function claimActiveTabSession() {
-  multiTabDetected = false;
-  multiTabConflictCount = 0;
+function isGameTabBlocked() {
+  if (window.self !== window.top) return false;
+  return Boolean(isReadOnlyTab || multiTabDetected);
+}
+window.isGameTabBlocked = isGameTabBlocked;
+
+function releaseTabLock() {
+  hasTabLock = false;
+  if (typeof releaseTabLockFn === 'function') {
+    try { releaseTabLockFn(); } catch (e) {}
+    releaseTabLockFn = null;
+  }
   try {
-    localStorage.setItem('ff_active_tab_session', JSON.stringify({ id: tabInstanceId, at: Date.now(), active: true }));
-    if (tabChannel) {
-      tabChannel.postMessage({ type: 'TAB_CLAIMED', senderId: tabInstanceId });
+    const raw = localStorage.getItem('ff_active_tab_session');
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && data.id === tabInstanceId) {
+        localStorage.removeItem('ff_active_tab_session');
+      }
     }
   } catch (e) {}
-  const overlay = document.getElementById('multi-tab-overlay');
-  if (overlay) overlay.remove();
-  showToast('このタブでプレイを再開しました');
+}
+
+function claimActiveTabSession() {
+  if (window.self !== window.top) return;
+  initTabSyncChannel();
+  try {
+    if (tabChannel) {
+      tabChannel.postMessage({ type: 'FORCE_TAKEOVER', senderId: tabInstanceId });
+    }
+    localStorage.setItem('ff_tab_takeover_req', JSON.stringify({ targetId: tabInstanceId, at: Date.now() }));
+  } catch (e) {}
+  setTimeout(() => {
+    try {
+      localStorage.removeItem('ff_active_tab_session');
+    } catch (e) {}
+    location.reload();
+  }, 260);
 }
 window.claimActiveTabSession = claimActiveTabSession;
 
 function checkMultiTabConflict() {
   if (window.self !== window.top) return false;
+  if (isGameTabBlocked()) return true;
   try {
     const key = 'ff_active_tab_session';
     const now = Date.now();
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 5000) {
-        showMultiTabErrorOverlay();
+      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 6000) {
+        showMultiTabErrorOverlay('duplicate');
         return true;
       }
     }
-    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: document.visibilityState !== 'hidden' }));
+    if (hasTabLock) {
+      localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: true }));
+    }
   } catch (e) {}
   return false;
 }
 
-function showMultiTabErrorOverlay() {
+function showMultiTabErrorOverlay(reason = 'duplicate') {
   if (window.self !== window.top) return;
-  if (document.getElementById('multi-tab-overlay')) return;
   multiTabDetected = true;
-  const overlay = document.createElement('div');
-  overlay.id = 'multi-tab-overlay';
-  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px;text-align:center;font-family:sans-serif;';
-  overlay.innerHTML = `
-    <div style="font-size:42px;margin-bottom:12px;">⚠️</div>
-    <div style="font-size:18px;font-weight:bold;margin-bottom:8px;color:#f87171;">複数のタブで開かれています</div>
-    <div style="font-size:13px;color:#cbd5e1;max-width:320px;line-height:1.5;margin-bottom:20px;">
-      セーブデータの破損を防ぐため、1つのタブでのみ操作を推奨しています。<br>このタブでプレイを続ける場合は下のボタンを押してください。
-    </div>
-    <button onclick="claimActiveTabSession()" style="padding:10px 22px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(2,132,199,0.4);">このタブでプレイを続ける</button>
-  `;
-  document.body && document.body.appendChild(overlay);
+  isReadOnlyTab = true;
+  releaseTabLock();
+  if (typeof autoSaveTimer !== 'undefined' && autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+    autoSaveTimer = null;
+  }
+
+  const isTakenOver = reason === 'taken_over';
+  const titleText = isTakenOver ? '別のタブにプレイが切り替わりました' : '複数のタブでは開けません';
+  const bodyText = isTakenOver
+    ? '別のタブでゲームが再開されたため、データ破損防止のためにこのタブを停止しました。<br>このタブは閉じても問題ありません。'
+    : 'セーブデータの破損や進行バグを防ぐため、同時に複数のタブでプレイすることはできません。<br>元のタブを閉じてから再読み込みしてください。';
+
+  const renderOverlay = () => {
+    let overlay = document.getElementById('multi-tab-overlay');
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.id = 'multi-tab-overlay';
+      overlay.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.95);z-index:999999;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;padding:20px;text-align:center;font-family:sans-serif;';
+      document.body && document.body.appendChild(overlay);
+    }
+    overlay.innerHTML = `
+      <div style="font-size:42px;margin-bottom:12px;">⚠️</div>
+      <div style="font-size:18px;font-weight:bold;margin-bottom:8px;color:#f87171;">${titleText}</div>
+      <div style="font-size:13px;color:#cbd5e1;max-width:320px;line-height:1.55;margin-bottom:20px;">
+        ${bodyText}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:280px;">
+        <button onclick="location.reload()" style="padding:11px 16px;border-radius:10px;border:none;background:#0284c7;color:#fff;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(2,132,199,0.4);">再読み込みして確認</button>
+        ${isTakenOver ? '' : '<button onclick="claimActiveTabSession()" style="padding:9px 14px;border-radius:10px;border:1px solid #475569;background:rgba(30,41,59,0.9);color:#e2e8f0;font-size:12px;font-weight:bold;cursor:pointer;">他のタブを停止してこのタブに切り替える</button>'}
+      </div>
+    `;
+  };
+
+  if (document.body) {
+    renderOverlay();
+  } else {
+    window.addEventListener('DOMContentLoaded', renderOverlay, { once: true });
+  }
+}
+
+function tryAcquireWebLock() {
+  return new Promise(resolve => {
+    if (!navigator || !navigator.locks || typeof navigator.locks.request !== 'function') {
+      resolve('unsupported');
+      return;
+    }
+    let settled = false;
+    navigator.locks.request('ff_game_single_tab_lock', { ifAvailable: true }, lock => {
+      if (!lock) {
+        if (!settled) { settled = true; resolve('busy'); }
+        return;
+      }
+      hasTabLock = true;
+      if (!settled) { settled = true; resolve('acquired'); }
+      return new Promise(unlock => {
+        releaseTabLockFn = unlock;
+      });
+    }).catch(() => {
+      if (!settled) { settled = true; resolve('unsupported'); }
+    });
+  });
+}
+
+function pingOtherTabs(timeoutMs = 150) {
+  return new Promise(resolve => {
+    if (!tabChannel) { resolve(false); return; }
+    let answered = false;
+    const onMsg = (ev) => {
+      const d = ev.data;
+      if (d && d.type === 'PONG_TAB' && d.senderId !== tabInstanceId) {
+        answered = true;
+        cleanup();
+        resolve(true);
+      }
+    };
+    const cleanup = () => {
+      if (tabChannel) tabChannel.removeEventListener('message', onMsg);
+    };
+    tabChannel.addEventListener('message', onMsg);
+    try {
+      tabChannel.postMessage({ type: 'PING_TAB', senderId: tabInstanceId });
+    } catch (e) {}
+    setTimeout(() => {
+      if (!answered) {
+        cleanup();
+        resolve(false);
+      }
+    }, timeoutMs);
+  });
+}
+
+function ensureSingleTabLock() {
+  if (window.self !== window.top) return Promise.resolve(true);
+  if (isGameTabBlocked()) return Promise.resolve(false);
+  if (tabLockInitPromise) return tabLockInitPromise;
+
+  tabLockInitPromise = (async () => {
+    initTabSyncChannel();
+
+    const lockRes1 = await tryAcquireWebLock();
+    if (lockRes1 === 'acquired') {
+      const pong = await pingOtherTabs(120);
+      if (pong) {
+        showMultiTabErrorOverlay('duplicate');
+        return false;
+      }
+    } else if (lockRes1 === 'busy') {
+      await new Promise(r => setTimeout(r, 180));
+      const lockRes2 = await tryAcquireWebLock();
+      if (lockRes2 !== 'acquired') {
+        showMultiTabErrorOverlay('duplicate');
+        return false;
+      }
+      const pong2 = await pingOtherTabs(120);
+      if (pong2) {
+        showMultiTabErrorOverlay('duplicate');
+        return false;
+      }
+    } else {
+      const pong = await pingOtherTabs(180);
+      if (pong) {
+        showMultiTabErrorOverlay('duplicate');
+        return false;
+      }
+      try {
+        const raw = localStorage.getItem('ff_active_tab_session');
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && d.id && d.id !== tabInstanceId && d.active && (Date.now() - d.at) < 6000) {
+            showMultiTabErrorOverlay('duplicate');
+            return false;
+          }
+        }
+      } catch (e) {}
+      hasTabLock = true;
+    }
+
+    try {
+      localStorage.setItem('ff_active_tab_session', JSON.stringify({
+        id: tabInstanceId,
+        at: Date.now(),
+        active: true
+      }));
+    } catch (e) {}
+    return true;
+  })();
+
+  return tabLockInitPromise;
 }
 
 setInterval(() => {
   if (window.self !== window.top) return;
-  if (multiTabDetected) return;
+  if (isGameTabBlocked() || !hasTabLock) return;
   try {
     const key = 'ff_active_tab_session';
     const now = Date.now();
-    const isVisible = document.visibilityState !== 'hidden';
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 5000) {
-        if (isVisible) {
-          multiTabConflictCount++;
-          if (multiTabConflictCount >= 2) {
-            showMultiTabErrorOverlay();
-            return;
-          }
-        }
-      } else {
-        multiTabConflictCount = 0;
+      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 6000) {
+        showMultiTabErrorOverlay('taken_over');
+        return;
       }
     }
-    if (isVisible) {
-      localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: true }));
-    }
+    localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: true }));
   } catch (e) {}
-}, 2500);
+}, 2000);
 
 function initTabSyncChannel() {
   if (typeof BroadcastChannel === 'undefined') return;
@@ -106,15 +261,36 @@ function initTabSyncChannel() {
       tabChannel = new BroadcastChannel('ff_tab_sync_channel');
       tabChannel.onmessage = (event) => {
         const data = event.data;
-        if (!data) return;
-        if (data.type === 'SAVE_UPDATED' && data.senderId !== tabInstanceId) {
-          if (data.payload && typeof applySaveData === 'function') {
-            applySaveData(data.payload);
+        if (!data || data.senderId === tabInstanceId) return;
+        if (data.type === 'PING_TAB') {
+          if (hasTabLock && !isGameTabBlocked()) {
+            try {
+              tabChannel.postMessage({ type: 'PONG_TAB', senderId: tabInstanceId });
+            } catch (e) {}
+          }
+        } else if (data.type === 'FORCE_TAKEOVER') {
+          if (!isGameTabBlocked()) {
+            showMultiTabErrorOverlay('taken_over');
           }
         }
       };
     }
   } catch (e) {}
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (window.self !== window.top) return;
+    if (e.key === 'ff_tab_takeover_req' && e.newValue) {
+      try {
+        const req = JSON.parse(e.newValue);
+        if (req && req.targetId && req.targetId !== tabInstanceId && !isGameTabBlocked()) {
+          showMultiTabErrorOverlay('taken_over');
+        }
+      } catch (_) {}
+    }
+  });
+  ensureSingleTabLock();
 }
 
 function getLocalSaveKey() {
@@ -165,12 +341,10 @@ function buildSavePayload() {
 }
 
 function saveToLocalOnly(payload) {
+  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
   try {
     const data = payload || buildSavePayload();
     localStorage.setItem(getLocalSaveKey(), JSON.stringify(data));
-    if (tabChannel) {
-      tabChannel.postMessage({ type: 'SAVE_UPDATED', senderId: tabInstanceId, payload: data });
-    }
   } catch (e) {}
 }
 
@@ -183,6 +357,7 @@ function setSaveBadgeStatus(text, isOk = true) {
 }
 
 async function syncSaveToCloud(force = false) {
+  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
   if (!userId) return;
   const now = Date.now();
   if (!force && now - lastCloudSaveAt < 2000) return;
@@ -213,6 +388,7 @@ async function syncSaveToCloud(force = false) {
 }
 
 function triggerAutoSave(immediateCloud = false) {
+  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
   saveToLocalOnly();
   if (immediateCloud) {
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
@@ -224,6 +400,7 @@ function triggerAutoSave(immediateCloud = false) {
 }
 
 function applySaveData(d) {
+  if (isGameTabBlocked()) return;
   if (!d || typeof d !== 'object') return;
   if (d.userName) playerName = String(d.userName);
   if (typeof d.gold === 'number') gold = d.gold;
@@ -358,6 +535,11 @@ function closeOfflineBonusModal() {
 }
 
 async function initCloudLoad() {
+  if (cloudLoadStarted || isGameTabBlocked()) return;
+  cloudLoadStarted = true;
+  const lockOk = await ensureSingleTabLock();
+  if (!lockOk || isGameTabBlocked()) return;
+
   let localData = null;
   try {
     const raw = localStorage.getItem(getLocalSaveKey());
@@ -387,6 +569,7 @@ window.loadFromCloudById = loadFromCloudById;
 window.triggerAutoSave = triggerAutoSave;
 
 async function loadFromCloudById() {
+  if (isGameTabBlocked()) return;
   const inp = document.getElementById('import-id-input');
   if (!inp) return;
   const targetId = inp.value.trim();
@@ -408,20 +591,34 @@ async function loadFromCloudById() {
   }
 }
 
+window.addEventListener('pagehide', () => {
+  if (hasTabLock && !isGameTabBlocked()) {
+    saveToLocalOnly();
+    releaseTabLock();
+  }
+});
+
 window.addEventListener('beforeunload', () => {
-  saveToLocalOnly();
+  if (hasTabLock && !isGameTabBlocked()) {
+    saveToLocalOnly();
+    releaseTabLock();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    triggerAutoSave(true);
+    if (hasTabLock && !isGameTabBlocked()) {
+      triggerAutoSave(true);
+    }
   }
 });
 
 // 15秒ごとの定期オートセーブタイマー
 if (!window._autoSaveIntervalTimer) {
   window._autoSaveIntervalTimer = setInterval(() => {
-    triggerAutoSave(false);
+    if (hasTabLock && !isGameTabBlocked()) {
+      triggerAutoSave(false);
+    }
   }, 15000);
 }
 

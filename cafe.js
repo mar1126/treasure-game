@@ -21,6 +21,7 @@ window.calcCafeIncome = getCafeIncome;
 
 if (!window._tavernIncomeTimer) {
   window._tavernIncomeTimer = setInterval(() => {
+    if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
     const inc = getCafeIncome();
     if (inc > 0 && typeof gold !== 'undefined') {
       gold += inc;
