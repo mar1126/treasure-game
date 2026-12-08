@@ -21,7 +21,7 @@ export async function onRequestPost(context) {
           ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
           : type === 'stamp'
           ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
-          : "You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game monster sprites. Output ONLY a comma-separated list of concrete English visual tags for pixel art character design (max 60 words, no sentences).";
+          : "You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game monster sprites. Describe ONLY the single character itself. Do NOT include any background, ground, floor, shadow, or surrounding objects. Output ONLY a comma-separated list of concrete English visual tags (max 50 words, no sentences).";
 
         const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''}`;
 
@@ -50,7 +50,7 @@ export async function onRequestPost(context) {
     } else if (type === 'stamp') {
       finalPrompt = `masterpiece, best quality, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background, absolutely NO ground shadow, NO shadow underneath`;
     } else {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, crisp pixel edges, dark distinct outline, solid pure white background, isolated on white, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character, floating in center`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, single character only, centered, isolated on solid pure white background, completely blank white background, absolutely NO background, NO scenery, NO objects, NO props, NO ground, NO floor, NO platform, NO shadow, NO ground shadow, NO drop shadow, NO pedestal, crisp pixel edges, dark distinct outline, cutout character`;
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {

@@ -25,7 +25,7 @@ export async function onRequestPost(context) {
     let negativePrompt = 'shadow, ground, floor, platform, pedestal, earth, grass, dirt, gradient background, drop shadow, vignette, framing, multiple characters, 3d render, realistic photo';
     if (type === 'monster') {
       const subjectAndDetails = translatedTags || [fallbackSpecies, prompt].filter(Boolean).join(', ');
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d game character sprite of ${subjectAndDetails}, crisp pixel art edges, vibrant colors, solid pure white background, isolated on white, single character, centered, absolutely NO ground shadow, NO shadow underneath, NO floor, NO ground, completely flat lighting, cutout character`;
+      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d game character sprite of ${subjectAndDetails}, single character only, centered, isolated on solid pure white background, completely blank white background, absolutely NO background, NO scenery, NO objects, NO props, NO ground, NO floor, NO platform, NO shadow, NO ground shadow, NO drop shadow, NO pedestal, crisp pixel edges, cutout character sprite`;
     } else if (type === 'bg') {
       const bgDetails = translatedTags || prompt;
       finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${bgDetails}, vibrant colors, detailed digital painting, no text`;
@@ -108,7 +108,7 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
     ? 'You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text).'
     : type === 'stamp'
     ? 'You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Based on the given monster species and pose/expression, output ONLY a comma-separated list of concrete English visual tags describing that specific creature in a cute expressive sticker pose (max 60 words, no sentences).'
-    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game character sprites. You MUST preserve the exact base creature type of the given Monster Species (for example: Slime must be a round gel slime blob, Wolf must be a wolf, Goblin must be a goblin—never turn it into a generic lizard unless the species is a lizard/dragon) and apply the user customization prompt to its outfit, color, accessories, or pose. Output ONLY a comma-separated list of concrete English visual tags (max 60 words, no sentences).';
+    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game character sprites. You MUST preserve the exact base creature type of the given Monster Species and describe ONLY the single character sprite itself. Do NOT include any background, ground, floor, shadow, scenery, or surrounding objects. Output ONLY a comma-separated list of concrete English visual tags (max 50 words, no sentences).';
 
   const userLines = [];
   if (species && type !== 'bg') userLines.push(`Monster Species: ${species}`);
