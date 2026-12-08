@@ -22,17 +22,17 @@ export async function onRequestPost(context) {
     const fallbackSpecies = species ? (SPECIES_EN_MAP[species] || species) : '';
 
     let finalPrompt = prompt;
-    let negativePrompt = 'shadow, ground, floor, platform, pedestal, earth, grass, dirt, gradient background, drop shadow, vignette, framing, multiple characters, 3d render, realistic photo';
+    let negativePrompt = 'low quality, worst quality, shadow, ground, 3d render, realistic photo, multiple characters';
     if (type === 'monster') {
       const subjectAndDetails = translatedTags || [fallbackSpecies, prompt].filter(Boolean).join(', ');
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art, cute 2d game character sprite of ${subjectAndDetails}, single character only, centered, isolated on solid pure white background, completely blank white background, absolutely NO background, NO scenery, NO objects, NO props, NO ground, NO floor, NO platform, NO shadow, NO ground shadow, NO drop shadow, NO pedestal, crisp pixel edges, cutout character sprite`;
+      finalPrompt = `masterpiece, best quality, 2d game monster illustration, cute anime style, ${subjectAndDetails}, single character, full body, centered, solid white background`;
     } else if (type === 'bg') {
       const bgDetails = translatedTags || prompt;
-      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${bgDetails}, vibrant colors, detailed digital painting, no text`;
+      finalPrompt = `masterpiece, best quality, 2d fantasy game background art, ${bgDetails}, beautiful scenery`;
       negativePrompt = 'characters, people, text, watermark';
     } else if (type === 'stamp') {
       const stampDetails = translatedTags || [fallbackSpecies, prompt].filter(Boolean).join(', ');
-      finalPrompt = `masterpiece, best quality, cute chibi sticker illustration of ${stampDetails}${stampText ? `, text "${stampText}"` : ''}, solid pure white background, thick white outline, absolutely NO ground shadow, NO shadow underneath`;
+      finalPrompt = `masterpiece, best quality, cute chibi sticker, ${stampDetails}${stampText ? `, text "${stampText}"` : ''}, solid white background, thick white border`;
     }
 
     if (!env.AI) {
@@ -105,10 +105,10 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
   if (!apiKey) return '';
 
   const systemInstruction = type === 'bg'
-    ? 'You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text).'
+    ? 'You are an expert Japanese-to-English visual prompt translator for JRPG 2D fantasy background scenery. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
     : type === 'stamp'
-    ? 'You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Based on the given monster species and pose/expression, output ONLY a comma-separated list of concrete English visual tags describing that specific creature in a cute expressive sticker pose (max 60 words, no sentences).'
-    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game character sprites. You MUST preserve the exact base creature type of the given Monster Species and describe ONLY the single character sprite itself. Do NOT include any background, ground, floor, shadow, scenery, or surrounding objects. Output ONLY a comma-separated list of concrete English visual tags (max 50 words, no sentences).';
+    ? 'You are an expert Japanese-to-English visual prompt translator for cute chibi sticker illustrations. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
+    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 2D fantasy game monster art. Output ONLY a concise comma-separated list of English visual tags (max 40 words).';
 
   const userLines = [];
   if (species && type !== 'bg') userLines.push(`Monster Species: ${species}`);

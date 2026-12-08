@@ -18,10 +18,10 @@ export async function onRequestPost(context) {
       try {
         const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
         const systemInstruction = type === 'bg'
-          ? "You are an expert Japanese-to-English visual prompt translator for high quality JRPG 2D fantasy background scenery art. Output ONLY a comma-separated list of concrete English visual tags for landscape, scenery, and environment (max 60 words, no characters, no text)."
+          ? "You are an expert Japanese-to-English visual prompt translator for JRPG 2D fantasy background scenery. Output ONLY a concise comma-separated list of English visual tags (max 40 words)."
           : type === 'stamp'
-          ? "You are an expert Japanese-to-English visual prompt translator for chibi sticker illustrations. Output ONLY a comma-separated list of concrete English visual tags for a cute expressive sticker (max 60 words)."
-          : "You are an expert Japanese-to-English visual prompt translator for Japanese anime style 16-bit retro pixel art game monster sprites. Describe ONLY the single character itself. Do NOT include any background, ground, floor, shadow, or surrounding objects. Output ONLY a comma-separated list of concrete English visual tags (max 50 words, no sentences).";
+          ? "You are an expert Japanese-to-English visual prompt translator for cute chibi sticker illustrations. Output ONLY a concise comma-separated list of English visual tags (max 40 words)."
+          : "You are an expert Japanese-to-English visual prompt translator for Japanese anime style 2D fantasy game monster art. Output ONLY a concise comma-separated list of English visual tags (max 40 words).";
 
         const userPrompt = `Japanese User Prompt: ${rawPrompt}${stampText ? ` (Caption text: ${stampText})` : ''}`;
 
@@ -43,14 +43,14 @@ export async function onRequestPost(context) {
     }
 
     let finalPrompt = '';
-    let negativePrompt = 'shadow, ground, floor, platform, pedestal, earth, grass, dirt, gradient background, drop shadow, vignette, framing, multiple characters, 3d render, realistic photo';
+    let negativePrompt = 'low quality, worst quality, shadow, ground, 3d render, realistic photo, multiple characters';
     if (type === 'bg') {
-      finalPrompt = `masterpiece, best quality, beautiful 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, vibrant colors, detailed digital painting, no text`;
+      finalPrompt = `masterpiece, best quality, 2d fantasy game background art, ${optimizedPrompt || rawPrompt}, beautiful scenery`;
       negativePrompt = 'characters, people, text, watermark';
     } else if (type === 'stamp') {
-      finalPrompt = `masterpiece, best quality, expressive pose, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, thick white outline, solid pure white background, absolutely NO ground shadow, NO shadow underneath`;
+      finalPrompt = `masterpiece, best quality, cute chibi sticker, ${optimizedPrompt || rawPrompt}${stampText ? `, text "${stampText}"` : ''}, solid white background, thick white border`;
     } else {
-      finalPrompt = `masterpiece, best quality, highly detailed, japanese anime style, 16-bit retro pixel art, dot art sprite, cute 2d monster, ${optimizedPrompt || rawPrompt}, single character only, centered, isolated on solid pure white background, completely blank white background, absolutely NO background, NO scenery, NO objects, NO props, NO ground, NO floor, NO platform, NO shadow, NO ground shadow, NO drop shadow, NO pedestal, crisp pixel edges, dark distinct outline, cutout character`;
+      finalPrompt = `masterpiece, best quality, 2d game monster illustration, cute anime style, ${optimizedPrompt || rawPrompt}, single character, full body, centered, solid white background`;
     }
 
     const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
