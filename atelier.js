@@ -214,7 +214,7 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     if (!isDefault) {
       btns += `<button onclick="event.stopPropagation();toggleAssetLock('${kind}','${idPart}',${idx});openAssetPreviewModal('${kind}','${idPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
       if (kind === 'skin' || kind === 'stamp') {
-        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${kind}','${idPart}',${idx})" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">⬜ 白背景（透過なし）にする</button>`;
+        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${kind}','${idPart}',${idx})" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">↺ 誤透過を修復（内部不透明化）</button>`;
       }
       if (kind === 'skin' && isAdminUser()) {
         btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${idPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
@@ -242,7 +242,7 @@ function executeDismantleAsset(kind, idPart, idx) {
 
 async function executeFlattenAsset(kind, idPart, idx) {
   if (isAssetLocked(kind, idPart, idx)) return alert('ロック中のため変更できません');
-  if (!confirm('この画像の背景を白く塗りつぶし（透過なし）に変更しますか？')) return;
+  if (!confirm('キャラクター内部の誤って透過された部分（白目や服など）を修復して不透明に戻しますか？')) return;
 
   let imgUrl = '';
   if (kind === 'skin') {
@@ -254,8 +254,8 @@ async function executeFlattenAsset(kind, idPart, idx) {
   }
   if (!imgUrl) return;
 
-  const flattened = await flattenImageOnWhite(imgUrl);
-  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(flattened, 384, 0.88) : flattened;
+  const restored = await restoreInnerOpacity(imgUrl);
+  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(restored, 384, 0.88) : restored;
 
   if (kind === 'skin') {
     speciesSkins[idPart].list[idx] = optimized;
@@ -276,7 +276,7 @@ async function executeFlattenAsset(kind, idPart, idx) {
   closeAssetPreviewModal();
   updateUI();
   triggerAutoSave(true);
-  showToast('画像の背景を白（透過なし）に変更しました！');
+  showToast('透過された内部パーツを修復・不透明化しました！');
 }
 
 function buildSquareAssetCard(kind, idPart, idx, imgUrl, isEquipped) {
@@ -605,6 +605,72 @@ function flattenImageOnWhite(dataUrl) {
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, 0, 0, size, size);
         resolve(canvas.toDataURL('image/jpeg', 0.92));
+      } catch (e) { resolve(dataUrl); }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+function restoreInnerOpacity(dataUrl) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, size, size);
+
+        const imgData = ctx.getImageData(0, 0, size, size);
+        const d = imgData.data;
+        const len = size * size;
+
+        const isOuterBg = new Uint8Array(len);
+        const queue = [];
+
+        // 外周ピクセルから接続する透明背景エリアのみを特定
+        for (let x = 0; x < size; x++) {
+          queue.push(x, (size - 1) * size + x);
+        }
+        for (let y = 0; y < size; y++) {
+          queue.push(y * size, y * size + (size - 1));
+        }
+
+        while (queue.length > 0) {
+          const p = queue.pop();
+          if (isOuterBg[p]) continue;
+          const a = d[p * 4 + 3];
+          if (a >= 220) continue;
+
+          isOuterBg[p] = 1;
+          const x = p % size, y = Math.floor(p / size);
+          if (x > 0) queue.push(p - 1);
+          if (x < size - 1) queue.push(p + 1);
+          if (y > 0) queue.push(p - size);
+          if (y < size - 1) queue.push(p + size);
+        }
+
+        // 外周背景以外で誤って透過（a < 255）された領域を不透明化して修復
+        for (let i = 0; i < len; i++) {
+          if (!isOuterBg[i]) {
+            if (d[i * 4 + 3] < 255) {
+              d[i * 4 + 3] = 255;
+              if (d[i * 4] === 0 && d[i * 4 + 1] === 0 && d[i * 4 + 2] === 0) {
+                d[i * 4] = 255;
+                d[i * 4 + 1] = 255;
+                d[i * 4 + 2] = 255;
+              }
+            }
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
       } catch (e) { resolve(dataUrl); }
     };
     img.onerror = () => resolve(dataUrl);
