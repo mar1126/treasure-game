@@ -213,6 +213,9 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     }
     if (!isDefault) {
       btns += `<button onclick="event.stopPropagation();toggleAssetLock('${kind}','${idPart}',${idx});openAssetPreviewModal('${kind}','${idPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
+      if (kind === 'skin' || kind === 'stamp') {
+        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${kind}','${idPart}',${idx})" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">⬜ 白背景（透過なし）にする</button>`;
+      }
       if (kind === 'skin' && isAdminUser()) {
         btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${idPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
       }
@@ -235,6 +238,45 @@ function executeDismantleAsset(kind, idPart, idx) {
   if (kind === 'skin') dismantleSkin(idPart, idx, true);
   else if (kind === 'bg') dismantleBg(idx, true);
   else if (kind === 'stamp') dismantleStamp(idx, true);
+}
+
+async function executeFlattenAsset(kind, idPart, idx) {
+  if (isAssetLocked(kind, idPart, idx)) return alert('ロック中のため変更できません');
+  if (!confirm('この画像の背景を白く塗りつぶし（透過なし）に変更しますか？')) return;
+
+  let imgUrl = '';
+  if (kind === 'skin') {
+    const spData = speciesSkins[idPart];
+    if (spData && spData.list && spData.list[idx]) imgUrl = spData.list[idx];
+  } else if (kind === 'stamp') {
+    const item = aiStamps[idx];
+    imgUrl = typeof item === 'string' ? item : (item ? item.img : '');
+  }
+  if (!imgUrl) return;
+
+  const flattened = await flattenImageOnWhite(imgUrl);
+  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(flattened, 384, 0.88) : flattened;
+
+  if (kind === 'skin') {
+    speciesSkins[idPart].list[idx] = optimized;
+    if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
+    if (typeof renderParty === 'function') renderParty();
+    if (typeof renderCaptured === 'function') renderCaptured();
+    renderSpeciesGallery();
+  } else if (kind === 'stamp') {
+    if (typeof aiStamps[idx] === 'string') {
+      aiStamps[idx] = optimized;
+    } else if (aiStamps[idx]) {
+      aiStamps[idx].img = optimized;
+    }
+    renderStamps();
+    if (typeof renderChatStampBar === 'function') renderChatStampBar();
+  }
+
+  closeAssetPreviewModal();
+  updateUI();
+  triggerAutoSave(true);
+  showToast('画像の背景を白（透過なし）に変更しました！');
 }
 
 function buildSquareAssetCard(kind, idPart, idx, imgUrl, isEquipped) {
