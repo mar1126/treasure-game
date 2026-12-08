@@ -643,15 +643,17 @@ function removeWhiteBackground(dataUrl) {
         bgG = Math.round(bgG / 4);
         bgB = Math.round(bgB / 4);
 
+        // 外周背景色のみを厳密に特定する判定（描画領域・輪郭線・モンスター内部の白パーツに侵入しない閾値）
         const isNearBg = (r, g, b) => {
           const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-          return chroma <= 16 && r >= 228 && g >= 228 && b >= 228 &&
-                 Math.abs(r - bgR) <= 20 && Math.abs(g - bgG) <= 20 && Math.abs(b - bgB) <= 20;
+          return chroma <= 12 && r >= 235 && g >= 235 && b >= 235 &&
+                 Math.abs(r - bgR) <= 15 && Math.abs(g - bgG) <= 15 && Math.abs(b - bgB) <= 15;
         };
 
         const isBg = new Uint8Array(len);
         const queue = [];
 
+        // 画像の外周（上下左右の端ピクセル）からのみ Flood Fill 探索を開始
         for (let x = 0; x < size; x++) {
           queue.push(x, (size - 1) * size + x);
         }
@@ -673,6 +675,7 @@ function removeWhiteBackground(dataUrl) {
           if (y < size - 1) queue.push(p + size);
         }
 
+        // 外周から連結している「描画されていない背景部分」のみ透明化
         for (let i = 0; i < len; i++) {
           if (isBg[i]) {
             d[i * 4 + 3] = 0;
