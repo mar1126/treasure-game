@@ -43,16 +43,102 @@ function getMonStats(mon) {
   };
 }
 
+const BREED_ELEM_REACTION = {
+  fire:  { fire: 'fire',  water: 'sky',   earth: 'dark',  sky: 'fire',  dark: 'dark',  light: 'light', none: 'fire' },
+  water: { fire: 'earth', water: 'water', earth: 'water', sky: 'sky',   dark: 'dark',  light: 'water', none: 'water' },
+  earth: { fire: 'fire',  water: 'earth', earth: 'earth', sky: 'light', dark: 'dark',  light: 'earth', none: 'earth' },
+  sky:   { fire: 'light', water: 'water', earth: 'dark',  sky: 'sky',   dark: 'sky',   light: 'sky',   none: 'sky' },
+  dark:  { fire: 'fire',  water: 'dark',  earth: 'dark',  sky: 'dark',  dark: 'dark',  light: 'light', none: 'dark' },
+  light: { fire: 'fire',  water: 'water', earth: 'light', sky: 'light', dark: 'dark',  light: 'light', none: 'light' },
+  none:  { fire: 'fire',  water: 'water', earth: 'earth', sky: 'sky',   dark: 'dark',  light: 'light', none: 'none' }
+};
+
+function resolveBreedCandidate(spA, idxA, spB, idxB, plusSum) {
+  const list = (typeof ALL_MONSTER_SPECIES !== 'undefined' && Array.isArray(ALL_MONSTER_SPECIES))
+    ? ALL_MONSTER_SPECIES
+    : [];
+  if (list.length === 0) return { pool: [], chosenIdx: 0 };
+
+  const stageA = Number(spA?.stage) || 1;
+  const stageB = Number(spB?.stage) || 1;
+  const elemA = spA?.elem || 'none';
+  const elemB = spB?.elem || 'none';
+
+  let baseStage;
+  if (stageA < stageB) {
+    baseStage = Math.ceil((stageA + stageB * 1.35) / 2.35);
+  } else if (stageA > stageB) {
+    baseStage = Math.floor((stageA * 2 + stageB) / 3);
+  } else {
+    const rankUp = ((idxA * 3 + idxB * 5 + plusSum) % 4 === 0) ? 1 : 0;
+    baseStage = stageA + rankUp;
+  }
+  const plusBoost = plusSum >= 6 ? 1 : 0;
+  const targetStage = Math.min(10, Math.max(1, baseStage + plusBoost));
+
+  const reactionRow = BREED_ELEM_REACTION[elemA] || BREED_ELEM_REACTION.none;
+  const targetElem = reactionRow[elemB] || elemA || 'none';
+
+  const others = list.filter(s => s.name !== spA.name && s.name !== spB.name);
+  const candidateMap = new Map();
+  const addCandidates = (arr) => {
+    arr.forEach(s => {
+      if (!candidateMap.has(s.name)) candidateMap.set(s.name, s);
+    });
+  };
+
+  addCandidates(others.filter(s => s.stage === targetStage && s.elem === targetElem));
+  if (candidateMap.size < 6) {
+    addCandidates(others.filter(s => Math.abs(s.stage - targetStage) <= 1 && s.elem === targetElem));
+  }
+  if (candidateMap.size < 6) {
+    addCandidates(others.filter(s => s.stage === targetStage && (s.elem === elemA || s.elem === elemB)));
+  }
+  if (candidateMap.size < 6) {
+    addCandidates(others.filter(s => s.stage === targetStage));
+  }
+  if (candidateMap.size < 4) {
+    addCandidates(others.filter(s => Math.abs(s.stage - targetStage) <= 1));
+  }
+  if (candidateMap.size === 0) {
+    addCandidates(others);
+  }
+
+  const pool = Array.from(candidateMap.values());
+  if (pool.length === 0) return { pool: [spA], chosenIdx: 0 };
+
+  const seed = (idxA * 37 + idxB * 19 + stageA * 11 + stageB * 5 + plusSum * 3) >>> 0;
+  const chosenIdx = seed % pool.length;
+  return { pool, chosenIdx };
+}
+
 function getBreedChildSpeciesName(monA, monB) {
   if (!monA || !monB) return 'スライム';
   if (monA.name === monB.name) return monA.name;
-  const spA = typeof getSpeciesData === 'function' ? getSpeciesData(monA.name) : { elem: 'none' };
-  const spB = typeof getSpeciesData === 'function' ? getSpeciesData(monB.name) : { elem: 'none' };
-  if (typeof ALL_MONSTER_SPECIES !== 'undefined' && Array.isArray(ALL_MONSTER_SPECIES)) {
-    const hybrid = ALL_MONSTER_SPECIES.find(s => s.name !== monA.name && s.name !== monB.name && (s.elem === spA.elem || s.elem === spB.elem));
-    if (hybrid) return hybrid.name;
+  if (typeof ALL_MONSTER_SPECIES === 'undefined' || !Array.isArray(ALL_MONSTER_SPECIES) || ALL_MONSTER_SPECIES.length === 0) {
+    return monA.name;
   }
-  return monA.name;
+
+  const idxA = ALL_MONSTER_SPECIES.findIndex(s => s.name === monA.name);
+  const idxB = ALL_MONSTER_SPECIES.findIndex(s => s.name === monB.name);
+  const safeIdxA = idxA >= 0 ? idxA : 0;
+  const safeIdxB = idxB >= 0 ? idxB : 0;
+  const spA = ALL_MONSTER_SPECIES[safeIdxA];
+  const spB = ALL_MONSTER_SPECIES[safeIdxB];
+  const plusSum = (Number(monA.plus) || 0) + (Number(monB.plus) || 0);
+
+  const forward = resolveBreedCandidate(spA, safeIdxA, spB, safeIdxB, plusSum);
+  let picked = forward.pool[forward.chosenIdx];
+
+  if (safeIdxA !== safeIdxB && forward.pool.length > 1) {
+    const reverse = resolveBreedCandidate(spB, safeIdxB, spA, safeIdxA, plusSum);
+    const revPicked = reverse.pool[reverse.chosenIdx];
+    if (picked && revPicked && picked.name === revPicked.name && safeIdxA > safeIdxB) {
+      picked = forward.pool[(forward.chosenIdx + 1) % forward.pool.length];
+    }
+  }
+
+  return picked ? picked.name : monA.name;
 }
 
 function getBreedCost(monA, monB) {
@@ -234,15 +320,15 @@ function renderBreedConfirmModal() {
   }).join('');
 
   body.innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 30px 1fr 24px 1fr;align-items:center;text-align:center;gap:4px;margin-bottom:10px;">
+    <div style="display:grid;grid-template-columns:1fr 30px 1fr 24px 1fr;align-items:center;text-align:center;gap:4px;margin-bottom:4px;">
       <div style="border:1px solid #cfd8dc;border-radius:10px;padding:6px;background:#f8fdff;">
-        <div style="font-size:10px;color:#0288d1;font-weight:bold;">親1</div>
+        <div style="font-size:10px;color:#0288d1;font-weight:bold;">親1（血統）</div>
         <div style="margin:4px 0;">${renderSprite(getMonsterVisual(monA), 42, '8px')}</div>
         <div style="font-size:10px;font-weight:bold;">Lv.${stA.lv}</div>
       </div>
       <button onclick="swapBreedParents()" style="width:28px;height:28px;border-radius:50%;border:1px solid #ffb74d;background:#fff8e1;color:#e65100;font-weight:bold;cursor:pointer;">⇄</button>
       <div style="border:1px solid #cfd8dc;border-radius:10px;padding:6px;background:#f8fdff;">
-        <div style="font-size:10px;color:#ff7043;font-weight:bold;">親2</div>
+        <div style="font-size:10px;color:#ff7043;font-weight:bold;">親2（相手）</div>
         <div style="margin:4px 0;">${renderSprite(getMonsterVisual(monB), 42, '8px')}</div>
         <div style="font-size:10px;font-weight:bold;">Lv.${stB.lv}</div>
       </div>
@@ -253,6 +339,7 @@ function renderBreedConfirmModal() {
         <div style="font-size:10px;font-weight:bold;">上限Lv.${newMaxLv}</div>
       </div>
     </div>
+    <div style="font-size:10px;color:#64748b;text-align:center;margin-bottom:8px;">※⇄で親1(血統)と親2(相手)を入れ替えると配合結果が変わります</div>
 
     <div style="font-size:11px;font-weight:bold;color:#546e7a;margin-bottom:4px;">継承ボーナス値</div>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;border:1.5px solid #ffb74d;background:#fffdf7;border-radius:8px;padding:6px;text-align:center;margin-bottom:10px;">
