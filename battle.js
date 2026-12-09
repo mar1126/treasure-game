@@ -259,6 +259,19 @@ function showBattleBanner(msg, duration = 1800) {
   el.style.display = 'block';
   setTimeout(() => { el.style.display = 'none'; }, duration);
 }
+
+function updateBattleActionBar(side, text, isSkill = false) {
+  const el = document.getElementById(side === 'enemy' ? 'battle-log-enemy' : 'battle-log-ally');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('skill-flash', Boolean(isSkill));
+}
+
+function resetBattleActionBar() {
+  updateBattleActionBar('ally', '味方：待機中', false);
+  updateBattleActionBar('enemy', '敵：待機中', false);
+}
+
 function performAllyTurn(slotIdx) {
   const unit = battleAllies[slotIdx];
   if (!unit || unit.hp <= 0) return;
@@ -268,11 +281,23 @@ function performAllyTurn(slotIdx) {
 
   triggerUnitMotion(`ally-slot-${slotIdx}`, 'atk-motion');
 
-  const skill = typeof getMonsterSkill === 'function' ? getMonsterSkill(unit.skillId) : null;
-  const useSkill = skill && skill.type !== 'passive' && Math.random() < (skill.chance || 0.25);
+  const skillIds = (unit.monRef && Array.isArray(unit.monRef.skills) && unit.monRef.skills.length > 0)
+    ? unit.monRef.skills
+    : [unit.skillId || 'tackle'];
 
-  if (useSkill && skill.type === 'heal') {
+  let skill = null;
+  let useSkill = false;
+  if (typeof rollOneBattleSkill === 'function') {
+    skill = rollOneBattleSkill(skillIds, 0);
+    useSkill = Boolean(skill);
+  } else if (typeof getMonsterSkill === 'function') {
+    skill = getMonsterSkill(unit.skillId);
+    useSkill = Boolean(skill && skill.type !== 'passive' && Math.random() < (skill.chance || 0.25));
+  }
+
+  if (useSkill && skill && skill.type === 'heal') {
     const healVal = Math.max(1, Math.floor(unit.maxHp * (skill.power || 0.2)));
+    updateBattleActionBar('ally', `${unit.name}の${skill.name}！`, true);
     triggerScreenFlash('rgba(105, 240, 174, 0.45)', false);
     battleAllies.forEach((a, idx) => {
       if (a && a.hp > 0) {
@@ -289,12 +314,20 @@ function performAllyTurn(slotIdx) {
     baseAtk = Math.floor(baseAtk * (skill.atkMul || 1.15));
   }
 
-  const targets = (useSkill && skill.type === 'aoe')
+  const isAoe = Boolean(useSkill && skill && (skill.aoe || skill.type === 'aoe'));
+  const targets = isAoe
     ? livingEnemies
     : [livingEnemies[Math.floor(Math.random() * livingEnemies.length)]];
 
-  const atkElem = unit.elem || 'none';
-  if (useSkill && skill.type === 'aoe') {
+  const atkElem = (useSkill && skill && skill.elem) ? skill.elem : (unit.elem || 'none');
+
+  if (useSkill && skill) {
+    updateBattleActionBar('ally', `${unit.name}の${skill.name}！`, true);
+  } else {
+    updateBattleActionBar('ally', `${unit.name}の攻撃！`, false);
+  }
+
+  if (isAoe) {
     const flashColor = atkElem === 'fire' ? 'rgba(255,87,34,0.55)'
       : (atkElem === 'water' ? 'rgba(41,182,246,0.55)'
       : (atkElem === 'wind' || atkElem === 'sky' ? 'rgba(255,238,88,0.55)'
@@ -302,26 +335,39 @@ function performAllyTurn(slotIdx) {
     triggerScreenFlash(flashColor, true);
   }
 
+  let totalDealt = 0;
   targets.forEach(({ e, i }) => {
     let dmg = Math.floor(baseAtk * (0.9 + Math.random() * 0.25));
     const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, e.elem) : 1.0;
     dmg = Math.floor(dmg * elemMult);
-    if (useSkill) dmg = Math.floor(dmg * (skill.power || 1.45));
+    if (useSkill && skill) dmg = Math.floor(dmg * (skill.mult || skill.power || 1.45));
     dmg = Math.max(1, dmg);
+    totalDealt += dmg;
 
     e.hp = Math.max(0, e.hp - dmg);
     triggerUnitMotion(`enemy-slot-${i}`, 'hit-motion');
     spawnHitEffect(`enemy-slot-${i}`, atkElem, useSkill);
 
     const isCrit = useSkill || elemMult > 1;
-    const label = useSkill ? `${dmg} ★${skill.name}!` : (elemMult > 1 ? `${dmg} WEAK!` : `${dmg}`);
+    const label = useSkill && skill ? `${dmg} ★${skill.name}!` : (elemMult > 1 ? `${dmg} WEAK!` : `${dmg}`);
     spawnDamagePopup(`enemy-slot-${i}`, label, isCrit ? 'crit' : '');
   });
+
+  if (useSkill && skill && skill.drain && totalDealt > 0 && unit.hp > 0) {
+    const drainHeal = Math.max(1, Math.floor(totalDealt * skill.drain));
+    unit.hp = Math.min(unit.maxHp, unit.hp + drainHeal);
+    spawnHealEffect(`ally-slot-${slotIdx}`);
+    spawnDamagePopup(`ally-slot-${slotIdx}`, `+${drainHeal}`, 'crit');
+  }
 }
 
 function performTankTurn() {
   const livingEnemies = (state.enemies || []).map((e, i) => ({ e, i })).filter(x => x.e && x.e.hp > 0);
   if (livingEnemies.length === 0) return;
+
+  const tankSpec = typeof getTankSpec === 'function' ? getTankSpec(landTankTier) : null;
+  const tankName = tankSpec ? tankSpec.name : '戦車';
+  updateBattleActionBar('ally', `${tankName}の砲撃！`, true);
 
   const tankAtk = typeof getTankSupportAtk === 'function' ? getTankSupportAtk() : 25;
   triggerScreenFlash('rgba(255, 167, 38, 0.58)', true);
@@ -344,13 +390,28 @@ function performEnemyTurn(enemyIdx) {
 
   triggerUnitMotion(`enemy-slot-${enemyIdx}`, 'atk-motion');
   const target = livingAllies[Math.floor(Math.random() * livingAllies.length)];
-  const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(enemy.elem, target.a.elem) : 1.0;
-  const dmg = Math.max(1, Math.floor(enemy.atk * (0.85 + Math.random() * 0.25) * elemMult));
+
+  const sp = typeof getSpeciesData === 'function' ? getSpeciesData(enemy.rawName || enemy.name) : null;
+  const innateSkillId = sp && sp.innateSkill ? sp.innateSkill : null;
+  const enemySkill = (innateSkillId && typeof getSkillById === 'function' && Math.random() < 0.22)
+    ? getSkillById(innateSkillId)
+    : null;
+
+  if (enemySkill) {
+    updateBattleActionBar('enemy', `${enemy.name}の${enemySkill.name}！`, true);
+  } else {
+    updateBattleActionBar('enemy', `${enemy.name}の攻撃！`, false);
+  }
+
+  const atkElem = (enemySkill && enemySkill.elem) ? enemySkill.elem : (enemy.elem || 'none');
+  const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, target.a.elem) : 1.0;
+  const skillMul = enemySkill ? 1.15 : 1.0;
+  const dmg = Math.max(1, Math.floor(enemy.atk * (0.85 + Math.random() * 0.25) * elemMult * skillMul));
 
   target.a.hp = Math.max(0, target.a.hp - dmg);
   triggerUnitMotion(`ally-slot-${target.i}`, 'hit-motion');
-  spawnHitEffect(`ally-slot-${target.i}`, enemy.elem || 'none', false);
-  spawnDamagePopup(`ally-slot-${target.i}`, `-${dmg}`, 'ally-dmg');
+  spawnHitEffect(`ally-slot-${target.i}`, atkElem, Boolean(enemySkill));
+  spawnDamagePopup(`ally-slot-${target.i}`, enemySkill ? `-${dmg} ★${enemySkill.name}` : `-${dmg}`, 'ally-dmg');
 }
 
 function handleWaveCleared() {
@@ -446,6 +507,7 @@ function handleWaveCleared() {
     state.enemies = [];
     if (waveStopMode || !autoActive) {
       state.inBattle = false;
+      resetBattleActionBar();
       if (typeof resetBattleAllies === 'function') resetBattleAllies();
       if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
       showToast('階層クリア！');
@@ -555,6 +617,7 @@ function tickBattleLoop() {
     state.inBattle = false;
     state.wave = 1;
     state.enemies = [];
+    resetBattleActionBar();
     if (typeof resetBattleAllies === 'function') resetBattleAllies();
     if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
     if (typeof updateUI === 'function') updateUI();
@@ -594,6 +657,8 @@ function startBattle(ev) {
   state.inBattle = true;
   state.wave = 1;
   state.enemies = [];
+  updateBattleActionBar('ally', '味方：戦闘開始！', false);
+  updateBattleActionBar('enemy', '敵：戦闘開始！', false);
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
@@ -606,6 +671,7 @@ function retreatBattle(ev) {
   state.inBattle = false;
   state.wave = 1;
   state.enemies = [];
+  resetBattleActionBar();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
