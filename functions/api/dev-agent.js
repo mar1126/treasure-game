@@ -12,6 +12,8 @@ export async function onRequestPost(context) {
       instruction,
       targetFiles,
       selectedModel,
+      thinkingLevel,
+      cachedFiles,
       chatHistory,
       images,
       attachments,

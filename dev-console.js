@@ -4,6 +4,9 @@ let devChatHistory = [];
 let devAttachments = [];
 let devRepoFileList = [];
 let devSelectedFileKeys = new Set();
+let devCachedFiles = [];
+let devCacheLoadedAt = 0;
+let devAutoSelectSuggested = true;
 const DEV_ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 function isDevAdminUser() {
@@ -235,13 +238,92 @@ function renderDevRepoFileChips() {
 
   box.innerHTML = devRepoFileList.map(f => {
     const active = devSelectedFileKeys.has(f.key);
+    const isCached = devCachedFiles.some(cf => (cf.repo + ':' + cf.path) === f.key);
     const shortLabel = f.isMain ? f.path : `[サーバー] ${f.path}`;
     const bg = active ? '#0284c7' : '#0f172a';
-    const border = active ? '#38bdf8' : '#334155';
+    const border = active ? '#38bdf8' : (isCached ? '#15803d' : '#334155');
     const color = active ? '#ffffff' : '#cbd5e1';
     return `<button type="button" onclick="toggleDevTargetFile('${escHtml(f.key)}')" style="background:${bg};color:${color};border:1px solid ${border};border-radius:6px;padding:3px 7px;font-size:10px;font-family:monospace;cursor:pointer;white-space:nowrap;">${active ? '✓ ' : ''}${escHtml(shortLabel)}</button>`;
   }).join('');
+  updateDevCacheBadge();
 }
+
+function updateDevCacheBadge() {
+  const badge = document.getElementById('dev-cache-badge');
+  const clearBtn = document.getElementById('dev-cache-clear-btn');
+  if (badge) {
+    if (devCachedFiles.length > 0) {
+      const t = devCacheLoadedAt ? new Date(devCacheLoadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      badge.textContent = `📦 ${devCachedFiles.length}件キャッシュ済 (${t}・GitHub通信0秒)`;
+      badge.style.color = '#4ade80';
+    } else {
+      badge.textContent = '未読込（初回実行時または「📥 先読み」で保存）';
+      badge.style.color = '#94a3b8';
+    }
+  }
+  if (clearBtn) {
+    clearBtn.style.display = devCachedFiles.length > 0 ? 'inline-block' : 'none';
+  }
+}
+
+function mergeIntoDevCache(files) {
+  if (!Array.isArray(files) || files.length === 0) return;
+  const map = new Map();
+  devCachedFiles.forEach(f => {
+    if (f && f.path) map.set(`${f.repo || ''}:${f.path}`, f);
+  });
+  files.forEach(f => {
+    if (f && f.path && typeof f.content === 'string') {
+      map.set(`${f.repo || ''}:${f.path}`, { repo: f.repo, path: f.path, content: f.content });
+    }
+  });
+  devCachedFiles = Array.from(map.values());
+  devCacheLoadedAt = Date.now();
+  renderDevRepoFileChips();
+}
+
+function clearDevRepoCache() {
+  devCachedFiles = [];
+  devCacheLoadedAt = 0;
+  renderDevRepoFileChips();
+  const statusEl = document.getElementById('dev-status-box');
+  if (statusEl) statusEl.textContent = '🗑️ ブラウザ内のファイルキャッシュをクリアしました。';
+}
+
+async function preloadDevRepoCache() {
+  if (!isDevAdminUser()) return alert('管理者権限がありません。');
+  const btn = document.getElementById('dev-preload-btn');
+  const statusEl = document.getElementById('dev-status-box');
+  const targetFiles = Array.from(devSelectedFileKeys);
+  const loadingText = targetFiles.length > 0
+    ? `📥 指定${targetFiles.length}ファイルを先読みキャッシュ中...`
+    : '📥 全リポジトリのファイルを先読みキャッシュ中...';
+  if (btn) btn.disabled = true;
+  if (statusEl) statusEl.textContent = loadingText;
+  try {
+    const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const data = await fetchDevAgentWithRetry({
+      action: 'fetch_cache',
+      targetFiles,
+      userId: currentUid
+    }, statusEl, loadingText);
+    if (Array.isArray(data.files)) {
+      mergeIntoDevCache(data.files);
+    }
+    if (statusEl) {
+      statusEl.textContent = `✅ ${data.files ? data.files.length : 0}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
+    }
+  } catch (e) {
+    if (statusEl) statusEl.textContent = '❌ 先読みエラー: ' + e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function toggleDevAutoSelectSuggested(chk) {
+  devAutoSelectSuggested = Boolean(chk && chk.checked);
+}
+
 function openDevConsoleModal() {
   if (!isDevAdminUser()) {
     alert('管理者権限がありません。');
@@ -271,23 +353,42 @@ function openDevConsoleModal() {
             <div style="font-size:10.5px;font-weight:bold;color:#e2e8f0;">
               📂 読込ファイル指定: <span id="dev-target-count" style="font-weight:normal;color:#94a3b8;">読込中...</span>
             </div>
-            <div style="display:flex;gap:4px;">
+            <div style="display:flex;gap:4px;align-items:center;">
+              <button id="dev-preload-btn" type="button" onclick="preloadDevRepoCache()" style="background:#065f46;color:#ecfdf5;border:1px solid #10b981;border-radius:5px;padding:2px 7px;font-size:9.5px;font-weight:bold;cursor:pointer;">📥 先読み</button>
               <button type="button" onclick="clearDevTargetFiles()" style="background:#0f172a;color:#cbd5e1;border:1px solid #475569;border-radius:5px;padding:2px 6px;font-size:9.5px;cursor:pointer;">全解除</button>
               <button type="button" onclick="loadDevRepoFileList(true)" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:5px;padding:2px 6px;font-size:9.5px;cursor:pointer;">🔄</button>
             </div>
           </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px;padding:3px 6px;background:#0f172a;border-radius:6px;border:1px solid #334155;">
+            <span id="dev-cache-badge" style="font-size:9.5px;color:#94a3b8;">未読込（初回実行時または「📥 先読み」で保存）</span>
+            <button id="dev-cache-clear-btn" type="button" onclick="clearDevRepoCache()" style="display:none;background:#1e293b;color:#fca5a5;border:1px solid #7f1d1d;border-radius:4px;padding:1px 5px;font-size:9px;cursor:pointer;">🗑️ 破棄</button>
+          </div>
           <div id="dev-target-files-box" style="display:flex;flex-wrap:wrap;gap:4px;max-height:86px;overflow-y:auto;"></div>
+          <label style="display:flex;align-items:center;gap:5px;margin-top:6px;font-size:10px;color:#cbd5e1;cursor:pointer;">
+            <input type="checkbox" checked onchange="toggleDevAutoSelectSuggested(this)" style="accent-color:#38bdf8;">
+            <span>🎯 「相談」でAIが特定した対象ファイルを自動でチェックする</span>
+          </label>
         </div>
 
-        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 使用モデル:</label>
-          <select id="dev-model-select" style="flex:1;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
-            <option value="">自動（優先順4段階）</option>
-            <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
-            <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
-            <option value="gemini-3.5-flash">gemini-3.5-flash (3rd)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (4th)</option>
-          </select>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 モデル:</label>
+            <select id="dev-model-select" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
+              <option value="">自動（優先順4段階）</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (3rd)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (4th)</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px;">
+            <label for="dev-thinking-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🧠 思考:</label>
+            <select id="dev-thinking-select" style="padding:4px 5px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:10.5px;">
+              <option value="medium" selected>medium (高速・推奨)</option>
+              <option value="high">high (精密・低速)</option>
+              <option value="low">low (最速)</option>
+            </select>
+          </div>
         </div>
 
         <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
@@ -345,6 +446,7 @@ function openDevConsoleModal() {
   modal.style.display = 'flex';
   renderDevChatLog();
   loadDevRepoFileList(false);
+  updateDevCacheBadge();
 }
 
 function closeDevConsoleModal() {
@@ -508,6 +610,18 @@ async function runDevChatSubmit(actionType) {
   const attachments = devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
   const targetFiles = Array.from(devSelectedFileKeys);
   const selectedModel = document.getElementById('dev-model-select')?.value || '';
+  const thinkingLevel = document.getElementById('dev-thinking-select')?.value || 'medium';
+
+  let cachedPayloadFiles = [];
+  if (devCachedFiles.length > 0) {
+    if (targetFiles.length > 0) {
+      const selSet = new Set(targetFiles);
+      cachedPayloadFiles = devCachedFiles.filter(f => selSet.has(`${f.repo}:${f.path}`) || selSet.has(f.path));
+    } else {
+      cachedPayloadFiles = devCachedFiles;
+    }
+  }
+  const usingCache = cachedPayloadFiles.length > 0;
 
   const scopeTag = targetFiles.length > 0 ? `\n[対象指定: ${targetFiles.map(k => k.split(':').pop()).join(', ')}]` : '';
   const modelTag = selectedModel ? `\n[モデル指定: ${selectedModel}]` : '';
@@ -519,9 +633,10 @@ async function runDevChatSubmit(actionType) {
   chatBtn.disabled = true;
   genBtn.disabled = true;
   const isConsult = actionType === 'chat';
+  const cacheHint = usingCache ? '（📦 キャッシュ利用）' : '';
   const loadingBaseText = isConsult
-    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを読み込んで回答を作成中...` : '💬 AIが全リポジトリを読み込んで回答を作成中...')
-    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中...` : '⚡ AIが全リポジトリを解析して差分パッチを生成中...');
+    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}...` : `💬 全リポジトリを参照して回答を作成中${cacheHint}...`)
+    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}...` : `⚡ 全リポジトリを解析して差分パッチを生成中${cacheHint}...`);
   statusEl.textContent = loadingBaseText;
 
   if (!isConsult) {
@@ -538,6 +653,8 @@ async function runDevChatSubmit(actionType) {
       instruction: instruction || '添付内容を確認してください',
       targetFiles,
       selectedModel,
+      thinkingLevel,
+      cachedFiles: usingCache ? cachedPayloadFiles : undefined,
       chatHistory: devChatHistory.slice(-6),
       images,
       attachments,
@@ -547,11 +664,22 @@ async function runDevChatSubmit(actionType) {
     devAttachments = [];
     renderDevAttachments();
 
+    if (Array.isArray(data.fetchedFiles) && data.fetchedFiles.length > 0) {
+      mergeIntoDevCache(data.fetchedFiles);
+    }
+
     if (isConsult) {
       const replyText = data.reply || '回答を取得しました。';
       devChatHistory.push({ role: 'ai', text: replyText });
       renderDevChatLog();
-      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました！`;
+
+      let autoNote = '';
+      if (devAutoSelectSuggested && Array.isArray(data.suggestedFiles) && data.suggestedFiles.length > 0) {
+        devSelectedFileKeys = new Set(data.suggestedFiles);
+        renderDevRepoFileChips();
+        autoNote = ` ｜ 🎯 推奨${data.suggestedFiles.length}ファイルを自動選択しました`;
+      }
+      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`;
     } else {
       devBatchFiles = data.files || [];
       const summaryText = data.summary || '一括修正案を作成しました';
@@ -733,6 +861,15 @@ async function runDevBatchCommit() {
       changes,
       userId: currentUid
     }, statusEl, '⏳ 一括保存中...');
+
+    if (devCachedFiles.length > 0) {
+      changes.forEach(c => {
+        const hit = devCachedFiles.find(cf => (cf.repo === c.repo || !c.repo) && cf.path === c.path);
+        if (hit) hit.content = c.code;
+      });
+      devCacheLoadedAt = Date.now();
+      updateDevCacheBadge();
+    }
 
     statusEl.textContent = '🎉 ' + data.message;
     alert(data.message);
