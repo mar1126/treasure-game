@@ -320,7 +320,7 @@ function updateBattleActionBar(side, text, isSkill = false) {
 }
 
 function resetBattleActionBar() {
-  updateBattleActionBar('ally', '味方：待機中', false);
+  updateBattleActionBar('ally', '', false);
 }
 
 function performAllyTurn(slotIdx) {
@@ -724,8 +724,7 @@ function startBattle(ev) {
   state.inBattle = true;
   state.wave = 1;
   state.enemies = [];
-  updateBattleActionBar('ally', '味方：戦闘開始！', false);
-  addBattleLog(`⚔️ S${state.stage} ${state.floor}-${state.wave} 戦闘開始！`, 'system');
+  resetBattleActionBar();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
