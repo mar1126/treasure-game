@@ -56,6 +56,56 @@ export async function onRequestPost(context) {
 
     const targetExts = ['.html', '.js', '.css', '.json', '.sql', '.md', '.toml'];
 
+    // GitHubから対象ファイルを取得する共通処理
+    async function loadFilesFromGitHub(fileList) {
+      const selectedSet = Array.isArray(fileList) && fileList.length > 0
+        ? new Set(fileList.map(s => String(s || '').trim()).filter(Boolean))
+        : null;
+
+      const loaded = [];
+      for (const repo of allRepos) {
+        const repoUrl = ghApi('/repos/' + repo);
+        const repoInfoRes = await fetchWithRetry(repoUrl, { headers: ghHeaders });
+        if (!repoInfoRes.ok) {
+          return { error: repo + ' 情報取得失敗 (HTTP ' + repoInfoRes.status + ')', status: repoInfoRes.status, files: [] };
+        }
+        const repoInfo = await repoInfoRes.json();
+        const branch = repoInfo.default_branch || 'main';
+
+        const treeUrl = ghApi('/repos/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1');
+        const treeRes = await fetchWithRetry(treeUrl, { headers: ghHeaders });
+        if (!treeRes.ok) continue;
+        const treeData = await treeRes.json();
+
+        const blobs = (treeData.tree || []).filter(item => {
+          if (item.type !== 'blob') return false;
+          if (!targetExts.some(ext => item.path.toLowerCase().endsWith(ext))) return false;
+          if (item.path.startsWith('.')) return false;
+          if (selectedSet) {
+            const fullKey = repo + ':' + item.path;
+            return selectedSet.has(fullKey) || selectedSet.has(item.path);
+          }
+          return true;
+        });
+
+        const repoFiles = await Promise.all(blobs.map(async (blob) => {
+          const fileUrl = ghApi('/repos/' + repo + '/contents/' + blob.path + '?ref=' + encodeURIComponent(branch));
+          const res = await fetchWithRetry(fileUrl, { headers: ghHeaders });
+          if (!res.ok) return null;
+          const data = await res.json();
+          if (!data || typeof data.content !== 'string') return null;
+          return {
+            repo,
+            path: blob.path,
+            content: decodeBase64Utf8(data.content)
+          };
+        }));
+
+        repoFiles.filter(Boolean).forEach(f => loaded.push(f));
+      }
+      return { error: null, status: 200, files: loaded };
+    }
+
     // 軽量ファイル一覧取得（ファイル指定UI用）
     if (action === 'list_files') {
       const fileList = [];
@@ -90,53 +140,73 @@ export async function onRequestPost(context) {
       return jsonRes({ ok: true, mainRepo, files: fileList });
     }
 
+    if (action === 'fetch_cache') {
+      const loaded = await loadFilesFromGitHub(targetFiles);
+      if (loaded.error) {
+        return jsonRes({ error: loaded.error }, loaded.status);
+      }
+      if (loaded.files.length === 0) {
+        return jsonRes({ error: '先読み対象のファイルが見つかりませんでした。' }, 400);
+      }
+      return jsonRes({ ok: true, files: loaded.files });
+    }
+
     if (action === 'generate_batch' || action === 'chat') {
       if (!env.GEMINI_API_KEY) return jsonRes({ error: 'GEMINI_API_KEY が未設定です' }, 500);
 
-      const selectedSet = Array.isArray(targetFiles) && targetFiles.length > 0
-        ? new Set(targetFiles.map(s => String(s || '').trim()))
-        : null;
+      const selectedList = Array.isArray(targetFiles) && targetFiles.length > 0
+        ? targetFiles.map(s => String(s || '').trim()).filter(Boolean)
+        : [];
+      const selectedSet = selectedList.length > 0 ? new Set(selectedList) : null;
 
       const validFiles = [];
+      const fetchedFiles = [];
+      const seenKeys = new Set();
 
-      for (const repo of allRepos) {
-        const repoUrl = ghApi('/repos/' + repo);
-        const repoInfoRes = await fetchWithRetry(repoUrl, { headers: ghHeaders });
-        if (!repoInfoRes.ok) {
-          return jsonRes({ error: repo + ' 情報取得失敗 (HTTP ' + repoInfoRes.status + ')' }, repoInfoRes.status);
-        }
-        const repoInfo = await repoInfoRes.json();
-        const branch = repoInfo.default_branch || 'main';
-
-        const treeUrl = ghApi('/repos/' + repo + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1');
-        const treeRes = await fetchWithRetry(treeUrl, { headers: ghHeaders });
-        if (!treeRes.ok) continue;
-        const treeData = await treeRes.json();
-
-        const blobs = (treeData.tree || []).filter(item => {
-          if (item.type !== 'blob') return false;
-          if (!targetExts.some(ext => item.path.toLowerCase().endsWith(ext))) return false;
-          if (item.path.startsWith('.')) return false;
-          if (selectedSet) {
-            const fullKey = repo + ':' + item.path;
-            return selectedSet.has(fullKey) || selectedSet.has(item.path);
+      if (Array.isArray(cachedFiles) && cachedFiles.length > 0) {
+        for (const cf of cachedFiles) {
+          if (!cf || typeof cf.path !== 'string' || typeof cf.content !== 'string') continue;
+          const repo = cleanRepo(cf.repo) || mainRepo;
+          const fullKey = repo + ':' + cf.path;
+          if (selectedSet && !selectedSet.has(fullKey) && !selectedSet.has(cf.path)) continue;
+          if (!seenKeys.has(fullKey)) {
+            seenKeys.add(fullKey);
+            validFiles.push({ repo, path: cf.path, content: cf.content });
           }
-          return true;
+        }
+      }
+
+      if (selectedSet) {
+        const missingTargets = selectedList.filter(key => {
+          return !validFiles.some(f => (f.repo + ':' + f.path) === key || f.path === key);
         });
-
-        const repoFiles = await Promise.all(blobs.map(async (blob) => {
-          const fileUrl = ghApi('/repos/' + repo + '/contents/' + blob.path + '?ref=' + encodeURIComponent(branch));
-          const res = await fetchWithRetry(fileUrl, { headers: ghHeaders });
-          if (!res.ok) return null;
-          const data = await res.json();
-          return {
-            repo,
-            path: blob.path,
-            content: decodeBase64Utf8(data.content)
-          };
-        }));
-
-        repoFiles.filter(Boolean).forEach(f => validFiles.push(f));
+        if (missingTargets.length > 0) {
+          const loaded = await loadFilesFromGitHub(missingTargets);
+          if (loaded.error) {
+            return jsonRes({ error: loaded.error }, loaded.status);
+          }
+          for (const f of loaded.files) {
+            const fullKey = f.repo + ':' + f.path;
+            if (!seenKeys.has(fullKey)) {
+              seenKeys.add(fullKey);
+              validFiles.push(f);
+              fetchedFiles.push(f);
+            }
+          }
+        }
+      } else if (validFiles.length === 0) {
+        const loaded = await loadFilesFromGitHub(null);
+        if (loaded.error) {
+          return jsonRes({ error: loaded.error }, loaded.status);
+        }
+        for (const f of loaded.files) {
+          const fullKey = f.repo + ':' + f.path;
+          if (!seenKeys.has(fullKey)) {
+            seenKeys.add(fullKey);
+            validFiles.push(f);
+            fetchedFiles.push(f);
+          }
+        }
       }
 
       if (validFiles.length === 0) {
@@ -225,6 +295,9 @@ export async function onRequestPost(context) {
       const reqModel = String(selectedModel || '').trim();
       const isValidReqModel = reqModel && defaultModels.includes(reqModel);
       const modelCandidates = isValidReqModel ? [reqModel] : defaultModels;
+      const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
+        ? String(thinkingLevel).toLowerCase()
+        : 'medium';
       let aiText = '';
       let usedModel = '';
       const attemptErrors = [];
@@ -232,7 +305,6 @@ export async function onRequestPost(context) {
       for (let i = 0; i < modelCandidates.length; i++) {
         const targetModel = modelCandidates[i];
         const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        const thinkingLevel = 'high';
         try {
           const geminiRes = await fetch(geminiUrl, {
             method: 'POST',
@@ -242,7 +314,7 @@ export async function onRequestPost(context) {
               generationConfig: {
                 maxOutputTokens: 32768,
                 temperature: isConsult ? 0.35 : 0.1,
-                thinkingConfig: { thinkingLevel }
+                thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
               }
             })
           });
@@ -278,7 +350,8 @@ export async function onRequestPost(context) {
           ok: true,
           reply: `${aiText.trim()}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
           scannedCount: validFiles.length,
-          usedModel
+          usedModel,
+          fetchedFiles
         });
       }
 
@@ -331,7 +404,8 @@ export async function onRequestPost(context) {
         summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
         files: updatedFiles,
         scannedCount: validFiles.length,
-        usedModel
+        usedModel,
+        fetchedFiles
       });
     }
 

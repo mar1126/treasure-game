@@ -617,6 +617,12 @@ async function runDevChatSubmit(actionType) {
     if (targetFiles.length > 0) {
       const selSet = new Set(targetFiles);
       cachedPayloadFiles = devCachedFiles.filter(f => selSet.has(`${f.repo}:${f.path}`) || selSet.has(f.path));
+    } else if (devRepoFileList.length > 0) {
+      const cachedKeySet = new Set(devCachedFiles.map(f => `${f.repo}:${f.path}`));
+      const allCached = devRepoFileList.every(rf => cachedKeySet.has(rf.key));
+      if (allCached) {
+        cachedPayloadFiles = devCachedFiles;
+      }
     } else {
       cachedPayloadFiles = devCachedFiles;
     }
