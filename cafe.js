@@ -1,10 +1,12 @@
 // 冒険者の酒場・看板店員・料理売上リアルタイム連動 (cafe.js)
 function getCafeIncome() {
-  const baseLv = Math.max(1, Number(cafeLv) || 1);
+  const baseLv = Math.max(1, Number(typeof cafeLv !== 'undefined' ? cafeLv : 1) || 1);
   let staffBonus = 0;
-  (staff || []).forEach(val => {
+  const staffList = (typeof staff !== 'undefined' && Array.isArray(staff)) ? staff : [];
+  const capList = (typeof captured !== 'undefined' && Array.isArray(captured)) ? captured : [];
+  staffList.forEach(val => {
     if (val !== null && val !== undefined) {
-      const m = (captured || [])[val] || (captured || []).find(x => x && x.id === val);
+      const m = capList[val] || capList.find(x => x && x.id === val);
       if (m) {
         const rarMul = m.rarity === 'UR' ? 3.5 : (m.rarity === 'SR' ? 2.2 : (m.rarity === 'R' ? 1.5 : 1.0));
         staffBonus += Math.floor((6 + (Number(m.lv) || 1) * 2.5) * rarMul);
@@ -22,8 +24,9 @@ window.calcCafeIncome = getCafeIncome;
 if (!window._tavernIncomeTimer) {
   window._tavernIncomeTimer = setInterval(() => {
     if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
+    if (typeof cafeLv === 'undefined' || typeof gold === 'undefined') return;
     const inc = getCafeIncome();
-    if (inc > 0 && typeof gold !== 'undefined') {
+    if (inc > 0) {
       gold += inc;
       const goldEl = document.getElementById('gold');
       if (goldEl) goldEl.textContent = Math.floor(gold).toLocaleString();
@@ -124,7 +127,7 @@ function renderCafe() {
   const firstCard = pane.querySelector('.card');
 
   const income = getCafeIncome();
-  const lv = Number(cafeLv) || 1;
+  const lv = Number(typeof cafeLv !== 'undefined' ? cafeLv : 1) || 1;
   const cost = Number(typeof cafeUpgradeCost !== 'undefined' ? cafeUpgradeCost : (typeof cafeCost !== 'undefined' ? cafeCost : 80)) || 80;
 
   let staffHtml = `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;">`;
