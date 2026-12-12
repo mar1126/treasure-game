@@ -294,24 +294,56 @@ async function preloadDevRepoCache() {
   if (!isDevAdminUser()) return alert('管理者権限がありません。');
   const btn = document.getElementById('dev-preload-btn');
   const statusEl = document.getElementById('dev-status-box');
-  const targetFiles = Array.from(devSelectedFileKeys);
-  const loadingText = targetFiles.length > 0
-    ? `📥 指定${targetFiles.length}ファイルを先読みキャッシュ中...`
-    : '📥 全リポジトリのファイルを先読みキャッシュ中...';
+  const selectedFiles = Array.from(devSelectedFileKeys);
   if (btn) btn.disabled = true;
-  if (statusEl) statusEl.textContent = loadingText;
   try {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
-    const data = await fetchDevAgentWithRetry({
-      action: 'fetch_cache',
-      targetFiles,
-      userId: currentUid
-    }, statusEl, loadingText);
-    if (Array.isArray(data.files)) {
-      mergeIntoDevCache(data.files);
+
+    if (selectedFiles.length === 0 && devRepoFileList.length === 0) {
+      if (statusEl) statusEl.textContent = '📥 ファイル一覧を確認中...';
+      await loadDevRepoFileList(false);
     }
+
+    const targetList = selectedFiles.length > 0
+      ? selectedFiles
+      : devRepoFileList.map(f => f.key);
+
+    if (targetList.length === 0) {
+      const loadingText = '📥 全リポジトリのファイルを先読みキャッシュ中...';
+      if (statusEl) statusEl.textContent = loadingText;
+      const data = await fetchDevAgentWithRetry({
+        action: 'fetch_cache',
+        targetFiles: [],
+        userId: currentUid
+      }, statusEl, loadingText);
+      const loaded = Array.isArray(data.files) ? data.files : [];
+      if (loaded.length > 0) mergeIntoDevCache(loaded);
+      if (statusEl) {
+        statusEl.textContent = `✅ ${loaded.length}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
+      }
+      return;
+    }
+
+    const chunkSize = 6;
+    let totalLoaded = 0;
+    for (let i = 0; i < targetList.length; i += chunkSize) {
+      const chunk = targetList.slice(i, i + chunkSize);
+      const doneCount = Math.min(i + chunk.length, targetList.length);
+      const loadingText = `📥 先読みキャッシュ中... (${doneCount}/${targetList.length}件)`;
+      if (statusEl) statusEl.textContent = loadingText;
+      const data = await fetchDevAgentWithRetry({
+        action: 'fetch_cache',
+        targetFiles: chunk,
+        userId: currentUid
+      }, statusEl, loadingText);
+      if (Array.isArray(data.files) && data.files.length > 0) {
+        mergeIntoDevCache(data.files);
+        totalLoaded += data.files.length;
+      }
+    }
+
     if (statusEl) {
-      statusEl.textContent = `✅ ${data.files ? data.files.length : 0}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
+      statusEl.textContent = `✅ ${totalLoaded}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
     }
   } catch (e) {
     if (statusEl) statusEl.textContent = '❌ 先読みエラー: ' + e.message;

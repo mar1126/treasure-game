@@ -88,20 +88,23 @@ export async function onRequestPost(context) {
           return true;
         });
 
-        const repoFiles = await Promise.all(blobs.map(async (blob) => {
-          const fileUrl = ghApi('/repos/' + repo + '/contents/' + blob.path + '?ref=' + encodeURIComponent(branch));
-          const res = await fetchWithRetry(fileUrl, { headers: ghHeaders });
-          if (!res.ok) return null;
-          const data = await res.json();
-          if (!data || typeof data.content !== 'string') return null;
-          return {
-            repo,
-            path: blob.path,
-            content: decodeBase64Utf8(data.content)
-          };
-        }));
-
-        repoFiles.filter(Boolean).forEach(f => loaded.push(f));
+        const rawHeaders = { ...ghHeaders, 'Accept': 'application/vnd.github.raw+json' };
+        const chunkSize = 6;
+        for (let i = 0; i < blobs.length; i += chunkSize) {
+          const chunk = blobs.slice(i, i + chunkSize);
+          const repoFiles = await Promise.all(chunk.map(async (blob) => {
+            const fileUrl = ghApi('/repos/' + repo + '/contents/' + blob.path + '?ref=' + encodeURIComponent(branch));
+            const res = await fetchWithRetry(fileUrl, { headers: rawHeaders });
+            if (!res.ok) return null;
+            const content = await res.text();
+            return {
+              repo,
+              path: blob.path,
+              content
+            };
+          }));
+          repoFiles.filter(Boolean).forEach(f => loaded.push(f));
+        }
       }
       return { error: null, status: 200, files: loaded };
     }
