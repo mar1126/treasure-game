@@ -34,7 +34,22 @@ const ITEM_MASTER = {
   art_crown_chalice:{id: 'art_crown_chalice',cat:'artifact', rarity: 'UR', name: '覇王の聖杯',         icon: '🏆', assetKey: 'art_crown_chalice',desc: '豊かな実りと栄光をもたらす伝説の聖杯。', effectDesc: '獲得G +25% / 獲得EXP +20% / 全ステ +8%', source: 'ステージ8以降のボス極低確率ドロップ' },
 
   // === 貴重品・秘伝書 (precious) ===
-  gourmet_notes: { id: 'gourmet_notes', cat: 'precious', rarity: 'SR', name: '料理長の秘伝書',   icon: '📕', assetKey: 'item_gourmet_notes', desc: '名物料理のレシピが記された貴重な料理書。', effectDesc: '所持しているだけで料理開発コスト -10%', source: 'モンスター逃がし時の稀な発見 / ボス報酬' }
+  gourmet_notes:        { id: 'gourmet_notes',        cat: 'precious', rarity: 'SR', name: '料理長の秘伝書',       icon: '📕', assetKey: 'item_gourmet_notes', desc: '名物料理のレシピが記された貴重な料理書。', effectDesc: '所持しているだけで料理開発コスト -10%', source: 'モンスター逃がし時の稀な発見 / ボス報酬' },
+  recipe_slime_pudding: { id: 'recipe_slime_pudding', recId: 'rec_slime_pudding', cat: 'precious', rarity: 'N',  name: '秘伝書：スライムプリン', icon: '📜', assetKey: 'item_gourmet_notes', desc: 'スライムプリンの作り方が記された古びた巻物。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「スライムプリン」開発解放', source: 'ステージ1 ボス撃破（極低確率）' },
+  recipe_herb_stew:     { id: 'recipe_herb_stew',     recId: 'rec_herb_stew',     cat: 'precious', rarity: 'R',  name: '秘伝書：ハーブシチュー', icon: '📜', assetKey: 'item_gourmet_notes', desc: 'ハーブシチューの作り方が記された古びた巻物。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「ハーブシチュー」開発解放', source: 'ステージ2 ボス撃破（極低確率）' },
+  recipe_honey_mead:    { id: 'recipe_honey_mead',    recId: 'rec_honey_mead',    cat: 'precious', rarity: 'R',  name: '秘伝書：ハニーミード',   icon: '📜', assetKey: 'item_gourmet_notes', desc: 'ハニーミードの作り方が記された古びた巻物。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「ハニーミード」開発解放', source: 'ステージ3 ボス撃破（極低確率）' },
+  recipe_flame_curry:   { id: 'recipe_flame_curry',   recId: 'rec_flame_curry',   cat: 'precious', rarity: 'SR', name: '秘伝書：スパイシーカレー', icon: '📜', assetKey: 'item_gourmet_notes', desc: 'スパイシーカレーの作り方が記された秘伝書。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「スパイシーカレー」開発解放', source: 'ステージ4 ボス撃破（極低確率）' },
+  recipe_star_parfait:  { id: 'recipe_star_parfait',  recId: 'rec_star_parfait',  cat: 'precious', rarity: 'SR', name: '秘伝書：スターパフェ',   icon: '📜', assetKey: 'item_gourmet_notes', desc: 'スターパフェの作り方が記された秘伝書。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「スターパフェ」開発解放', source: 'ステージ5 ボス撃破（極低確率）' },
+  recipe_dragon_pie:    { id: 'recipe_dragon_pie',    recId: 'rec_dragon_pie',    cat: 'precious', rarity: 'UR', name: '秘伝書：ドラゴンパイ',   icon: '📜', assetKey: 'item_gourmet_notes', desc: '王宮仕込みドラゴンパイの作り方が記された極意書。酒場でメニュー開発が可能になる。', effectDesc: '酒場メニュー「ドラゴンパイ」開発解放', source: 'ステージ6 ボス撃破（極低確率）' }
+};
+
+const STAGE_RECIPE_MAP = {
+  1: { itemId: 'recipe_slime_pudding', recipeId: 'rec_slime_pudding' },
+  2: { itemId: 'recipe_herb_stew',     recipeId: 'rec_herb_stew' },
+  3: { itemId: 'recipe_honey_mead',    recipeId: 'rec_honey_mead' },
+  4: { itemId: 'recipe_flame_curry',   recipeId: 'rec_flame_curry' },
+  5: { itemId: 'recipe_star_parfait',  recipeId: 'rec_star_parfait' },
+  6: { itemId: 'recipe_dragon_pie',    recipeId: 'rec_dragon_pie' }
 };
 
 const TAVERN_RECIPES = [
