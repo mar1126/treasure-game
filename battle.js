@@ -7,6 +7,10 @@ let fxRings = [];
 let fxArcs = [];
 let fxProjectiles = [];
 let fxAnimId = null;
+let waveClearPending = false;
+let waveClearTimer = null;
+let wipePending = false;
+let wipeTimer = null;
 
 (function injectBattleFxStyles() {
   if (typeof document === 'undefined' || document.getElementById('ff-battle-fx-style')) return;
@@ -324,8 +328,8 @@ function addLightningBolt(x1, y1, x2, y2, color, width, branches = 2) {
 }
 
 function spawnImpactBurst(x, y, elem = 'none', isSkill = false) {
-  const count = isSkill ? 36 : 22;
-  const scale = isSkill ? 1.35 : 1.0;
+  const count = isSkill ? 24 : 14;
+  const scale = isSkill ? 1.18 : 0.9;
 
   const palettes = {
     fire:  ['#ff3d00', '#ff9100', '#ffd740', '#ffffff'],
@@ -340,90 +344,126 @@ function spawnImpactBurst(x, y, elem = 'none', isSkill = false) {
   };
   const colors = palettes[elem] || palettes.none;
 
-  fxRings.push({
-    x, y,
-    radius: 6,
-    grow: 3.1 * scale,
-    color: colors[0],
-    lineWidth: 4.8 * scale,
-    life: 1.0,
-    magicCircle: elem === 'light' || (isSkill && elem === 'dark')
-  });
-  if (isSkill || elem === 'tank' || elem === 'light') {
-    fxRings.push({ x, y, radius: 3, grow: 2.0 * scale, color: '#ffffff', lineWidth: 3.2 * scale, life: 0.9 });
-  }
+  // 極小のインパクトフレア（瞬間的な十字閃光）
+  const flareLen = (isSkill ? 15 : 10) * scale;
+  fxBeams.push({ x1: x - flareLen, y1: y, x2: x + flareLen, y2: y, color: colors[1], coreColor: '#ffffff', width: 2.6 * scale, life: 0.72, decay: 0.14 });
+  fxBeams.push({ x1: x, y1: y - flareLen, x2: x, y2: y + flareLen, color: colors[1], coreColor: '#ffffff', width: 2.6 * scale, life: 0.72, decay: 0.14 });
 
   if (elem === 'tank') {
     const cvs = document.getElementById('ff-fx-canvas');
     const startX = cvs ? cvs.width * 0.5 : x;
     const startY = cvs ? cvs.height : y + 120;
-    fxBeams.push({ x1: startX, y1: startY, x2: x, y2: y, color: '#ff9100', width: 8.5, life: 1.0, decay: 0.07 });
-    fxRings.push({ x, y, radius: 10, grow: 4.4, color: '#ffd740', lineWidth: 5, life: 0.95 });
+    fxBeams.push({ x1: startX, y1: startY, x2: x, y2: y, color: '#ff9100', width: 5.5, life: 0.9, decay: 0.09 });
+    fxBeams.push({ x1: x - 18, y1: y - 14, x2: x + 18, y2: y + 14, color: '#ffd740', width: 3.4, life: 0.85, decay: 0.11 });
+    fxBeams.push({ x1: x + 18, y1: y - 14, x2: x - 18, y2: y + 14, color: '#ff3d00', width: 3.4, life: 0.85, decay: 0.11 });
   } else if (elem === 'fire') {
-    // 立ち上る火柱
-    fxBeams.push({ x1: x, y1: y + 18 * scale, x2: x, y2: y - 46 * scale, color: '#ff3d00', width: 9 * scale, life: 1.0, decay: 0.08 });
-    fxArcs.push({ x, y, radius: 14 * scale, startAngle: -Math.PI * 0.85, endAngle: -Math.PI * 0.15, color: '#ff9100', width: 4.5 * scale, life: 0.95, grow: 1.4 });
+    // 斬撃の軌跡＋立ち昇る細めの熱波
+    const ang = (Math.random() - 0.5) * 0.8 - Math.PI * 0.25;
+    const len = 18 * scale;
+    fxBeams.push({ x1: x - Math.cos(ang) * len, y1: y - Math.sin(ang) * len, x2: x + Math.cos(ang) * len, y2: y + Math.sin(ang) * len, color: '#ff5722', width: 4.2 * scale, life: 0.85, decay: 0.1 });
+    fxBeams.push({ x1: x, y1: y + 10 * scale, x2: x, y2: y - 28 * scale, color: '#ff9100', width: 3.5 * scale, life: 0.8, decay: 0.09 });
   } else if (elem === 'water') {
-    // 水の斬撃弧と氷晶
-    fxArcs.push({ x, y, radius: 16 * scale, startAngle: Math.PI * 0.1, endAngle: Math.PI * 0.95, color: '#00b0ff', width: 4.5 * scale, life: 0.95, grow: 1.2, rotSpeed: 0.08 });
-    fxArcs.push({ x, y, radius: 12 * scale, startAngle: -Math.PI * 0.9, endAngle: -Math.PI * 0.15, color: '#b3e5fc', width: 3.5 * scale, life: 0.9, grow: 1.1, rotSpeed: -0.06 });
+    // 繊細な水の斬撃弧（2本の交差する水流）
+    fxArcs.push({ x, y, radius: 13 * scale, startAngle: Math.PI * 0.15, endAngle: Math.PI * 0.88, color: '#00b0ff', width: 3.0 * scale, life: 0.88, grow: 0.9, rotSpeed: 0.09 });
+    fxArcs.push({ x, y, radius: 10 * scale, startAngle: -Math.PI * 0.88, endAngle: -Math.PI * 0.18, color: '#b3e5fc', width: 2.4 * scale, life: 0.82, grow: 0.8, rotSpeed: -0.07 });
   } else if (elem === 'wind' || elem === 'sky') {
-    // 天からの分岐稲妻＋風の渦アーク
-    addLightningBolt(x + (Math.random() - 0.5) * 18, y - 58 * scale, x, y + 16 * scale, '#ffee58', 5.2 * scale, 2);
-    fxArcs.push({ x, y, radius: 15 * scale, startAngle: 0, endAngle: Math.PI * 1.15, color: colors[0], width: 4 * scale, life: 0.95, grow: 1.6, rotSpeed: 0.18 });
-  } else if (elem === 'earth') {
-    fxBeams.push({ x1: x, y1: y + 12 * scale, x2: x, y2: y - 28 * scale, color: '#ffb300', width: 7 * scale, life: 0.9, decay: 0.09 });
-  } else if (elem === 'light') {
-    // 天からの光の柱＋十字スパーク
-    fxBeams.push({ x1: x, y1: y - 64 * scale, x2: x, y2: y + 22 * scale, color: '#fff59d', width: 8 * scale, life: 1.0, decay: 0.065 });
-    fxBeams.push({ x1: x - 36 * scale, y1: y, x2: x + 36 * scale, y2: y, color: '#ffd600', width: 4.5 * scale, life: 0.9, decay: 0.08 });
-  } else if (elem === 'dark') {
-    // 闇の3連爪痕アーク
-    for (let k = -1; k <= 1; k++) {
-      fxArcs.push({
-        x: x + k * 7 * scale,
-        y: y - k * 5 * scale,
-        radius: 22 * scale,
-        startAngle: -Math.PI * 0.78,
-        endAngle: -Math.PI * 0.18,
-        color: '#e040fb',
-        width: 3.8 * scale,
-        life: 1.0,
-        grow: 0.7
-      });
+    // 鋭い三日月カッターと交差する2本の真空刃
+    const baseA = Math.random() * Math.PI;
+    fxArcs.push({ x, y, radius: 14 * scale, startAngle: baseA - 0.7, endAngle: baseA + 0.7, color: colors[0], width: 2.8 * scale, life: 0.85, grow: 1.4, rotSpeed: 0.16 });
+    fxArcs.push({ x, y, radius: 12 * scale, startAngle: baseA + 1.9, endAngle: baseA + 3.2, color: '#ffee58', width: 2.2 * scale, life: 0.8, grow: 1.2, rotSpeed: -0.14 });
+    if (isSkill || elem === 'sky') {
+      addLightningBolt(x + (Math.random() - 0.5) * 14, y - 42 * scale, x, y + 10 * scale, '#ffee58', 3.4 * scale, 1);
     }
+  } else if (elem === 'earth') {
+    // 重みのある破砕ライン
+    fxBeams.push({ x1: x - 14 * scale, y1: y + 10 * scale, x2: x + 10 * scale, y2: y - 16 * scale, color: '#ffb300', width: 4.0 * scale, life: 0.85, decay: 0.11 });
+    fxBeams.push({ x1: x + 12 * scale, y1: y + 8 * scale, x2: x - 8 * scale, y2: y - 14 * scale, color: '#8d6e63', width: 3.5 * scale, life: 0.8, decay: 0.11 });
+  } else if (elem === 'light') {
+    // 繊細でシャープな細い十字光条（クロスフレア）
+    const vLen = 36 * scale;
+    const hLen = 26 * scale;
+    fxBeams.push({ x1: x, y1: y - vLen, x2: x, y2: y + vLen * 0.65, color: '#fff59d', width: 3.4 * scale, life: 0.95, decay: 0.08 });
+    fxBeams.push({ x1: x - hLen, y1: y, x2: x + hLen, y2: y, color: '#ffd600', width: 2.6 * scale, life: 0.9, decay: 0.09 });
+  } else if (elem === 'dark') {
+    // 鋭く切り裂くクロス爪痕
+    const dLen = 17 * scale;
+    fxBeams.push({ x1: x - dLen, y1: y - dLen * 0.8, x2: x + dLen, y2: y + dLen * 0.8, color: '#e040fb', width: 3.2 * scale, life: 0.9, decay: 0.09 });
+    fxBeams.push({ x1: x + dLen, y1: y - dLen * 0.8, x2: x - dLen, y2: y + dLen * 0.8, color: '#aa00ff', width: 3.2 * scale, life: 0.9, decay: 0.09 });
   } else {
-    // 通常・無属性の交差スラッシュアーク
-    const baseAng = Math.random() * Math.PI;
-    fxArcs.push({ x, y, radius: 18 * scale, startAngle: baseAng - 0.95, endAngle: baseAng + 0.95, color: '#80deea', width: 4.8 * scale, life: 1.0, grow: 1.1, rotSpeed: 0.05 });
+    // 通常・物理：鋭利な斜めスラッシュ線
+    const ang = (Math.random() > 0.5 ? 1 : -1) * (0.55 + Math.random() * 0.45);
+    const len = 19 * scale;
+    fxBeams.push({
+      x1: x - Math.cos(ang) * len,
+      y1: y - Math.sin(ang) * len,
+      x2: x + Math.cos(ang) * len,
+      y2: y + Math.sin(ang) * len,
+      color: '#80deea',
+      width: 3.6 * scale,
+      life: 0.85,
+      decay: 0.12
+    });
     if (isSkill) {
-      fxArcs.push({ x, y, radius: 16 * scale, startAngle: baseAng + 1.1, endAngle: baseAng + 2.9, color: '#ffd54f', width: 4.2 * scale, life: 0.95, grow: 1.3, rotSpeed: -0.05 });
+      const ang2 = -ang;
+      fxBeams.push({
+        x1: x - Math.cos(ang2) * len * 0.85,
+        y1: y - Math.sin(ang2) * len * 0.85,
+        x2: x + Math.cos(ang2) * len * 0.85,
+        y2: y + Math.sin(ang2) * len * 0.85,
+        color: '#ffd54f',
+        width: 3.0 * scale,
+        life: 0.82,
+        decay: 0.12
+      });
     }
   }
 
   for (let i = 0; i < count; i++) {
-    const ang = (Math.PI * 2 * i) / count + (Math.random() * 0.45 - 0.22);
-    const spd = (1.8 + Math.random() * 4.6) * scale;
-    let shape = 'circle';
+    const ang = (Math.PI * 2 * i) / count + (Math.random() * 0.5 - 0.25);
+    const spd = (1.6 + Math.random() * 3.8) * scale;
+    let shape = 'line';
     if (elem === 'water' || elem === 'earth') shape = i % 2 === 0 ? 'diamond' : 'line';
-    else if (elem === 'light') shape = i % 2 === 0 ? 'star' : 'line';
-    else if (i % 2 === 0 || elem === 'none' || elem === 'tank' || elem === 'fire') shape = 'line';
+    else if (elem === 'light') shape = i % 3 === 0 ? 'star' : 'line';
+    else if (elem === 'dark') shape = i % 3 === 0 ? 'circle' : 'line';
 
     fxParticles.push({
       x,
       y,
       vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd - (elem === 'fire' ? 1.6 : 0),
-      drag: 0.91,
-      gravity: elem === 'water' || elem === 'earth' ? 0.15 : (elem === 'fire' ? -0.1 : 0.03),
-      size: (2.2 + Math.random() * 3.0) * scale,
+      vy: Math.sin(ang) * spd - (elem === 'fire' ? 1.4 : 0),
+      drag: 0.89,
+      gravity: elem === 'water' || elem === 'earth' ? 0.16 : (elem === 'fire' ? -0.09 : 0.04),
+      size: (1.6 + Math.random() * 2.1) * scale,
       color: colors[i % colors.length],
       shape,
-      tail: 2.4 + Math.random() * 1.4,
+      tail: 2.0 + Math.random() * 1.3,
       rot: Math.random() * Math.PI,
       rotSpeed: (Math.random() - 0.5) * 0.25,
       life: 1.0,
-      decay: 0.032 + Math.random() * 0.025
+      decay: 0.042 + Math.random() * 0.028
+    });
+  }
+}
+
+function spawnDefeatEffect(targetId) {
+  ensureFxCanvas();
+  const pos = getTargetCenterInFxLayer(targetId);
+  if (!pos) return;
+  const { x, y } = pos;
+  const colors = ['#ffffff', '#e0f7fa', '#fff9c4'];
+  for (let i = 0; i < 12; i++) {
+    fxParticles.push({
+      x: x + (Math.random() * 32 - 16),
+      y: y + (Math.random() * 20 - 10),
+      vx: (Math.random() - 0.5) * 0.7,
+      vy: -(0.9 + Math.random() * 1.4),
+      drag: 0.96,
+      gravity: -0.02,
+      size: 1.8 + Math.random() * 1.8,
+      color: colors[i % colors.length],
+      shape: i % 3 === 0 ? 'star' : 'circle',
+      life: 0.95,
+      decay: 0.024 + Math.random() * 0.015
     });
   }
 }
@@ -657,9 +697,11 @@ function performAllyTurn(slotIdx) {
     dmg = Math.max(1, dmg);
     totalDealt += dmg;
 
+    const wasAlive = e.hp > 0;
     e.hp = Math.max(0, e.hp - dmg);
     triggerUnitMotion(`enemy-slot-${i}`, 'hit-motion');
     spawnHitEffect(`enemy-slot-${i}`, atkElem, useSkill, `ally-slot-${slotIdx}`);
+    if (wasAlive && e.hp <= 0) spawnDefeatEffect(`enemy-slot-${i}`);
 
     const isCrit = useSkill || elemMult > 1;
     const label = elemMult > 1 ? `${dmg} WEAK!` : `${dmg}`;
@@ -694,9 +736,11 @@ function performTankTurn() {
   const hitDetails = [];
   livingEnemies.forEach(({ e, i }) => {
     const dmg = Math.max(1, Math.floor(tankAtk * (0.9 + Math.random() * 0.2)));
+    const wasAlive = e.hp > 0;
     e.hp = Math.max(0, e.hp - dmg);
     triggerUnitMotion(`enemy-slot-${i}`, 'hit-motion');
     spawnHitEffect(`enemy-slot-${i}`, 'tank', true);
+    if (wasAlive && e.hp <= 0) spawnDefeatEffect(`enemy-slot-${i}`);
     spawnDamagePopup(`enemy-slot-${i}`, `${dmg}`, 'crit');
     hitDetails.push(`${e.name}に${dmg}${e.hp <= 0 ? '[撃破]' : ''}`);
   });
@@ -890,6 +934,7 @@ function tickBattleLoop() {
   lastTickAt = now;
 
   if (!state || !state.inBattle) return;
+  if (waveClearPending || wipePending) return;
 
   if (!Array.isArray(battleAllies) || battleAllies.length === 0) {
     if (typeof resetBattleAllies === 'function') resetBattleAllies();
@@ -911,7 +956,14 @@ function tickBattleLoop() {
   });
 
   if ((state.enemies || []).length > 0 && state.enemies.every(e => !e || e.hp <= 0)) {
-    handleWaveCleared();
+    updateBattleBarsOnly();
+    waveClearPending = true;
+    if (waveClearTimer) clearTimeout(waveClearTimer);
+    waveClearTimer = setTimeout(() => {
+      waveClearTimer = null;
+      waveClearPending = false;
+      if (state && state.inBattle) handleWaveCleared();
+    }, 680);
     return;
   }
 
@@ -922,7 +974,14 @@ function tickBattleLoop() {
       state.tankCt = 0;
       performTankTurn();
       if (state.enemies.every(e => !e || e.hp <= 0)) {
-        handleWaveCleared();
+        updateBattleBarsOnly();
+        waveClearPending = true;
+        if (waveClearTimer) clearTimeout(waveClearTimer);
+        waveClearTimer = setTimeout(() => {
+          waveClearTimer = null;
+          waveClearPending = false;
+          if (state && state.inBattle) handleWaveCleared();
+        }, 680);
         return;
       }
     }
@@ -938,15 +997,23 @@ function tickBattleLoop() {
   });
 
   if (battleAllies.some(Boolean) && battleAllies.every(a => !a || a.hp <= 0)) {
-    addBattleLog('💀 パーティが全滅してしまった…', 'enemy');
-    state.inBattle = false;
-    state.wave = 1;
-    state.enemies = [];
-    resetBattleActionBar();
-    if (typeof resetBattleAllies === 'function') resetBattleAllies();
-    if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
-    if (typeof updateUI === 'function') updateUI();
-    showToast('全滅してしまった…体制を立て直そう！');
+    updateBattleBarsOnly();
+    wipePending = true;
+    if (wipeTimer) clearTimeout(wipeTimer);
+    wipeTimer = setTimeout(() => {
+      wipeTimer = null;
+      wipePending = false;
+      if (!state || !state.inBattle) return;
+      addBattleLog('💀 パーティが全滅してしまった…', 'enemy');
+      state.inBattle = false;
+      state.wave = 1;
+      state.enemies = [];
+      resetBattleActionBar();
+      if (typeof resetBattleAllies === 'function') resetBattleAllies();
+      if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
+      if (typeof updateUI === 'function') updateUI();
+      showToast('全滅してしまった…体制を立て直そう！');
+    }, 680);
     return;
   }
 
@@ -959,10 +1026,18 @@ function startBattleLoop() {
   battleLoopTimer = setInterval(tickBattleLoop, 60);
 }
 
+function clearBattlePendingTimers() {
+  waveClearPending = false;
+  wipePending = false;
+  if (waveClearTimer) { clearTimeout(waveClearTimer); waveClearTimer = null; }
+  if (wipeTimer) { clearTimeout(wipeTimer); wipeTimer = null; }
+}
+
 function startBattle(ev) {
   if (ev && ev.cancelable) ev.preventDefault();
   if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
   if (state.inBattle) return;
+  clearBattlePendingTimers();
 
   const hasMember = Array.isArray(party) && party.some(val =>
     val !== null && val !== undefined && ((captured || [])[val] || (captured || []).some(m => m && m.id === val))
@@ -992,6 +1067,7 @@ function startBattle(ev) {
 function retreatBattle(ev) {
   if (ev && ev.cancelable) ev.preventDefault();
   if (!state.inBattle) return;
+  clearBattlePendingTimers();
   addBattleLog('🏃 バトルから退却しました', 'system');
   state.inBattle = false;
   state.wave = 1;
