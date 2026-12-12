@@ -234,7 +234,11 @@ export async function onRequestPost(context) {
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
             '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
-            'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。'
+            'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。',
+            '次の差分パッチ生成で修正・確認対象とすべきファイルがある場合は、回答の最後に必ず以下の形式で1行1ファイル（REPO名:ファイルパス）列挙してください（該当なしなら省略可）。',
+            '<<<SUGGESTED_FILES>>>',
+            mainRepo + ':index.html',
+            '<<<END_SUGGESTED_FILES>>>'
           ].join('\n')
         : [
             'あなたはWebゲーム開発のシニアエンジニアです。',
@@ -346,9 +350,11 @@ export async function onRequestPost(context) {
       }
 
       if (isConsult) {
+        const { cleanReply, suggestedFiles } = extractConsultSuggestions(aiText, validFiles);
         return jsonRes({
           ok: true,
-          reply: `${aiText.trim()}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
+          reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
+          suggestedFiles,
           scannedCount: validFiles.length,
           usedModel,
           fetchedFiles
@@ -660,6 +666,55 @@ function encodeBase64Utf8(str) {
     bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   }
   return btoa(bin);
+}
+
+function extractConsultSuggestions(aiText, validFiles) {
+  let cleanReply = String(aiText || '').trim();
+  const rawSuggested = [];
+
+  const tagMatch = cleanReply.match(/<<<SUGGESTED_FILES>>>([\s\S]*?)(?:<<<END_SUGGESTED_FILES>>>|$)/);
+  if (tagMatch) {
+    const block = tagMatch.at(1) || '';
+    block.split(/\r?\n/).forEach(line => {
+      const cleaned = line.replace(/^[-*・\s`]+|[`\s]+$/g, '').trim();
+      if (cleaned) rawSuggested.push(cleaned);
+    });
+    cleanReply = cleanReply.replace(/<<<SUGGESTED_FILES>>>[\s\S]*?(?:<<<END_SUGGESTED_FILES>>>|$)/, '').trim();
+  }
+
+  const resolvedSet = new Set();
+  const findFileKey = (token) => {
+    const t = String(token || '').trim();
+    if (!t) return null;
+    const hit = (validFiles || []).find(f =>
+      (f.repo + ':' + f.path) === t ||
+      (f.repo + '/' + f.path) === t ||
+      f.path === t ||
+      f.path.endsWith('/' + t)
+    );
+    if (hit) return hit.repo + ':' + hit.path;
+    if (t.includes(':') && !/\s/.test(t)) return t;
+    return null;
+  };
+
+  rawSuggested.forEach(item => {
+    const key = findFileKey(item);
+    if (key) resolvedSet.add(key);
+  });
+
+  if (resolvedSet.size === 0 && Array.isArray(validFiles)) {
+    validFiles.forEach(f => {
+      const fileName = f.path.split('/').pop();
+      const escPath = f.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escName = fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const pat = new RegExp(`(?:^|[^a-zA-Z0-9_./-])(?:${escPath}|${escName})(?=$|[^a-zA-Z0-9_.-])`);
+      if (pat.test(cleanReply)) {
+        resolvedSet.add(f.repo + ':' + f.path);
+      }
+    });
+  }
+
+  return { cleanReply, suggestedFiles: Array.from(resolvedSet) };
 }
 
 function jsonRes(data, status = 200) {

@@ -260,8 +260,60 @@ function showBattleBanner(msg, duration = 1800) {
   setTimeout(() => { el.style.display = 'none'; }, duration);
 }
 
+let battleLogOpen = false;
+
+function escapeBattleLogHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function renderBattleLogDrawer() {
+  const countEl = document.getElementById('battle-log-count');
+  const logs = (typeof state !== 'undefined' && Array.isArray(state.logs)) ? state.logs : [];
+  if (countEl) countEl.textContent = String(logs.length);
+
+  const listEl = document.getElementById('battle-log-list');
+  if (!listEl || !battleLogOpen) return;
+  if (logs.length === 0) {
+    listEl.innerHTML = '<div style="color:#64748b;text-align:center;padding:6px 0;">まだ戦闘ログはありません</div>';
+    return;
+  }
+  listEl.innerHTML = [...logs].reverse().map(item => `
+    <div class="battle-log-row ${escapeBattleLogHtml(item.type || 'system')}">
+      <span class="battle-log-time">[${escapeBattleLogHtml(item.time || '')}]</span>${escapeBattleLogHtml(item.text || '')}
+    </div>
+  `).join('');
+}
+
+function toggleBattleLogDrawer() {
+  battleLogOpen = !battleLogOpen;
+  const drawer = document.getElementById('battle-log-drawer');
+  const toggleBtn = document.getElementById('battle-log-toggle');
+  const logs = (typeof state !== 'undefined' && Array.isArray(state.logs)) ? state.logs : [];
+  if (drawer) drawer.classList.toggle('open', battleLogOpen);
+  if (toggleBtn) {
+    toggleBtn.innerHTML = `📜 ログ (<span id="battle-log-count">${logs.length}</span>) ${battleLogOpen ? '▴' : '▾'}`;
+  }
+  if (battleLogOpen) renderBattleLogDrawer();
+}
+
+function addBattleLog(text, type = 'system') {
+  if (typeof state === 'undefined' || !state) return;
+  if (!Array.isArray(state.logs)) state.logs = [];
+  const d = new Date();
+  const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  state.logs.push({ time, text: String(text || ''), type });
+  if (state.logs.length > 50) {
+    state.logs.splice(0, state.logs.length - 50);
+  }
+  renderBattleLogDrawer();
+}
+
 function updateBattleActionBar(side, text, isSkill = false) {
-  const el = document.getElementById(side === 'enemy' ? 'battle-log-enemy' : 'battle-log-ally');
+  if (side === 'enemy') return;
+  const el = document.getElementById('battle-log-ally');
   if (!el) return;
   el.textContent = text;
   el.classList.toggle('skill-flash', Boolean(isSkill));
@@ -269,7 +321,6 @@ function updateBattleActionBar(side, text, isSkill = false) {
 
 function resetBattleActionBar() {
   updateBattleActionBar('ally', '味方：待機中', false);
-  updateBattleActionBar('enemy', '敵：待機中', false);
 }
 
 function performAllyTurn(slotIdx) {
@@ -299,13 +350,16 @@ function performAllyTurn(slotIdx) {
     const healVal = Math.max(1, Math.floor(unit.maxHp * (skill.power || 0.2)));
     updateBattleActionBar('ally', `${unit.name}の${skill.name}！`, true);
     triggerScreenFlash('rgba(105, 240, 174, 0.45)', false);
+    const healedNames = [];
     battleAllies.forEach((a, idx) => {
       if (a && a.hp > 0) {
         a.hp = Math.min(a.maxHp, a.hp + healVal);
         spawnHealEffect(`ally-slot-${idx}`);
-        spawnDamagePopup(`ally-slot-${idx}`, `+${healVal} (${skill.name})`, 'crit');
+        spawnDamagePopup(`ally-slot-${idx}`, `+${healVal}`, 'crit');
+        healedNames.push(a.name);
       }
     });
+    addBattleLog(`${unit.name}の${skill.name}！ (${healedNames.join('・')} HP+${healVal})`, 'heal');
     return;
   }
 
@@ -336,6 +390,7 @@ function performAllyTurn(slotIdx) {
   }
 
   let totalDealt = 0;
+  const hitDetails = [];
   targets.forEach(({ e, i }) => {
     let dmg = Math.floor(baseAtk * (0.9 + Math.random() * 0.25));
     const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, e.elem) : 1.0;
@@ -349,16 +404,22 @@ function performAllyTurn(slotIdx) {
     spawnHitEffect(`enemy-slot-${i}`, atkElem, useSkill);
 
     const isCrit = useSkill || elemMult > 1;
-    const label = useSkill && skill ? `${dmg} ★${skill.name}!` : (elemMult > 1 ? `${dmg} WEAK!` : `${dmg}`);
+    const label = elemMult > 1 ? `${dmg} WEAK!` : `${dmg}`;
     spawnDamagePopup(`enemy-slot-${i}`, label, isCrit ? 'crit' : '');
+    hitDetails.push(`${e.name}に${dmg}${elemMult > 1 ? '(弱点)' : ''}${e.hp <= 0 ? '[撃破]' : ''}`);
   });
 
+  let drainText = '';
   if (useSkill && skill && skill.drain && totalDealt > 0 && unit.hp > 0) {
     const drainHeal = Math.max(1, Math.floor(totalDealt * skill.drain));
     unit.hp = Math.min(unit.maxHp, unit.hp + drainHeal);
     spawnHealEffect(`ally-slot-${slotIdx}`);
     spawnDamagePopup(`ally-slot-${slotIdx}`, `+${drainHeal}`, 'crit');
+    drainText = ` (HP+${drainHeal}吸収)`;
   }
+
+  const actionLabel = (useSkill && skill) ? `${unit.name}の${skill.name}！` : `${unit.name}の攻撃！`;
+  addBattleLog(`${actionLabel} ${hitDetails.join(' / ')}${drainText}`, (useSkill && skill) ? 'skill' : 'ally');
 }
 
 function performTankTurn() {
@@ -372,13 +433,16 @@ function performTankTurn() {
   const tankAtk = typeof getTankSupportAtk === 'function' ? getTankSupportAtk() : 25;
   triggerScreenFlash('rgba(255, 167, 38, 0.58)', true);
 
+  const hitDetails = [];
   livingEnemies.forEach(({ e, i }) => {
     const dmg = Math.max(1, Math.floor(tankAtk * (0.9 + Math.random() * 0.2)));
     e.hp = Math.max(0, e.hp - dmg);
     triggerUnitMotion(`enemy-slot-${i}`, 'hit-motion');
     spawnHitEffect(`enemy-slot-${i}`, 'tank', true);
     spawnDamagePopup(`enemy-slot-${i}`, `${dmg}`, 'crit');
+    hitDetails.push(`${e.name}に${dmg}${e.hp <= 0 ? '[撃破]' : ''}`);
   });
+  addBattleLog(`🔫 ${tankName}の砲撃！ ${hitDetails.join(' / ')}`, 'skill');
 }
 
 function performEnemyTurn(enemyIdx) {
@@ -397,12 +461,6 @@ function performEnemyTurn(enemyIdx) {
     ? getSkillById(innateSkillId)
     : null;
 
-  if (enemySkill) {
-    updateBattleActionBar('enemy', `${enemy.name}の${enemySkill.name}！`, true);
-  } else {
-    updateBattleActionBar('enemy', `${enemy.name}の攻撃！`, false);
-  }
-
   const atkElem = (enemySkill && enemySkill.elem) ? enemySkill.elem : (enemy.elem || 'none');
   const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, target.a.elem) : 1.0;
   const skillMul = enemySkill ? 1.15 : 1.0;
@@ -411,7 +469,8 @@ function performEnemyTurn(enemyIdx) {
   target.a.hp = Math.max(0, target.a.hp - dmg);
   triggerUnitMotion(`ally-slot-${target.i}`, 'hit-motion');
   spawnHitEffect(`ally-slot-${target.i}`, atkElem, Boolean(enemySkill));
-  spawnDamagePopup(`ally-slot-${target.i}`, enemySkill ? `-${dmg} ★${enemySkill.name}` : `-${dmg}`, 'ally-dmg');
+  spawnDamagePopup(`ally-slot-${target.i}`, `-${dmg}`, 'ally-dmg');
+  addBattleLog(`${enemy.name}の攻撃 → ${target.a.name}に${dmg}ダメージ${target.a.hp <= 0 ? ' [戦闘不能]' : ''}`, 'enemy');
 }
 
 function handleWaveCleared() {
@@ -433,13 +492,19 @@ function handleWaveCleared() {
   const lootSuffix = lootList.length > 0 ? ` ｜ ${lootList.join('・')}` : '';
 
   const gemChance = isBoss ? 0.55 : 0.18;
+  let gemBonus = 0;
   if (Math.random() < gemChance) {
-    const gemBonus = isBoss ? 15 : 5;
+    gemBonus = isBoss ? 15 : 5;
     gem += gemBonus;
     showBattleBanner(`撃破！ +${goldGain}G / +${gemBonus} GEM${lootSuffix}`);
   } else {
     showBattleBanner(`撃破！ +${goldGain}G / EXP +${expGain}${lootSuffix}`);
   }
+
+  addBattleLog(
+    `🏆 ${isBoss ? 'BOSS撃破' : 'WAVEクリア'}！ +${goldGain}G / EXP +${expGain}${gemBonus > 0 ? ` / +${gemBonus} GEM` : ''}${lootSuffix}`,
+    'reward'
+  );
 
   const partyIds = new Set();
   (party || []).forEach(val => {
@@ -504,6 +569,7 @@ function handleWaveCleared() {
     if (state.stage > (Number(state.maxStage) || 1)) state.maxStage = state.stage;
     if (state.floor > (Number(state.maxFloor) || 1)) state.maxFloor = state.floor;
 
+    addBattleLog(`🚩 S${stageNum} ${floorNum}F クリア！`, 'system');
     state.enemies = [];
     if (waveStopMode || !autoActive) {
       state.inBattle = false;
@@ -614,6 +680,7 @@ function tickBattleLoop() {
   });
 
   if (battleAllies.some(Boolean) && battleAllies.every(a => !a || a.hp <= 0)) {
+    addBattleLog('💀 パーティが全滅してしまった…', 'enemy');
     state.inBattle = false;
     state.wave = 1;
     state.enemies = [];
@@ -658,7 +725,7 @@ function startBattle(ev) {
   state.wave = 1;
   state.enemies = [];
   updateBattleActionBar('ally', '味方：戦闘開始！', false);
-  updateBattleActionBar('enemy', '敵：戦闘開始！', false);
+  addBattleLog(`⚔️ S${state.stage} ${state.floor}-${state.wave} 戦闘開始！`, 'system');
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
@@ -668,6 +735,7 @@ function startBattle(ev) {
 function retreatBattle(ev) {
   if (ev && ev.cancelable) ev.preventDefault();
   if (!state.inBattle) return;
+  addBattleLog('🏃 バトルから退却しました', 'system');
   state.inBattle = false;
   state.wave = 1;
   state.enemies = [];

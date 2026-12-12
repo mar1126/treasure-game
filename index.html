@@ -54,11 +54,24 @@
     .dmg-popup.ally-dmg { font-size: 13px; color: #ff8a80; }
     @keyframes floatDmg { 0% { opacity: 1; transform: translate(-50%, 0) scale(0.85); } 25% { opacity: 1; transform: translate(-50%, -10px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -30px) scale(1.0); } }
     .capture-msg { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: #ffd54f; padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; display: none; white-space: nowrap; z-index: 25; }
-    .battle-action-bar { background: #1e293b; color: #f8fafc; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; font-size: 10.5px; font-weight: 700; height: 24px; line-height: 24px; flex-shrink: 0; }
-    .action-log-side { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; transition: background-color 0.2s, color 0.2s; }
-    .action-log-side.ally { border-right: 1px solid #334155; color: #7dd3fc; }
-    .action-log-side.enemy { color: #fca5a5; }
+    .battle-action-bar { background: #1e293b; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #0f172a; border-bottom: 1px solid #0f172a; font-size: 10.5px; font-weight: 700; height: 26px; flex-shrink: 0; cursor: pointer; user-select: none; }
+    .action-log-side { flex: 1; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 26px; transition: background-color 0.2s, color 0.2s; }
+    .action-log-side.ally { color: #7dd3fc; }
     .action-log-side.skill-flash { color: #fde047; background: rgba(250, 204, 21, 0.14); }
+    .action-log-toggle { padding: 0 10px; font-size: 10px; color: #cbd5e1; border-left: 1px solid #334155; height: 100%; display: flex; align-items: center; white-space: nowrap; background: rgba(15,23,42,0.45); flex-shrink: 0; }
+    .battle-log-drawer { display: none; background: #0f172a; color: #e2e8f0; border-bottom: 1px solid #334155; max-height: 170px; overflow-y: auto; flex-shrink: 0; }
+    .battle-log-drawer.open { display: block; }
+    .battle-log-list { padding: 6px 10px; font-size: 10.5px; line-height: 1.45; }
+    .battle-log-row { padding: 2px 0; border-bottom: 1px dashed rgba(51,65,85,0.6); word-break: break-word; }
+    .battle-log-row:last-child { border-bottom: none; }
+    .battle-log-time { color: #64748b; font-size: 9.5px; margin-right: 5px; font-family: monospace; }
+    .battle-log-row.ally { color: #bae6fd; }
+    .battle-log-row.skill { color: #fde047; }
+    .battle-log-row.heal { color: #86efac; }
+    .battle-log-row.enemy { color: #fca5a5; }
+    .battle-log-row.reward { color: #fbbf24; font-weight: bold; }
+    .battle-log-row.recruit { color: #f472b6; font-weight: bold; }
+    .battle-log-row.system { color: #cbd5e1; }
     .status-bar { background: #ffffff; border-bottom: 1px solid #d0e8f2; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: bold; gap: 4px; }
     .profile-mini { display: flex; align-items: center; gap: 7px; min-width: 0; }
     .mini-avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 0; background: #ffffff; background-size: cover; display: flex; align-items: center; justify-content: center; border: 2px solid #d4af37; box-shadow: 0 2px 6px rgba(0,0,0,0.28), inset 0 0 0 1px rgba(255,250,220,0.85), 0 0 0 1px #8c6d1f; overflow: hidden; }
@@ -236,9 +249,12 @@
       </div>
     </div>
   </div>
-  <div class="battle-action-bar" id="battle-action-bar">
+  <div class="battle-action-bar" id="battle-action-bar" onclick="toggleBattleLogDrawer()">
     <div class="action-log-side ally" id="battle-log-ally">味方：待機中</div>
-    <div class="action-log-side enemy" id="battle-log-enemy">敵：待機中</div>
+    <div class="action-log-toggle" id="battle-log-toggle">📜 ログ (<span id="battle-log-count">0</span>) ▾</div>
+  </div>
+  <div class="battle-log-drawer" id="battle-log-drawer">
+    <div class="battle-log-list" id="battle-log-list">まだ戦闘ログはありません</div>
   </div>
   <div class="status-bar">
     <div class="profile-mini">

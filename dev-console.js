@@ -681,9 +681,22 @@ async function runDevChatSubmit(actionType) {
 
       let autoNote = '';
       if (devAutoSelectSuggested && Array.isArray(data.suggestedFiles) && data.suggestedFiles.length > 0) {
-        devSelectedFileKeys = new Set(data.suggestedFiles);
-        renderDevRepoFileChips();
-        autoNote = ` ｜ 🎯 推奨${data.suggestedFiles.length}ファイルを自動選択しました`;
+        if (devRepoFileList.length === 0) {
+          await loadDevRepoFileList(false);
+        }
+        const resolvedKeys = [];
+        data.suggestedFiles.forEach(sf => {
+          const s = String(sf || '').trim();
+          if (!s) return;
+          const hit = devRepoFileList.find(f => f.key === s || f.path === s || f.path.endsWith('/' + s));
+          if (hit) resolvedKeys.push(hit.key);
+          else if (s.includes(':')) resolvedKeys.push(s);
+        });
+        if (resolvedKeys.length > 0) {
+          devSelectedFileKeys = new Set(resolvedKeys);
+          renderDevRepoFileChips();
+          autoNote = ` ｜ 🎯 推奨${resolvedKeys.length}ファイルを自動選択しました`;
+        }
       }
       statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`;
     } else {

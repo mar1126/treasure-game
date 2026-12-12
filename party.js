@@ -184,6 +184,7 @@ function tryAutoRecruit(enemyObj) {
       locked: false
     };
     captured.push(newMon);
+    if (typeof addBattleLog === 'function') addBattleLog(`✨ 「${newMon.name}」が仲間になった！`, 'recruit');
     if (typeof renderCaptured === 'function') renderCaptured();
     if (typeof updateUI === 'function') updateUI();
     if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
