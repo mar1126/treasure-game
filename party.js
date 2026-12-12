@@ -77,7 +77,7 @@ function getTrainingCap() {
 }
 
 function getMonsterBattleStats(mon) {
-  if (!mon) return { maxHp: 50, atk: 10, ctMax: 2.0 };
+  if (!mon) return { maxHp: 50, atk: 10, def: 4, ctMax: 2.0 };
   const lv = Math.max(1, Number(mon.lv) || 1);
   const plus = getMonsterPlus(mon);
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(mon.name) : null;
@@ -90,13 +90,16 @@ function getMonsterBattleStats(mon) {
 
   const baseHp = Number(mon.baseHp) || sp?.baseHp || 65;
   const baseAtk = Number(mon.baseAtk) || sp?.baseAtk || 14;
+  const baseDef = Number(mon.baseDef) || sp?.baseDef || 4;
   const bonusHp = Number(mon.bonusHp) || 0;
   const bonusAtk = Number(mon.bonusAtk) || 0;
+  const bonusDef = Number(mon.bonusDef) || 0;
 
   const maxHp = Math.floor((baseHp + (lv - 1) * 18 + bonusHp) * stageMul * plusMul * hpMul);
   const atk = Math.floor((baseAtk + (lv - 1) * 4.5 + bonusAtk) * stageMul * plusMul * atkMul);
+  const def = Math.floor((baseDef + (lv - 1) * 1.5 + bonusDef) * stageMul * plusMul);
   const ctMax = Math.max(0.85, (Number(mon.ct) || sp?.ct || 2.0) - plus * 0.04);
-  return { maxHp, atk, ctMax };
+  return { maxHp, atk, def, ctMax };
 }
 
 function resetBattleAllies() {
@@ -119,6 +122,7 @@ function resetBattleAllies() {
           hp: st.maxHp,
           maxHp: st.maxHp,
           atk: st.atk,
+          def: st.def,
           ct: 0,
           ctMax: st.ctMax
         };
@@ -419,7 +423,7 @@ function openMonsterModal(idx) {
   if (nameEl) nameEl.textContent = `${m.name} ${plus > 0 ? `+${plus}` : ''}`;
   if (rarityEl) { rarityEl.textContent = ''; rarityEl.style.display = 'none'; }
   if (lvEl) lvEl.textContent = `Lv.${m.lv || 1} / ${maxLv} (EXP: ${curExp}/${needExp})`;
-  if (atkEl) atkEl.textContent = `HP: ${st.maxHp} ｜ 攻撃力: ${st.atk} ｜ CT: ${st.ctMax.toFixed(2)}s`;
+  if (atkEl) atkEl.textContent = `HP: ${st.maxHp} ｜ 攻撃力: ${st.atk} ｜ 防御力: ${st.def} ｜ CT: ${st.ctMax.toFixed(2)}s`;
   if (terrainEl) {
     terrainEl.innerHTML = `${elemLabel}<div style="font-size:10.5px;color:#546e7a;font-weight:normal;margin-top:2px;">耐性: <b style="color:#1e88e5;">${resistText}</b> ／ 弱点: <b style="color:#e53935;">${weakText}</b></div>`;
   }

@@ -160,14 +160,17 @@ function getSpeciesInnateSkillId(speciesName) {
   return 'tackle';
 }
 
-// 攻撃1回につき最大1つまでスキル発動（通常攻撃は無属性）
+// 攻撃1回につき最大1つまでスキル発動（複数当選時はランダムに1つ選択）
 function rollOneBattleSkill(skillIds, bonusRate = 0) {
   const ids = Array.isArray(skillIds) && skillIds.length > 0 ? skillIds : ['tackle'];
+  const triggered = [];
   for (let i = 0; i < ids.length; i++) {
     const sk = getSkillById(ids[i]);
-    if (Math.random() < Math.min(0.75, sk.rate + bonusRate)) {
-      return sk;
+    if (sk && Math.random() < Math.min(0.75, (Number(sk.rate) || 0.25) + bonusRate)) {
+      triggered.push(sk);
     }
   }
-  return null;
+  if (triggered.length === 0) return null;
+  if (triggered.length === 1) return triggered[0];
+  return triggered[Math.floor(Math.random() * triggered.length)];
 }
