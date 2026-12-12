@@ -93,11 +93,14 @@ const SPECIES_EN_MAP = {
   'マンドラゴラ': 'cute plant mandrake root creature with leaves on head',
   'フォレストウルフ': 'forest wolf creature',
   'ゴブリン': 'small green goblin',
-  'コボルト': 'dog-headed kobold warrior',
+  'コボルト': 'dog-headed kobold creature',
   'ウィスプ': 'glowing floating magical spirit wisp',
   'シャドウラット': 'dark shadow rat creature',
+  'キラービー': 'giant fantasy hornet bee monster with stinger',
+  'マグマスライム': 'glowing molten lava slime blob creature',
   'アクアスライム': 'water aqua slime blob creature',
-  'フロストスライム': 'icy frost slime blob creature'
+  'フロストスライム': 'icy frost slime blob creature',
+  'クラウドスライム': 'fluffy sky cloud slime blob creature'
 };
 
 async function translatePromptToEnglish(env, type, species, rawPrompt, stampText, sourceImg) {

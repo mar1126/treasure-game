@@ -114,13 +114,15 @@ function resolveBreedCandidate(spA, idxA, spB, idxB, plusSum) {
 
 function getBreedChildSpeciesName(monA, monB) {
   if (!monA || !monB) return 'スライム';
-  if (monA.name === monB.name) return monA.name;
+  const nameA = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(monA.name) : monA.name;
+  const nameB = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(monB.name) : monB.name;
+  if (nameA === nameB) return nameA;
   if (typeof ALL_MONSTER_SPECIES === 'undefined' || !Array.isArray(ALL_MONSTER_SPECIES) || ALL_MONSTER_SPECIES.length === 0) {
-    return monA.name;
+    return nameA;
   }
 
-  const idxA = ALL_MONSTER_SPECIES.findIndex(s => s.name === monA.name);
-  const idxB = ALL_MONSTER_SPECIES.findIndex(s => s.name === monB.name);
+  const idxA = ALL_MONSTER_SPECIES.findIndex(s => s.name === nameA);
+  const idxB = ALL_MONSTER_SPECIES.findIndex(s => s.name === nameB);
   const safeIdxA = idxA >= 0 ? idxA : 0;
   const safeIdxB = idxB >= 0 ? idxB : 0;
   const spA = ALL_MONSTER_SPECIES[safeIdxA];

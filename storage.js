@@ -469,6 +469,35 @@ function applySaveData(d) {
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
 
+  if (typeof normalizeSpeciesName === 'function') {
+    (captured || []).forEach(m => {
+      if (m && m.name) {
+        const nextName = normalizeSpeciesName(m.name);
+        if (nextName !== m.name) {
+          m.name = nextName;
+          const sp = typeof getSpeciesData === 'function' ? getSpeciesData(nextName) : null;
+          if (sp) m.elem = sp.elem || m.elem;
+        }
+      }
+    });
+    if (speciesSkins && typeof speciesSkins === 'object') {
+      Object.keys(speciesSkins).forEach(k => {
+        const nk = normalizeSpeciesName(k);
+        if (nk !== k && speciesSkins[k]) {
+          if (!speciesSkins[nk]) {
+            speciesSkins[nk] = speciesSkins[k];
+          } else if (Array.isArray(speciesSkins[k].list) && speciesSkins[k].list.length > 0) {
+            speciesSkins[nk].list = Array.from(new Set([...(speciesSkins[nk].list || []), ...speciesSkins[k].list]));
+          }
+          delete speciesSkins[k];
+        }
+      });
+    }
+    if (iconConfig && iconConfig.species && iconConfig.species !== 'デフォルト') {
+      iconConfig.species = normalizeSpeciesName(iconConfig.species);
+    }
+  }
+
   if (!window._offlineIncomeProcessed && d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
     const now = Date.now();
     const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
