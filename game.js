@@ -326,7 +326,7 @@ function updateUI() {
     const nameEl = slot.querySelector('.e-name');
     const hpEl = slot.querySelector('.e-hp-fill');
     const spEl = slot.querySelector('.e-sprite');
-    if (nameEl) nameEl.textContent = `${e.name} (${Math.max(0, Math.ceil(e.hp))})`;
+    if (nameEl) nameEl.textContent = `${e.name}`;
     if (hpEl) hpEl.style.width = `${Math.max(0, Math.min(100, (e.hp / (e.maxHp || 1)) * 100))}%`;
     if (spEl) {
       const disp = typeof getSpeciesDisplay === 'function' ? getSpeciesDisplay(e.rawName || e.name) : '魔';
@@ -359,7 +359,7 @@ function updateUI() {
       const disp = typeof getMonsterVisual === 'function' ? getMonsterVisual(u.monRef || u) : '魔';
       spEl.innerHTML = renderSprite(disp, 54, '10px');
     }
-    if (hpTxt) hpTxt.textContent = `${u.name} ${Math.max(0, Math.ceil(u.hp))}/${u.maxHp}`;
+    if (hpTxt) hpTxt.textContent = `${u.name}`;
     if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, (u.hp / (u.maxHp || 1)) * 100))}%`;
   }
 

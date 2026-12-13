@@ -910,7 +910,7 @@ function updateBattleBarsOnly() {
       if (hpBar) hpBar.style.width = `${Math.max(0, Math.min(100, (a.hp / a.maxHp) * 100))}%`;
       if (ctBar) ctBar.style.width = `${Math.max(0, Math.min(100, ((a.ct || 0) / (a.ctMax || 2.0)) * 100))}%`;
       const hpTxt = slot ? slot.querySelector('.hp-text') : null;
-      if (hpTxt) hpTxt.textContent = `${a.name} ${a.hp}/${a.maxHp}`;
+      if (hpTxt) hpTxt.textContent = `${a.name}`;
     }
 
     const e = (state.enemies || [])[i];
@@ -922,7 +922,7 @@ function updateBattleBarsOnly() {
       const eNm = eSlot.querySelector('.e-name');
       if (eHp) eHp.style.width = `${Math.max(0, Math.min(100, (e.hp / e.maxHp) * 100))}%`;
       if (eCt) eCt.style.width = `${Math.max(0, Math.min(100, ((e.ct || 0) / (e.ctMax || 2.5)) * 100))}%`;
-      if (eNm) eNm.textContent = `${e.name} (${e.hp})`;
+      if (eNm) eNm.textContent = `${e.name}`;
     }
   }
 }
