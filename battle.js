@@ -551,11 +551,7 @@ function triggerUnitMotion(elementId, motionClass) {
 }
 
 function showBattleBanner(msg, duration = 1800) {
-  const el = document.getElementById('capture-msg');
-  if (!el) return;
-  el.textContent = msg;
-  el.style.display = 'block';
-  setTimeout(() => { el.style.display = 'none'; }, duration);
+  // 戦闘結果ログは戦闘画面下のログ欄へ集約するため、戦闘画面内には表示しない
 }
 
 let battleLogOpen = false;

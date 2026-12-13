@@ -62,7 +62,7 @@
     .dmg-popup.ship-dmg { font-size: 16px; color: #40c4ff; }
     .dmg-popup.ally-dmg { font-size: 13.5px; color: #ff8a80; }
     @keyframes floatDmg { 0% { opacity: 0; transform: translate(-50%, 4px) scale(0.6); } 18% { opacity: 1; transform: translate(-50%, -12px) scale(1.28); } 40% { opacity: 1; transform: translate(-50%, -18px) scale(1.02); } 100% { opacity: 0; transform: translate(-50%, -34px) scale(0.95); } }
-    .capture-msg { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: #ffd54f; padding: 4px 12px; border-radius: 8px; font-size: 11px; font-weight: bold; display: none; white-space: nowrap; z-index: 25; }
+    .capture-msg { position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); color: #ffd54f; padding: 5px 14px; border-radius: 8px; font-size: 11px; font-weight: bold; display: none; white-space: nowrap; z-index: 1200; pointer-events: none; }
     .battle-action-bar { background: #ffffff; color: #334155; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d0e8f2; border-bottom: 1px solid #d0e8f2; font-size: 10.5px; font-weight: 700; height: 26px; flex-shrink: 0; cursor: pointer; user-select: none; }
     .action-log-side { flex: 1; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; line-height: 26px; transition: background-color 0.2s, color 0.2s; }
     .action-log-side.ally { color: #0277bd; }
@@ -208,8 +208,6 @@
         <button class="hud-toggle-btn" id="hud-speed-btn" onclick="toggleSpeedMode(event)">1x</button>
       </div>
     </div>
-
-    <div class="capture-msg" id="capture-msg"></div>
 
     <div class="enemy-section">
       <div class="enemy-slot" id="enemy-slot-0">
@@ -577,6 +575,8 @@
       </div>
     </div>
   </div>
+
+  <div class="capture-msg" id="capture-msg"></div>
 
   <nav class="bottom-nav">
     <button class="nav-item active" onclick="switchTab('ship', this)">編成</button>
