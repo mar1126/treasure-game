@@ -493,9 +493,48 @@ function applySaveData(d) {
         }
       });
     }
+    [party, trainingSlots, staff].forEach(arr => {
+      if (Array.isArray(arr)) {
+        arr.forEach(m => {
+          if (m && typeof m === 'object' && m.name) {
+            const nextName = normalizeSpeciesName(m.name);
+            if (nextName !== m.name) {
+              m.name = nextName;
+              const sp = typeof getSpeciesData === 'function' ? getSpeciesData(nextName) : null;
+              if (sp) m.elem = sp.elem || m.elem;
+            }
+          }
+        });
+      }
+    });
     if (iconConfig && iconConfig.species && iconConfig.species !== 'デフォルト') {
       iconConfig.species = normalizeSpeciesName(iconConfig.species);
     }
+    try {
+      const rawLocks = localStorage.getItem('ff_asset_locks');
+      if (rawLocks) {
+        const locks = JSON.parse(rawLocks);
+        let changed = false;
+        if (locks && typeof locks === 'object') {
+          Object.keys(locks).forEach(k => {
+            if (k.startsWith('skin:')) {
+              const parts = k.split(':');
+              if (parts.length >= 3) {
+                const spName = parts[1];
+                const nextName = normalizeSpeciesName(spName);
+                if (nextName !== spName) {
+                  const newKey = `skin:${nextName}:${parts.slice(2).join(':')}`;
+                  if (!(newKey in locks)) locks[newKey] = locks[k];
+                  delete locks[k];
+                  changed = true;
+                }
+              }
+            }
+          });
+          if (changed) localStorage.setItem('ff_asset_locks', JSON.stringify(locks));
+        }
+      }
+    } catch (e) {}
   }
 
   if (!window._offlineIncomeProcessed && d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {

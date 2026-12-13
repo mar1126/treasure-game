@@ -462,8 +462,12 @@ function ensureWaveEnemies() {
 }
 
 function getDefaultMonsterVisual(speciesName) {
-  const name = String(speciesName || '').replace(/^\[強敵\]\s*/, '');
-  if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
+  const rawName = String(speciesName || '').replace(/^\[強敵\]\s*/, '');
+  const name = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(rawName) : rawName;
+  if (typeof findOfficialMonsterAsset === 'function') {
+    const officialImg = findOfficialMonsterAsset(rawName);
+    if (officialImg) return officialImg;
+  } else if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
     return officialAssets[`mon:${name}`];
   }
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : { name, elem: 'none' };
@@ -472,13 +476,17 @@ function getDefaultMonsterVisual(speciesName) {
 }
 
 function getSpeciesDisplay(speciesName) {
-  const name = String(speciesName || '').replace(/^\[強敵\]\s*/, '');
-  const spData = (speciesSkins && typeof speciesSkins === 'object') ? speciesSkins[name] : null;
+  const rawName = String(speciesName || '').replace(/^\[強敵\]\s*/, '');
+  const name = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(rawName) : rawName;
+  const spData = (speciesSkins && typeof speciesSkins === 'object') ? (speciesSkins[name] || speciesSkins[rawName]) : null;
   if (spData && Array.isArray(spData.list) && typeof spData.activeIdx === 'number' && spData.activeIdx >= 0) {
     const img = spData.list[spData.activeIdx];
     if (img) return img;
   }
-  if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
+  if (typeof findOfficialMonsterAsset === 'function') {
+    const officialImg = findOfficialMonsterAsset(rawName);
+    if (officialImg) return officialImg;
+  } else if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${name}`]) {
     return officialAssets[`mon:${name}`];
   }
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(name) : null;
