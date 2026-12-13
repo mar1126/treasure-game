@@ -617,28 +617,39 @@ function restoreInnerOpacity(dataUrl) {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 512;
+        const maxSide = 800;
+        let w = img.width || maxSide;
+        let h = img.height || maxSide;
+        if (w > maxSide || h > maxSide) {
+          if (w > h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = w;
+        canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, size, size);
+        ctx.drawImage(img, 0, 0, w, h);
 
-        const imgData = ctx.getImageData(0, 0, size, size);
+        const imgData = ctx.getImageData(0, 0, w, h);
         const d = imgData.data;
-        const len = size * size;
+        const len = w * h;
 
         const isOuterBg = new Uint8Array(len);
         const queue = [];
 
         // 外周ピクセルから接続する透明背景エリアのみを特定
-        for (let x = 0; x < size; x++) {
-          queue.push(x, (size - 1) * size + x);
+        for (let x = 0; x < w; x++) {
+          queue.push(x, (h - 1) * w + x);
         }
-        for (let y = 0; y < size; y++) {
-          queue.push(y * size, y * size + (size - 1));
+        for (let y = 0; y < h; y++) {
+          queue.push(y * w, y * w + (w - 1));
         }
 
         while (queue.length > 0) {
@@ -648,11 +659,11 @@ function restoreInnerOpacity(dataUrl) {
           if (a >= 220) continue;
 
           isOuterBg[p] = 1;
-          const x = p % size, y = Math.floor(p / size);
+          const x = p % w, y = Math.floor(p / w);
           if (x > 0) queue.push(p - 1);
-          if (x < size - 1) queue.push(p + 1);
-          if (y > 0) queue.push(p - size);
-          if (y < size - 1) queue.push(p + size);
+          if (x < w - 1) queue.push(p + 1);
+          if (y > 0) queue.push(p - w);
+          if (y < h - 1) queue.push(p + w);
         }
 
         // 外周背景以外で誤って透過（a < 255）された領域を不透明化して修復
@@ -683,23 +694,34 @@ function removeWhiteBackground(dataUrl) {
     const img = new Image();
     img.onload = () => {
       try {
-        const size = 512;
+        const maxSide = 800;
+        let w = img.width || maxSide;
+        let h = img.height || maxSide;
+        if (w > maxSide || h > maxSide) {
+          if (w > h) {
+            h = Math.round((h * maxSide) / w);
+            w = maxSide;
+          } else {
+            w = Math.round((w * maxSide) / h);
+            h = maxSide;
+          }
+        }
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = w;
+        canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, size, size);
+        ctx.drawImage(img, 0, 0, w, h);
 
-        const imgData = ctx.getImageData(0, 0, size, size);
+        const imgData = ctx.getImageData(0, 0, w, h);
         const d = imgData.data;
-        const len = size * size;
+        const len = w * h;
 
         const sampleCorners = [
-          0, size - 1,
-          (size - 1) * size,
-          (size - 1) * size + size - 1
+          0, w - 1,
+          (h - 1) * w,
+          (h - 1) * w + w - 1
         ];
         let bgR = 0, bgG = 0, bgB = 0;
         sampleCorners.forEach(idx => {
@@ -709,22 +731,22 @@ function removeWhiteBackground(dataUrl) {
         bgG = Math.round(bgG / 4);
         bgB = Math.round(bgB / 4);
 
-        // 外周背景色のみを厳密に特定する判定（描画領域・輪郭線・モンスター内部の白パーツに侵入しない閾値）
+        // 外周背景色のみを特定する判定（描画領域・輪郭線・モンスター内部の白パーツに侵入しない閾値）
         const isNearBg = (r, g, b) => {
           const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-          return chroma <= 6 && r >= 248 && g >= 248 && b >= 248 &&
-                 Math.abs(r - bgR) <= 8 && Math.abs(g - bgG) <= 8 && Math.abs(b - bgB) <= 8;
+          return chroma <= 12 && r >= 238 && g >= 238 && b >= 238 &&
+                 Math.abs(r - bgR) <= 18 && Math.abs(g - bgG) <= 18 && Math.abs(b - bgB) <= 18;
         };
 
         const isBg = new Uint8Array(len);
         const queue = [];
 
         // 画像の外周（上下左右の端ピクセル）からのみ Flood Fill 探索を開始
-        for (let x = 0; x < size; x++) {
-          queue.push(x, (size - 1) * size + x);
+        for (let x = 0; x < w; x++) {
+          queue.push(x, (h - 1) * w + x);
         }
-        for (let y = 0; y < size; y++) {
-          queue.push(y * size, y * size + (size - 1));
+        for (let y = 0; y < h; y++) {
+          queue.push(y * w, y * w + (w - 1));
         }
 
         while (queue.length > 0) {
@@ -734,17 +756,36 @@ function removeWhiteBackground(dataUrl) {
           if (!isNearBg(r, g, b)) continue;
 
           isBg[p] = 1;
-          const x = p % size, y = Math.floor(p / size);
+          const x = p % w, y = Math.floor(p / w);
           if (x > 0) queue.push(p - 1);
-          if (x < size - 1) queue.push(p + 1);
-          if (y > 0) queue.push(p - size);
-          if (y < size - 1) queue.push(p + size);
+          if (x < w - 1) queue.push(p + 1);
+          if (y > 0) queue.push(p - w);
+          if (y < h - 1) queue.push(p + w);
         }
 
-        // 外周から連結している「描画されていない背景部分」のみ透明化
+        // 外周から連結している背景を透明化し、境界1pxは滑らかにアンチエイリアス処理する
         for (let i = 0; i < len; i++) {
           if (isBg[i]) {
             d[i * 4 + 3] = 0;
+            continue;
+          }
+          const x = i % w, y = Math.floor(i / w);
+          const touchesBg =
+            (x > 0 && isBg[i - 1]) ||
+            (x < w - 1 && isBg[i + 1]) ||
+            (y > 0 && isBg[i - w]) ||
+            (y < h - 1 && isBg[i + w]);
+
+          if (touchesBg) {
+            const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+            const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+            const lum = (r + g + b) / 3;
+            if (chroma <= 24 && lum >= 205) {
+              const t = Math.min(1, Math.max(0, (250 - lum) / 55));
+              d[i * 4 + 3] = Math.max(36, Math.round(t * 255));
+            } else {
+              d[i * 4 + 3] = 225;
+            }
           } else {
             d[i * 4 + 3] = 255;
           }
@@ -897,7 +938,7 @@ async function generateAI(type) {
 
     if (officialMonsterCmd) {
       let cleanImg = await removeWhiteBackground(data.image);
-      cleanImg = await optimizeImageAsset(cleanImg, 384, 0.88);
+      cleanImg = await optimizeImageAsset(cleanImg, 800, 0.90);
       await saveOfficialAsset(`mon:${species}`, cleanImg);
       if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
       if (typeof renderParty === 'function') renderParty();
@@ -920,7 +961,7 @@ async function generateAI(type) {
 
     if (type === 'monster') {
       let cleanImg = await removeWhiteBackground(data.image);
-      cleanImg = await optimizeImageAsset(cleanImg, 384, 0.88);
+      cleanImg = await optimizeImageAsset(cleanImg, 800, 0.90);
       if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
       speciesSkins[species].list.push(cleanImg);
       speciesSkins[species].activeIdx = speciesSkins[species].list.length - 1;

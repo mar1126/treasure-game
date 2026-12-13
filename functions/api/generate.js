@@ -23,26 +23,32 @@ export async function onRequestPost(context) {
     const fallbackSpecies = species ? (SPECIES_EN_MAP[species] || species) : '';
 
     let finalPrompt = prompt;
-    let negativePrompt = 'low quality, worst quality, shadow, ground, 3d render, realistic photo, multiple characters';
     if (type === 'monster') {
       const subjectAndDetails = translatedTags || [fallbackSpecies, prompt].filter(Boolean).join(', ');
-      finalPrompt = `masterpiece, best quality, 2d game monster illustration, cute anime style, ${subjectAndDetails}, single character, full body, centered, solid white background`;
+      finalPrompt = `masterpiece, best quality, highly detailed 2D fantasy RPG character illustration, vibrant digital painting, rich shading and lighting, clean crisp lineart, ${subjectAndDetails}, single character, full body, centered composition, isolated on pure solid white background, no background scenery, no text`;
     } else if (type === 'bg') {
       const bgDetails = translatedTags || prompt;
-      finalPrompt = `masterpiece, best quality, 2d fantasy game background art, ${bgDetails}, beautiful scenery`;
-      negativePrompt = 'characters, people, text, watermark';
+      finalPrompt = `masterpiece, best quality, 2d fantasy game background art, ${bgDetails}, beautiful scenery, rich lighting`;
     } else if (type === 'stamp') {
       const stampDetails = translatedTags || [fallbackSpecies, prompt].filter(Boolean).join(', ');
-      finalPrompt = `masterpiece, best quality, cute chibi sticker, ${stampDetails}${stampText ? `, text "${stampText}"` : ''}, solid white background, thick white border`;
+      finalPrompt = `masterpiece, best quality, cute chibi sticker, clean vibrant digital illustration, ${stampDetails}${stampText ? `, text "${stampText}"` : ''}, isolated on pure solid white background, thick white border`;
     }
 
     if (!env.AI) {
       return jsonRes({ error: 'AIバインディング(env.AI)が未設定です' }, 500, corsHeaders);
     }
 
-    const aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
-      prompt: finalPrompt
-    });
+    let aiRes;
+    try {
+      aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+        prompt: finalPrompt,
+        steps: 8
+      });
+    } catch (_) {
+      aiRes = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', {
+        prompt: finalPrompt
+      });
+    }
 
     let base64Str = '';
     if (aiRes && typeof aiRes.image === 'string') {
@@ -116,14 +122,14 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
   if (!apiKey) return '';
 
   const systemInstruction = type === 'bg'
-    ? 'You are an expert Japanese-to-English visual prompt translator for JRPG 2D fantasy background scenery. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
+    ? 'You are an expert Japanese-to-English visual prompt translator for JRPG 2D fantasy background scenery. Faithfully translate EVERY detail from the Japanese prompt (time of day, weather, architecture, colors, lighting, mood, objects) without omitting anything. Output ONLY a comma-separated list of rich English visual tags and descriptive phrases (up to 150 words).'
     : type === 'stamp'
-    ? 'You are an expert Japanese-to-English visual prompt translator for cute chibi sticker illustrations. Output ONLY a concise comma-separated list of English visual tags (max 40 words).'
-    : 'You are an expert Japanese-to-English visual prompt translator for Japanese anime style 2D fantasy game monster art. The user is creating a variation skin of an existing official monster design. Reference the provided reference image (official default design) for character identity, colors, and key features, while incorporating the user customization prompt. Output ONLY a concise comma-separated list of English visual tags (max 40 words).';
+    ? 'You are an expert Japanese-to-English visual prompt translator for cute chibi sticker illustrations. Faithfully translate EVERY detail from the Japanese prompt (pose, expression, outfits, props, colors, effects) without omitting anything. Output ONLY a comma-separated list of rich English visual tags and descriptive phrases (up to 120 words).'
+    : 'You are an expert Japanese-to-English visual prompt translator for high-quality 2D fantasy RPG monster character art. The user is creating a variation skin of an existing official monster design. Carefully reference the provided image for the base monster identity, silhouette, anatomy, and signature features, and faithfully translate EVERY SINGLE detail from the Japanese customization prompt (armor, clothing, weapons, accessories, colors, materials, aura, effects, pose, expression, atmosphere) without omitting any element. Output ONLY a comma-separated list of rich English visual tags and descriptive phrases (up to 150 words).';
 
   const userLines = [];
   if (species && type !== 'bg') userLines.push(`Monster Species: ${species}`);
-  if (rawPrompt) userLines.push(`User Customization Prompt: ${rawPrompt}`);
+  if (rawPrompt) userLines.push(`Detailed Japanese Prompt: ${rawPrompt}`);
   if (stampText && type === 'stamp') userLines.push(`Caption context: ${stampText}`);
   const userPrompt = userLines.join('\n');
 
@@ -149,7 +155,11 @@ async function translatePromptToEnglish(env, type, species, rawPrompt, stampText
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts }]
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 1024
+          }
         })
       });
       if (!geminiRes.ok) continue;
