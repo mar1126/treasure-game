@@ -421,8 +421,9 @@ function openMonsterModal(idx) {
   const staffBtn = document.getElementById('modal-staff-btn') || document.getElementById('modal-cafe-btn');
 
   if (spriteEl) {
-    spriteEl.style.cssText = 'width:60px;height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;';
-    spriteEl.innerHTML = renderSprite(disp, 60, '12px');
+    spriteEl.style.cssText = 'width:84px;height:84px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;';
+    spriteEl.innerHTML = renderSprite(disp, 84, '16px');
+    spriteEl.onclick = openMonImageZoomModal;
   }
   if (nameEl) nameEl.textContent = `${m.name} ${plus > 0 ? `+${plus}` : ''}`;
   if (rarityEl) { rarityEl.textContent = ''; rarityEl.style.display = 'none'; }
@@ -522,6 +523,26 @@ function closeMonModal() {
   closeMonsterModal();
 }
 window.closeMonModal = closeMonModal;
+
+function openMonImageZoomModal() {
+  if (selectedMonsterIdx === null || selectedMonsterIdx < 0) return;
+  const m = (captured || [])[selectedMonsterIdx];
+  if (!m) return;
+  const disp = getMonsterVisual(m);
+  const zoomBox = document.getElementById('mon-zoom-img-box');
+  if (zoomBox) {
+    zoomBox.innerHTML = renderSprite(disp, 260, '48px');
+  }
+  const modal = document.getElementById('mon-image-zoom-modal');
+  if (modal) modal.style.display = 'flex';
+}
+window.openMonImageZoomModal = openMonImageZoomModal;
+
+function closeMonImageZoomModal() {
+  const modal = document.getElementById('mon-image-zoom-modal');
+  if (modal) modal.style.display = 'none';
+}
+window.closeMonImageZoomModal = closeMonImageZoomModal;
 
 function assignMonsterToParty(idx) {
   if (!Array.isArray(party)) party = [null, null, null];

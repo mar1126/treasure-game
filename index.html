@@ -526,11 +526,18 @@
       <button class="btn-gray" style="background:#cfd8dc;color:#37474f;" onclick="closeFloorSelectModal()">閉じる</button>
     </div>
   </div>
+  <!-- モンスター画像拡大モーダル -->
+  <div class="modal-overlay" id="mon-image-zoom-modal" onclick="closeMonImageZoomModal()" style="z-index:1150;flex-direction:column;justify-content:center;">
+    <div style="display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px;">
+      <div id="mon-zoom-img-box" style="width:260px;height:260px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 6px 16px rgba(0,0,0,0.45));"></div>
+    </div>
+  </div>
+
   <!-- モンスター詳細モーダル -->
   <div class="modal-overlay" id="mon-modal" onclick="closeMonsterModal()">
     <div class="modal-card" onclick="event.stopPropagation()">
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
-        <div id="modal-mon-sprite" style="width:60px;height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;"></div>
+        <div id="modal-mon-sprite" onclick="openMonImageZoomModal()" style="width:84px;height:84px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;"></div>
         <div style="flex:1;min-width:0;">
           <div style="display:flex;align-items:baseline;gap:6px;overflow:hidden;">
             <div id="modal-mon-name" style="font-size:16px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
