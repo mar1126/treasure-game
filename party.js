@@ -420,7 +420,10 @@ function openMonsterModal(idx) {
   const trainBtn = document.getElementById('modal-train-btn');
   const staffBtn = document.getElementById('modal-staff-btn') || document.getElementById('modal-cafe-btn');
 
-  if (spriteEl) spriteEl.innerHTML = renderSprite(disp, 58, '12px');
+  if (spriteEl) {
+    spriteEl.style.cssText = 'width:60px;height:60px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;';
+    spriteEl.innerHTML = renderSprite(disp, 60, '12px');
+  }
   if (nameEl) nameEl.textContent = `${m.name} ${plus > 0 ? `+${plus}` : ''}`;
   if (rarityEl) { rarityEl.textContent = ''; rarityEl.style.display = 'none'; }
   if (lvEl) lvEl.textContent = `Lv.${m.lv || 1} / ${maxLv} (EXP: ${curExp}/${needExp})`;
