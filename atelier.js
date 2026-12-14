@@ -214,6 +214,7 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     if (!isDefault) {
       btns += `<button onclick="event.stopPropagation();toggleAssetLock('${kind}','${idPart}',${idx});openAssetPreviewModal('${kind}','${idPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
       if (kind === 'skin' || kind === 'stamp') {
+        btns += `<button onclick="event.stopPropagation();openTapEraseMode('${kind}','${idPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;">🎯 隙間をタップして透過</button>`;
         btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${kind}','${idPart}',${idx})" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">↺ 誤透過を修復（内部不透明化）</button>`;
       }
       if (kind === 'skin' && isAdminUser()) {
@@ -227,10 +228,249 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
 }
 
 function closeAssetPreviewModal() {
+  tapEraseState = null;
   const existingFloatBtn = document.getElementById('floating-dismantle-btn');
   if (existingFloatBtn) existingFloatBtn.remove();
   const modal = document.getElementById('asset-preview-modal');
   if (modal) modal.style.display = 'none';
+}
+
+let tapEraseState = null;
+
+function openTapEraseMode(kind, idPart, idx) {
+  if (isAssetLocked(kind, idPart, idx)) return alert('ロック中のため編集できません');
+  let imgUrl = '';
+  if (kind === 'skin') {
+    const spData = speciesSkins[idPart];
+    if (spData && spData.list && spData.list[idx]) imgUrl = spData.list[idx];
+  } else if (kind === 'stamp') {
+    const item = aiStamps[idx];
+    imgUrl = typeof item === 'string' ? item : (item ? item.img : '');
+  }
+  if (!imgUrl) return;
+
+  const modal = document.getElementById('asset-preview-modal');
+  const imgBox = document.getElementById('asset-preview-big-img');
+  const actBox = document.getElementById('asset-preview-actions');
+  const existingFloatBtn = document.getElementById('floating-dismantle-btn');
+  if (existingFloatBtn) existingFloatBtn.remove();
+  if (!modal || !imgBox || !actBox) return;
+
+  tapEraseState = {
+    kind,
+    idPart,
+    idx,
+    zoom: 1,
+    undoStack: []
+  };
+
+  imgBox.innerHTML = `
+    <div style="width:100%;height:100%;display:flex;flex-direction:column;position:relative;background:#1e293b;border-radius:16px;overflow:hidden;">
+      <div style="background:rgba(15,23,42,0.85);backdrop-filter:blur(4px);padding:6px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);z-index:2;">
+        <span style="font-size:11px;color:#f1f5f9;font-weight:bold;">🎯 残った隙間をタップ</span>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <span style="font-size:10px;color:#94a3b8;margin-right:2px;">倍率:</span>
+          ${[1, 1.5, 2, 3].map(z => `<button onclick="setTapEraseZoom(${z})" id="tap-zoom-btn-${z.toString().replace('.', '_')}" style="padding:3px 7px;font-size:11px;border-radius:6px;border:1px solid #475569;background:${z === 1 ? '#ff9800' : '#334155'};color:#fff;font-weight:bold;cursor:pointer;">${z}x</button>`).join('')}
+        </div>
+      </div>
+      <div id="tap-erase-viewport" style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative;background-image:linear-gradient(45deg,#2e3846 25%,transparent 25%),linear-gradient(-45deg,#2e3846 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2e3846 75%),linear-gradient(-45deg,transparent 75%,#2e3846 75%);background-size:16px 16px;background-position:0 0, 0 8px, 8px -8px, -8px 0px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:16px;">
+        <canvas id="tap-erase-canvas" style="cursor:crosshair;box-shadow:0 4px 16px rgba(0,0,0,0.5);border-radius:4px;touch-action:pan-x pan-y;max-width:none;"></canvas>
+      </div>
+      <div style="background:rgba(15,23,42,0.7);padding:4px 8px;text-align:center;font-size:10px;color:#94a3b8;z-index:2;">
+        ※拡大してドラッグスクロールできます。タップした隙間のみを穴抜き透過します。
+      </div>
+    </div>
+  `;
+
+  actBox.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px;width:100%;">
+      <button onclick="undoTapErase()" id="tap-erase-undo-btn" disabled style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#64748b;cursor:not-allowed;">↩ 戻す</button>
+      <button onclick="cancelTapErase()" style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#334155;cursor:pointer;">キャンセル</button>
+      <button onclick="saveTapErase()" style="padding:10px 4px;border-radius:10px;border:none;background:#ff7043;font-size:12px;font-weight:bold;color:#ffffff;cursor:pointer;">✔ 保存する</button>
+    </div>
+  `;
+
+  const canvas = document.getElementById('tap-erase-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const img = new Image();
+  img.onload = () => {
+    canvas.width = img.naturalWidth || img.width;
+    canvas.height = img.naturalHeight || img.height;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0);
+    tapEraseState.baseWidth = Math.min(270, canvas.width);
+    tapEraseState.baseHeight = Math.round(tapEraseState.baseWidth * (canvas.height / canvas.width));
+    updateTapEraseCanvasDisplay();
+  };
+  img.src = imgUrl;
+
+  let downPos = null;
+  canvas.onpointerdown = (e) => {
+    downPos = { x: e.clientX, y: e.clientY };
+  };
+  canvas.onpointerup = (e) => {
+    if (!downPos) return;
+    const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+    downPos = null;
+    if (dist > 8) return;
+    handleTapEraseAt(e.clientX, e.clientY);
+  };
+}
+
+function setTapEraseZoom(z) {
+  if (!tapEraseState) return;
+  tapEraseState.zoom = z;
+  [1, 1.5, 2, 3].forEach(v => {
+    const btn = document.getElementById(`tap-zoom-btn-${v.toString().replace('.', '_')}`);
+    if (btn) btn.style.background = v === z ? '#ff9800' : '#334155';
+  });
+  updateTapEraseCanvasDisplay();
+}
+
+function updateTapEraseCanvasDisplay() {
+  if (!tapEraseState) return;
+  const canvas = document.getElementById('tap-erase-canvas');
+  if (!canvas || !tapEraseState.baseWidth) return;
+  canvas.style.width = Math.round(tapEraseState.baseWidth * tapEraseState.zoom) + 'px';
+  canvas.style.height = Math.round(tapEraseState.baseHeight * tapEraseState.zoom) + 'px';
+}
+
+function handleTapEraseAt(clientX, clientY) {
+  if (!tapEraseState) return;
+  const canvas = document.getElementById('tap-erase-canvas');
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const x = Math.floor((clientX - rect.left) * scaleX);
+  const y = Math.floor((clientY - rect.top) * scaleY);
+  if (x < 0 || x >= canvas.width || y < 0 || y >= canvas.height) return;
+
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const sIdx = (y * w + x) * 4;
+  const sR = d[sIdx], sG = d[sIdx + 1], sB = d[sIdx + 2], sA = d[sIdx + 3];
+
+  if (sA < 30) {
+    showToast('すでに透明なエリアです');
+    return;
+  }
+
+  const lum = (sR * 299 + sG * 587 + sB * 114) / 1000;
+  if (lum < 60) {
+    showToast('輪郭線です。内側の白い隙間をタップしてください');
+    return;
+  }
+
+  tapEraseState.undoStack.push(ctx.getImageData(0, 0, w, h));
+  if (tapEraseState.undoStack.length > 8) tapEraseState.undoStack.shift();
+  updateTapEraseUndoBtn();
+
+  const visited = new Uint8Array(w * h);
+  const queue = [y * w + x];
+  visited[y * w + x] = 1;
+  const tol = 36;
+
+  const colorMatch = (idx) => {
+    const p = idx * 4;
+    if (d[p + 3] < 30) return false;
+    const r = d[p], g = d[p + 1], b = d[p + 2];
+    const diff = Math.sqrt((r - sR) ** 2 + (g - sG) ** 2 + (b - sB) ** 2);
+    return diff <= tol;
+  };
+
+  let count = 0;
+  while (queue.length > 0) {
+    const p = queue.pop();
+    const px = p % w, py = Math.floor(p / w);
+    d[p * 4 + 3] = 0;
+    count++;
+
+    if (px > 0) {
+      const np = p - 1;
+      if (!visited[np]) { visited[np] = 1; if (colorMatch(np)) queue.push(np); }
+    }
+    if (px < w - 1) {
+      const np = p + 1;
+      if (!visited[np]) { visited[np] = 1; if (colorMatch(np)) queue.push(np); }
+    }
+    if (py > 0) {
+      const np = p - w;
+      if (!visited[np]) { visited[np] = 1; if (colorMatch(np)) queue.push(np); }
+    }
+    if (py < h - 1) {
+      const np = p + w;
+      if (!visited[np]) { visited[np] = 1; if (colorMatch(np)) queue.push(np); }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+  showToast(`隙間を透過しました（${count}px）`);
+}
+
+function updateTapEraseUndoBtn() {
+  const btn = document.getElementById('tap-erase-undo-btn');
+  if (!btn || !tapEraseState) return;
+  const hasUndo = tapEraseState.undoStack.length > 0;
+  btn.disabled = !hasUndo;
+  btn.style.color = hasUndo ? '#334155' : '#64748b';
+  btn.style.cursor = hasUndo ? 'pointer' : 'not-allowed';
+}
+
+function undoTapErase() {
+  if (!tapEraseState || tapEraseState.undoStack.length === 0) return;
+  const canvas = document.getElementById('tap-erase-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const last = tapEraseState.undoStack.pop();
+  ctx.putImageData(last, 0, 0);
+  updateTapEraseUndoBtn();
+  showToast('1手元に戻しました ↩');
+}
+
+function cancelTapErase() {
+  if (!tapEraseState) return;
+  const { kind, idPart, idx } = tapEraseState;
+  tapEraseState = null;
+  openAssetPreviewModal(kind, idPart, idx, 'view');
+}
+
+async function saveTapErase() {
+  if (!tapEraseState) return;
+  const { kind, idPart, idx } = tapEraseState;
+  const canvas = document.getElementById('tap-erase-canvas');
+  if (!canvas) return;
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const maxSide = kind === 'stamp' ? 384 : 800;
+  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(dataUrl, maxSide, 0.90) : dataUrl;
+
+  if (kind === 'skin') {
+    if (speciesSkins[idPart] && speciesSkins[idPart].list) {
+      speciesSkins[idPart].list[idx] = optimized;
+    }
+    if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
+    if (typeof renderParty === 'function') renderParty();
+    if (typeof renderCaptured === 'function') renderCaptured();
+    renderSpeciesGallery();
+  } else if (kind === 'stamp') {
+    if (typeof aiStamps[idx] === 'string') {
+      aiStamps[idx] = optimized;
+    } else if (aiStamps[idx]) {
+      aiStamps[idx].img = optimized;
+    }
+    renderStamps();
+    if (typeof renderChatStampBar === 'function') renderChatStampBar();
+  }
+
+  tapEraseState = null;
+  updateUI();
+  triggerAutoSave(true);
+  showToast('隙間透過を保存しました！✨');
+  openAssetPreviewModal(kind, idPart, idx, 'view');
 }
 
 function executeDismantleAsset(kind, idPart, idx) {
