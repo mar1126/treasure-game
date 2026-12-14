@@ -36,15 +36,35 @@ export async function onRequestGet({ env }) {
   }
 }
 
+const ADMIN_USER_IDS = ['H-ORM8PM4M'];
+
 export async function onRequestPost({ request, env }) {
   try {
     const db = env.DB || env.TREASURE_DB || env.DATABASE || Object.values(env).find(v => v && typeof v.prepare === 'function');
+    if (!db) {
+      return new Response(JSON.stringify({ ok: false, error: "No D1 DB" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
     const body = await request.json();
+    const reqUserId = String(body.user_id || "");
+    if (!ADMIN_USER_IDS.includes(reqUserId)) {
+      return new Response(JSON.stringify({ ok: false, error: "Forbidden" }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
     const key = String(body.asset_key || "").slice(0, 60);
     const imageData = String(body.image_data || "");
 
-    if (!key || !imageData) {
-      return new Response(JSON.stringify({ ok: false }), { status: 400 });
+    if (!key || !imageData || !imageData.startsWith("data:image/")) {
+      return new Response(JSON.stringify({ ok: false, error: "Invalid payload" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" }
+      });
     }
 
     await ensureAssetsTable(db);

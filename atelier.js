@@ -297,8 +297,16 @@ function buildSquareAssetCard(kind, idPart, idx, imgUrl, isEquipped) {
     </div>
   `;
 }
+function renderAdminUploadPanel() {
+  const box = document.getElementById('admin-official-upload-box');
+  if (box) {
+    box.style.display = isAdminUser() ? 'block' : 'none';
+  }
+}
+
 function renderSpeciesGallery() {
   refreshAiSpeciesSelects();
+  renderAdminUploadPanel();
   const gal = document.getElementById('species-skin-gallery');
   const sel = document.getElementById('ai-species-sel');
   if (!gal || !sel) return;
@@ -836,18 +844,73 @@ function composeStampWithCaption(cleanImgUrl, captionText) {
 }
 
 async function saveOfficialAsset(assetKey, imageData) {
+  const reqUserId = typeof userId !== 'undefined' ? String(userId || '') : '';
   const res = await fetch('/api/assets', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ asset_key: assetKey, image_data: imageData })
+    body: JSON.stringify({ asset_key: assetKey, image_data: imageData, user_id: reqUserId })
   });
-  if (!res.ok) throw new Error('公式アセットの保存に失敗しました');
+  if (!res.ok) {
+    const errData = await res.json().catch(() => ({}));
+    throw new Error(errData.error || '公式アセットの保存に失敗しました');
+  }
   if (typeof officialAssets === 'object' && officialAssets) {
     officialAssets[assetKey] = imageData;
     try {
       localStorage.setItem('ff_official_assets_cache', JSON.stringify(officialAssets));
       localStorage.setItem('ff_official_assets_updated_at', Date.now().toString());
     } catch (e) {}
+  }
+}
+
+async function handleOfficialSkinUpload(event) {
+  if (!isAdminUser()) {
+    if (event && event.target) event.target.value = '';
+    return alert('管理者権限がありません');
+  }
+  const file = event && event.target && event.target.files ? event.target.files[0] : null;
+  if (event && event.target) event.target.value = '';
+  if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) {
+    return alert('画像ファイルを選択してください');
+  }
+
+  const species = document.getElementById('ai-species-sel')?.value || 'スライム';
+  const useRemoveBg = document.getElementById('admin-upload-removebg')?.checked ?? true;
+  const statusEl = document.getElementById('ai-status');
+
+  try {
+    if (statusEl) statusEl.textContent = '画像処理中...';
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+      reader.readAsDataURL(file);
+    });
+
+    let processed = useRemoveBg ? await removeWhiteBackground(dataUrl) : dataUrl;
+    processed = await optimizeImageAsset(processed, 800, 0.90);
+
+    if (!confirm(`【管理者】「${species}」の公式デフォルト画像をこの画像に更新しますか？`)) {
+      if (statusEl) statusEl.textContent = '準備OK';
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = '公式登録中...';
+    await saveOfficialAsset(`mon:${species}`, processed);
+
+    if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
+    if (typeof renderParty === 'function') renderParty();
+    if (typeof renderCaptured === 'function') renderCaptured();
+    renderSpeciesGallery();
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+
+    if (statusEl) statusEl.textContent = '公式登録完了！';
+    showToast(`【管理者】「${species}」の公式デフォルト画像を更新しました！`);
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'エラー発生';
+    alert('公式デフォルト更新エラー: ' + (e.message || e));
   }
 }
 

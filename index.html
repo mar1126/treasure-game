@@ -381,6 +381,15 @@
           <div class="char-count"><span id="mon-count">0</span> / <span id="mon-max">200</span>文字</div>
           <label class="extend-box"><input type="checkbox" id="mon-ext" onchange="toggleExtend('mon')"> 長文プロンプト拡張（500文字 / 250 GEM）</label>
           <button class="btn-coral" onclick="generateAI('monster')">スキンを生成（<span id="mon-cost">200</span> GEM）</button>
+          <div id="admin-official-upload-box" style="display:none;margin-top:10px;padding:10px;border:1.5px dashed #0288d1;border-radius:10px;background:#f0f9ff;">
+            <div style="font-size:12px;font-weight:bold;color:#0277bd;margin-bottom:6px;">【管理者】公式デフォルト画像アップロード</div>
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#334155;margin-bottom:8px;cursor:pointer;">
+              <input type="checkbox" id="admin-upload-removebg" checked>
+              <span>白背景を自動透過する</span>
+            </label>
+            <input type="file" id="admin-official-file" accept="image/*" style="display:none;" onchange="handleOfficialSkinUpload(event)">
+            <button type="button" class="btn-blue" onclick="document.getElementById('admin-official-file').click()">選択中のモンスターに公式画像を登録</button>
+          </div>
           <div class="grid-3" id="species-skin-gallery" style="margin-top:10px;"></div>
         </div>
 
