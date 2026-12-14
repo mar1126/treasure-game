@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（5段階モデル自動移行・二重パッチ自動統合・Workers対応版）
+// ゲーム内AI開発コンソール API（SSEストリーミング524対策・503指数バックオフ・Google検索グラウンディング対応版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -238,6 +238,7 @@ export async function onRequestPost(context) {
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
             '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
+            '外部ライブラリやAPIの最新仕様・エラー原因の確認が必要な場合はGoogle検索を活用し、手元のコードのみで完結する場合は検索を省略してください。',
             'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。',
             '次の差分パッチ生成で修正・確認対象とすべきファイルがある場合は、回答の最後に必ず以下の形式で1行1ファイル（REPO名:ファイルパス）列挙してください（該当なしなら省略可）。',
             '<<<SUGGESTED_FILES>>>',
@@ -249,8 +250,9 @@ export async function onRequestPost(context) {
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
             '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
+            '外部ライブラリやブラウザAPIの最新仕様確認が必要な場合はGoogle検索で一次情報を確認したうえで正確なコードを生成してください。',
             '【重要ルール】',
-            '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みは絶対に使わないこと）。',
+            '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みや検索結果の解説文は絶対に使わないこと）。',
             '2. 1回の応答につき、同じファイル（同じREPOとPATH）に対する <<<FILE>>> ブロックは必ず1つだけに厳守すること。同一ファイルに複数箇所の修正が必要な場合は、1つの <<<FILE>>> ブロック内に複数の <<<PATCH>>> を順番に並べるか、1つの <<<PATCH>>> にまとめて出力し、同じファイルを2回出力しないこと。',
             '3. 既存機能やセーブデータ互換性は絶対に壊さないこと。既存変数（var/let/const）の二重宣言や括弧の閉じ忘れなどの構文エラーを絶対に出さないこと。',
             '4. <<<SEARCH>>> ブロックには、対象ファイル内に現在存在する行を前後2〜3行含めて1文字も違わず正確にコピーすること。',
@@ -273,8 +275,12 @@ export async function onRequestPost(context) {
             '<<<END_FILE>>>'
           ].join('\n');
 
+      const resumeNoteText = (resumeContext && Array.isArray(resumeContext.alreadyGenerated) && resumeContext.alreadyGenerated.length > 0)
+        ? '\n\n【続きから再開：すでに生成済みのファイル】\n' + resumeContext.alreadyGenerated.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記以外の未生成ファイル、または未完了の修正箇所を優先して生成してください。'
+        : '';
+
       const parts = [
-        { text: `${sysPrompt}\n\n【対象ソースコード】\n${contextText}${attachText}${historyText}\n\n【ユーザーの指示・質問】\n${instruction}` }
+        { text: `${sysPrompt}\n\n【対象ソースコード】\n${contextText}${attachText}${historyText}${resumeNoteText}\n\n【ユーザーの指示・質問】\n${instruction}` }
       ];
 
       if (Array.isArray(images)) {
@@ -293,7 +299,6 @@ export async function onRequestPost(context) {
       const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
       const apiKey = env.GEMINI_API_KEY.trim();
 
-      // 4段階モデル（各1回ずつ試行、弾かれたら待機なしで即座に次のモデルへ移行）
       const defaultModels = [
         'gemini-4-hydrogen',
         'gemini-3.8-flash',
@@ -306,116 +311,252 @@ export async function onRequestPost(context) {
       const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
         ? String(thinkingLevel).toLowerCase()
         : 'medium';
-      let aiText = '';
-      let usedModel = '';
-      const attemptErrors = [];
 
-      for (let i = 0; i < modelCandidates.length; i++) {
-        const targetModel = modelCandidates[i];
-        const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const encoder = new TextEncoder();
+      const { readable, writable } = new TransformStream();
+      const writer = writable.getWriter();
+
+      const sendSse = async (obj) => {
         try {
-          const geminiRes = await fetch(geminiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts }],
-              generationConfig: {
-                maxOutputTokens: 32768,
-                temperature: isConsult ? 0.35 : 0.1,
-                thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+          await writer.write(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+        } catch (_) {}
+      };
+
+      // Cloudflare 524対策: 2秒ごとに軽量キープアライブコメントを送信
+      const keepAliveTimer = setInterval(() => {
+        writer.write(encoder.encode(': keepalive\n\n')).catch(() => {});
+      }, 2000);
+
+      (async () => {
+        let aiText = '';
+        let usedModel = '';
+        const attemptErrors = [];
+
+        try {
+          for (let i = 0; i < modelCandidates.length; i++) {
+            const targetModel = modelCandidates[i];
+            const maxTransientRetries = 2;
+
+            for (let attempt = 0; attempt <= maxTransientRetries; attempt++) {
+              const retryLabel = attempt > 0 ? `（混雑再試行 ${attempt}/${maxTransientRetries}）` : '';
+              await sendSse({
+                type: 'status',
+                text: `${targetModel} (${resolvedThinkingLevel}) に接続中...${retryLabel}`
+              });
+
+              const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+              let geminiRes;
+              try {
+                geminiRes = await fetch(geminiUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    contents: [{ parts }],
+                    tools: [{ googleSearch: {} }],
+                    generationConfig: {
+                      maxOutputTokens: 32768,
+                      temperature: isConsult ? 0.35 : 0.1,
+                      thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+                    }
+                  })
+                });
+              } catch (err) {
+                attemptErrors.push(`${targetModel}:通信エラー`);
+                break;
               }
-            })
-          });
 
-          const rawBody = await geminiRes.text();
-          if (geminiRes.ok) {
-            const geminiData = JSON.parse(rawBody);
-            const candList = Array.isArray(geminiData && geminiData.candidates) ? geminiData.candidates : [];
-            const cand0 = candList.at(0);
-            const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
-            aiText = partList.map(p => p && p.text ? p.text : '').join('');
-            usedModel = isValidReqModel
-              ? `${targetModel} (指定モデルで成功)`
-              : `${targetModel} (${i + 1}番目・1回目で成功)`;
-            break;
+              // 503 または 429 の場合は指数バックオフ + ジッターで再試行
+              if (geminiRes.status === 503 || geminiRes.status === 429) {
+                if (attempt < maxTransientRetries) {
+                  const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 800);
+                  await sendSse({
+                    type: 'status',
+                    text: `${targetModel} が混雑しています (HTTP ${geminiRes.status})。${(waitMs / 1000).toFixed(1)}秒後に自動再試行します...`
+                  });
+                  await new Promise(r => setTimeout(r, waitMs));
+                  continue;
+                } else {
+                  attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+                  break;
+                }
+              }
+
+              if (!geminiRes.ok || !geminiRes.body) {
+                attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+                break;
+              }
+
+              const reader = geminiRes.body.getReader();
+              const decoder = new TextDecoder('utf-8');
+              let sseBuffer = '';
+              let collectedText = '';
+              let lastPhase = '';
+
+              const notifyPhase = async (phaseKey, statusText) => {
+                if (lastPhase !== phaseKey) {
+                  lastPhase = phaseKey;
+                  await sendSse({ type: 'status', text: statusText });
+                }
+              };
+
+              try {
+                while (true) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+
+                  sseBuffer += decoder.decode(value, { stream: true });
+                  const lines = sseBuffer.split('\n');
+                  sseBuffer = lines.pop() || '';
+
+                  for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (!trimmed.startsWith('data:')) continue;
+                    const dataStr = trimmed.slice(5).trim();
+                    if (!dataStr || dataStr === '[DONE]') continue;
+
+                    try {
+                      const chunk = JSON.parse(dataStr);
+                      const cand0 = Array.isArray(chunk.candidates) ? chunk.candidates.at(0) : null;
+                      const gm = cand0 && cand0.groundingMetadata;
+                      if (gm && ((Array.isArray(gm.webSearchQueries) && gm.webSearchQueries.length > 0) || (Array.isArray(gm.groundingChunks) && gm.groundingChunks.length > 0))) {
+                        const q = Array.isArray(gm.webSearchQueries) && gm.webSearchQueries.at(0) ? `（検索語: ${gm.webSearchQueries.at(0)}）` : '';
+                        await notifyPhase('search', `Google検索で最新情報を確認中...${q}`);
+                      }
+
+                      const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
+                      for (const p of partList) {
+                        if (!p) continue;
+                        if (p.thought) {
+                          await notifyPhase('thinking', `${targetModel} で思考中...`);
+                        } else if (p.text) {
+                          collectedText += p.text;
+                          await notifyPhase('generating', isConsult ? `${targetModel} で回答を生成中...` : `${targetModel} で差分パッチを生成中...`);
+                        }
+                      }
+                    } catch (_) {}
+                  }
+                }
+              } catch (streamErr) {
+                attemptErrors.push(`${targetModel}:ストリーム切断`);
+                break;
+              }
+
+              if (collectedText) {
+                aiText = collectedText;
+                usedModel = isValidReqModel
+                  ? `${targetModel} (指定モデルで成功)`
+                  : `${targetModel} (${i + 1}番目で成功)`;
+                break;
+              } else {
+                attemptErrors.push(`${targetModel}:空応答`);
+                break;
+              }
+            }
+
+            if (aiText) break;
           }
 
-          attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+          if (!aiText) {
+            const errMsg = isValidReqModel
+              ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順4段階）に戻すか、別のモデルをお試しください。`
+              : `全モデルにリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
+            await sendSse({ type: 'error', status: 503, error: errMsg });
+            return;
+          }
+
+          if (isConsult) {
+            const { cleanReply, suggestedFiles } = extractConsultSuggestions(aiText, validFiles);
+            await sendSse({
+              type: 'result',
+              data: {
+                ok: true,
+                reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
+                suggestedFiles,
+                scannedCount: validFiles.length,
+                usedModel,
+                fetchedFiles
+              }
+            });
+            return;
+          }
+
+          const parsed = parsePatchResponse(aiText, mainRepo);
+          const updatedFiles = [];
+          const skippedFiles = [];
+
+          for (const fileEdit of parsed.files) {
+            const targetRepo = fileEdit.repo || mainRepo;
+            const orig = validFiles.find(f => f.repo === targetRepo && f.path === fileEdit.path)
+              || validFiles.find(f => f.path === fileEdit.path);
+
+            if (!orig) {
+              skippedFiles.push(`${targetRepo}/${fileEdit.path} (対象ファイル未検出)`);
+              continue;
+            }
+
+            let newContent = orig.content;
+            let appliedCount = 0;
+
+            for (const patch of fileEdit.patches) {
+              const result = applyFuzzyPatch(newContent, patch.search, patch.replace);
+              if (result.ok) {
+                newContent = result.content;
+                appliedCount++;
+              }
+            }
+
+            if (appliedCount > 0 && newContent !== orig.content) {
+              updatedFiles.push({
+                repo: orig.repo,
+                path: orig.path,
+                reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
+                code: newContent
+              });
+            } else {
+              skippedFiles.push(`${orig.repo}/${orig.path}`);
+            }
+          }
+
+          if (parsed.files.length > 0 && updatedFiles.length === 0) {
+            await sendSse({
+              type: 'error',
+              status: 422,
+              error: `差分パッチの照合で弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
+            });
+            return;
+          }
+
+          const skipNote = skippedFiles.length > 0 ? `（※照合不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
+          await sendSse({
+            type: 'result',
+            data: {
+              ok: true,
+              summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
+              files: updatedFiles,
+              scannedCount: validFiles.length,
+              usedModel,
+              fetchedFiles
+            }
+          });
         } catch (err) {
-          attemptErrors.push(`${targetModel}:通信エラー`);
-        }
-      }
-
-      if (!aiText) {
-        const errMsg = isValidReqModel
-          ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順5段階）に戻すか、別のモデルをお試しください。`
-          : `全5モデルに1回ずつリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
-        return jsonRes({ error: errMsg }, 503);
-      }
-
-      if (isConsult) {
-        const { cleanReply, suggestedFiles } = extractConsultSuggestions(aiText, validFiles);
-        return jsonRes({
-          ok: true,
-          reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
-          suggestedFiles,
-          scannedCount: validFiles.length,
-          usedModel,
-          fetchedFiles
-        });
-      }
-
-      const parsed = parsePatchResponse(aiText, mainRepo);
-      const updatedFiles = [];
-      const skippedFiles = [];
-
-      for (const fileEdit of parsed.files) {
-        const targetRepo = fileEdit.repo || mainRepo;
-        const orig = validFiles.find(f => f.repo === targetRepo && f.path === fileEdit.path)
-          || validFiles.find(f => f.path === fileEdit.path);
-
-        if (!orig) {
-          skippedFiles.push(`${targetRepo}/${fileEdit.path} (対象ファイル未検出)`);
-          continue;
-        }
-
-        let newContent = orig.content;
-        let appliedCount = 0;
-
-        for (const patch of fileEdit.patches) {
-          const result = applyFuzzyPatch(newContent, patch.search, patch.replace);
-          if (result.ok) {
-            newContent = result.content;
-            appliedCount++;
-          }
-        }
-
-        if (appliedCount > 0 && newContent !== orig.content) {
-          updatedFiles.push({
-            repo: orig.repo,
-            path: orig.path,
-            reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
-            code: newContent
+          await sendSse({
+            type: 'error',
+            status: 500,
+            error: 'サーバーエラー: ' + (err && err.message ? err.message : String(err))
           });
-        } else {
-          skippedFiles.push(`${orig.repo}/${orig.path}`);
+        } finally {
+          clearInterval(keepAliveTimer);
+          await writer.close().catch(() => {});
         }
-      }
+      })();
 
-      if (parsed.files.length > 0 && updatedFiles.length === 0) {
-        return jsonRes({
-          error: `差分パッチの照合で弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
-        }, 422);
-      }
-
-      const skipNote = skippedFiles.length > 0 ? `（※照合不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
-      return jsonRes({
-        ok: true,
-        summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
-        files: updatedFiles,
-        scannedCount: validFiles.length,
-        usedModel,
-        fetchedFiles
+      return new Response(readable, {
+        status: 200,
+        headers: {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          'Connection': 'keep-alive'
+        }
       });
     }
 
