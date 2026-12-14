@@ -132,6 +132,14 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
   const actBox = document.getElementById('asset-preview-actions');
   if (!modal || !imgBox || !actBox) return;
 
+  const cardContainer = imgBox.parentElement;
+  if (cardContainer) {
+    cardContainer.style.maxWidth = '340px';
+    cardContainer.style.width = '';
+  }
+  imgBox.style.width = '260px';
+  imgBox.style.height = '260px';
+
   let imgUrl = '';
   let isEquipped = false;
   if (kind === 'skin') {
@@ -231,6 +239,16 @@ function closeAssetPreviewModal() {
   const existingFloatBtn = document.getElementById('floating-dismantle-btn');
   if (existingFloatBtn) existingFloatBtn.remove();
   const modal = document.getElementById('asset-preview-modal');
+  const imgBox = document.getElementById('asset-preview-big-img');
+  if (imgBox) {
+    const cardContainer = imgBox.parentElement;
+    if (cardContainer) {
+      cardContainer.style.maxWidth = '340px';
+      cardContainer.style.width = '';
+    }
+    imgBox.style.width = '260px';
+    imgBox.style.height = '260px';
+  }
   if (modal) modal.style.display = 'none';
 }
 
@@ -254,6 +272,14 @@ function openTapEraseMode(kind, idPart, idx) {
   const existingFloatBtn = document.getElementById('floating-dismantle-btn');
   if (existingFloatBtn) existingFloatBtn.remove();
   if (!modal || !imgBox || !actBox) return;
+
+  const cardContainer = imgBox.parentElement;
+  if (cardContainer) {
+    cardContainer.style.maxWidth = 'min(94vw, 520px)';
+    cardContainer.style.width = '94vw';
+  }
+  imgBox.style.width = '100%';
+  imgBox.style.height = 'min(64dvh, 460px)';
 
   tapEraseState = {
     kind,
@@ -298,8 +324,14 @@ function openTapEraseMode(kind, idPart, idx) {
     canvas.height = img.naturalHeight || img.height;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0);
-    tapEraseState.baseWidth = Math.min(270, canvas.width);
-    tapEraseState.baseHeight = Math.round(tapEraseState.baseWidth * (canvas.height / canvas.width));
+    const maxViewportW = Math.min(Math.round(window.innerWidth * 0.82), 400);
+    const aspect = canvas.height / canvas.width;
+    if (aspect > 1.2) {
+      tapEraseState.baseWidth = Math.min(maxViewportW, Math.round(380 / aspect));
+    } else {
+      tapEraseState.baseWidth = maxViewportW;
+    }
+    tapEraseState.baseHeight = Math.round(tapEraseState.baseWidth * aspect);
     updateTapEraseCanvasDisplay();
   };
   img.src = imgUrl;
@@ -357,12 +389,6 @@ function handleTapEraseAt(clientX, clientY) {
 
   if (sA < 30) {
     showToast('すでに透明なエリアです');
-    return;
-  }
-
-  const lum = (sR * 299 + sG * 587 + sB * 114) / 1000;
-  if (lum < 60) {
-    showToast('輪郭線です。内側の白い隙間をタップしてください');
     return;
   }
 
