@@ -415,20 +415,13 @@ function openDevConsoleModal() {
             </select>
           </div>
           <div style="display:flex;align-items:center;gap:4px;">
-            <label for="dev-thinking-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🧠 思考:</label>
+            <label for="dev-thinking-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">思考:</label>
             <select id="dev-thinking-select" style="padding:4px 5px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:10.5px;">
               <option value="medium" selected>medium (高速・推奨)</option>
               <option value="high">high (精密・低速)</option>
               <option value="low">low (最速)</option>
             </select>
           </div>
-        </div>
-
-        <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;">
-          <button onclick="setDevPresetInstruction('指定ファイルのコードを点検し、バグや不具合の可能性がないか確認して修正案を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🐞 バグ点検・修正</button>
-          <button onclick="setDevPresetInstruction('ゲームUIのレイアウトやアニメーション、カラーデザインをより高級感のある見た目に改善してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">🎨 UIデザイン洗練</button>
-          <button onclick="setDevPresetInstruction('処理の重い箇所やCanvas描画、定期タイマーの最適化を行い動作速度を軽量化してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">⚡ パフォーマンス最適化</button>
-          <button onclick="setDevPresetInstruction('新しいモンスター育成・連携要素を追加する具体的な設計案とコード修正を作成してください。')" style="background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:12px;padding:3px 8px;font-size:10px;white-space:nowrap;cursor:pointer;">✨ 新機能提案</button>
         </div>
 
         <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:200px;min-height:85px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
@@ -448,7 +441,7 @@ function openDevConsoleModal() {
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
-          <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">⚡ 差分パッチを一括生成する</button>
+          <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">差分パッチを一括生成</button>
         </div>
         <button id="dev-resume-btn" onclick="runDevResume()" style="display:none;width:100%;padding:8px;border-radius:8px;border:1px solid #f59e0b;background:#78350f;color:#fef3c7;font-size:11.5px;font-weight:bold;cursor:pointer;">▶ 続きから再開（全コンテキストを引き継いで生成）</button>
 
