@@ -73,7 +73,8 @@ async function fetchDevAgentWithRetry(payload, statusEl, loadingBaseText) {
       return data;
     }
 
-    if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < maxRetries) {
+    // 504/524での二重実行によるトークン無駄遣いを防ぐため、502/503のみ再試行
+    if ((res.status === 502 || res.status === 503) && attempt < maxRetries) {
       await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
       continue;
     }
@@ -81,6 +82,70 @@ async function fetchDevAgentWithRetry(payload, statusEl, loadingBaseText) {
     const errDetail = (isJson && data.error) ? data.error : rawResp;
     throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
   }
+}
+
+async function fetchDevAgentStream(payload, statusEl) {
+  const res = await fetch('/api/dev-agent', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('text/event-stream')) {
+    const rawResp = await res.text();
+    let data = {};
+    let isJson = false;
+    try {
+      data = JSON.parse(rawResp);
+      isJson = true;
+    } catch (_) {}
+    if (res.ok && isJson && data.ok) return data;
+    const errDetail = (isJson && data.error) ? data.error : rawResp;
+    throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let finalData = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) continue;
+      const jsonStr = trimmed.slice(5).trim();
+      if (!jsonStr) continue;
+
+      let evt;
+      try {
+        evt = JSON.parse(jsonStr);
+      } catch (_) {
+        continue;
+      }
+
+      if (evt.type === 'status' && statusEl && evt.text) {
+        statusEl.textContent = evt.text;
+      } else if (evt.type === 'result' && evt.data) {
+        finalData = evt.data;
+      } else if (evt.type === 'error') {
+        throw new Error(formatDevErrorWithJapaneseHelp(evt.status || 500, evt.error));
+      }
+    }
+  }
+
+  if (!finalData) {
+    throw new Error(formatDevErrorWithJapaneseHelp(500, 'サーバーからの完了応答を受信する前に接続が終了しました。'));
+  }
+
+  return finalData;
 }
 
 function copyDevText(text, btn) {
@@ -572,7 +637,7 @@ function removeDevAttachment(idx) {
 
 function formatChatMessageHtml(text, msgIdx) {
   let codeCounter = 0;
-  const parts = String(text || '').split(/(```[\s\(\S\)]*?```)/g);
+  const parts = String(text || '').split(/(```[\s\S]*?```)/g);
   return parts.map(part => {
     if (part.startsWith('```') && part.endsWith('```')) {
       const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\r?\n/, '');
@@ -679,11 +744,11 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
   genBtn.disabled = true;
   if (resumeBtn) resumeBtn.disabled = true;
   const isConsult = actionType === 'chat';
-  const cacheHint = usingCache ? '（📦 キャッシュ利用）' : '';
-  const resumeHint = isResume ? '（▶ 続きから再開中）' : '';
+  const cacheHint = usingCache ? '（キャッシュ利用）' : '';
+  const resumeHint = isResume ? '（続きから再開中）' : '';
   const loadingBaseText = isConsult
-    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}${resumeHint}...` : `💬 全リポジトリを参照して回答を作成中${cacheHint}${resumeHint}...`)
-    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}${resumeHint}...` : `⚡ 全リポジトリを解析して差分パッチを生成中${cacheHint}${resumeHint}...`);
+    ? (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}${resumeHint}...` : `全リポジトリを参照して回答を作成中${cacheHint}${resumeHint}...`)
+    : (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}${resumeHint}...` : `全リポジトリを解析して差分パッチを生成中${cacheHint}${resumeHint}...`);
   statusEl.textContent = loadingBaseText;
 
   if (!isConsult && !isResume) {
@@ -704,7 +769,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
         }
       : undefined;
 
-    const data = await fetchDevAgentWithRetry({
+    const data = await fetchDevAgentStream({
       action: actionType,
       mode: isConsult ? 'consult' : 'generate',
       instruction: instruction || '添付内容を確認してください',
@@ -717,7 +782,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       attachments,
       resumeContext,
       userId: currentUid
-    }, statusEl, loadingBaseText);
+    }, statusEl);
 
     devAttachments = [];
     renderDevAttachments();
