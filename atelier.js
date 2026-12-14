@@ -272,8 +272,8 @@ function openTapEraseMode(kind, idPart, idx) {
           ${[1, 1.5, 2, 3].map(z => `<button onclick="event.stopPropagation();setTapEraseZoom(${z})" id="tap-zoom-btn-${z.toString().replace('.', '_')}" style="padding:3px 7px;font-size:11px;border-radius:6px;border:1px solid #475569;background:${z === 1 ? '#ff9800' : '#334155'};color:#fff;font-weight:bold;cursor:pointer;">${z}x</button>`).join('')}
         </div>
       </div>
-      <div id="tap-erase-viewport" onclick="event.stopPropagation()" style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative;background-image:linear-gradient(45deg,#2e3846 25%,transparent 25%),linear-gradient(-45deg,#2e3846 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2e3846 75%),linear-gradient(-45deg,transparent 75%,#2e3846 75%);background-size:16px 16px;background-position:0 0, 0 8px, 8px -8px, -8px 0px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:16px;">
-        <canvas id="tap-erase-canvas" style="cursor:crosshair;box-shadow:0 4px 16px rgba(0,0,0,0.5);border-radius:4px;touch-action:pan-x pan-y;max-width:none;"></canvas>
+      <div id="tap-erase-viewport" onclick="event.stopPropagation()" style="flex:1;overflow:auto;display:flex;position:relative;background-image:linear-gradient(45deg,#2e3846 25%,transparent 25%),linear-gradient(-45deg,#2e3846 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2e3846 75%),linear-gradient(-45deg,transparent 75%,#2e3846 75%);background-size:16px 16px;background-position:0 0, 0 8px, 8px -8px, -8px 0px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:16px;">
+        <canvas id="tap-erase-canvas" style="margin:auto;cursor:crosshair;box-shadow:0 4px 16px rgba(0,0,0,0.5);border-radius:4px;touch-action:pan-x pan-y;max-width:none;flex-shrink:0;"></canvas>
       </div>
       <div style="background:rgba(15,23,42,0.7);padding:4px 8px;text-align:center;font-size:10px;color:#94a3b8;z-index:2;">
         ※拡大してドラッグスクロールできます。タップした隙間のみを穴抜き透過します。
@@ -969,6 +969,16 @@ function removeWhiteBackground(dataUrl) {
         const d = imgData.data;
         const len = w * h;
 
+        // 既に透過されたPNG画像（外周や一定数以上の透明ピクセルを含む）の場合はそのまま返却
+        let existingTransCount = 0;
+        const step = Math.max(1, Math.floor(len / 500));
+        for (let i = 0; i < len; i += step) {
+          if (d[i * 4 + 3] < 30) existingTransCount++;
+        }
+        if (existingTransCount > (len / step) * 0.04) {
+          return resolve(canvas.toDataURL('image/png'));
+        }
+
         // 四隅から外周背景色をサンプリング
         const sampleCorners = [0, w - 1, (h - 1) * w, (h - 1) * w + w - 1];
         let bgR = 0, bgG = 0, bgB = 0;
@@ -978,6 +988,7 @@ function removeWhiteBackground(dataUrl) {
         bgR = Math.round(bgR / 4);
         bgG = Math.round(bgG / 4);
         bgB = Math.round(bgB / 4);
+        const bgLum = (bgR * 299 + bgG * 587 + bgB * 114) / 1000;
 
         // 白い体のモンスター内部へ侵入しないよう、輪郭線の勾配バリアを計算
         const isBarrier = new Uint8Array(len);
@@ -987,7 +998,7 @@ function removeWhiteBackground(dataUrl) {
             const p = idx * 4;
             const lum = (d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000;
             // 輪郭線や影（濃い線）は絶対バリア
-            if (lum < 210) {
+            if (lum < 205) {
               isBarrier[idx] = 1;
               continue;
             }
@@ -1004,14 +1015,19 @@ function removeWhiteBackground(dataUrl) {
           }
         }
 
-        // 外周背景の純白判定（高輝度・無彩色・背景色近傍）
+        // 外周背景判定（純白だけでなく、淡色・オフホワイト・近似背景色に対応）
         const isPureBg = (idx) => {
           if (isBarrier[idx]) return false;
           const p = idx * 4;
           const r = d[p], g = d[p + 1], b = d[p + 2];
+          const lum = (r * 299 + g * 587 + b * 114) / 1000;
           const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-          return chroma <= 8 && r >= 242 && g >= 242 && b >= 242 &&
-                 Math.abs(r - bgR) <= 12 && Math.abs(g - bgG) <= 12 && Math.abs(b - bgB) <= 12;
+          if (chroma <= 12 && lum >= 238) return true;
+          if (bgLum >= 220 && chroma <= 16) {
+            const colorDist = Math.hypot(r - bgR, g - bgG, b - bgB);
+            return colorDist <= 22;
+          }
+          return false;
         };
 
         const isBg = new Uint8Array(len);
