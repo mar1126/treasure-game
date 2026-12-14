@@ -529,17 +529,17 @@
   <!-- モンスター詳細モーダル -->
   <div class="modal-overlay" id="mon-modal" onclick="closeMonsterModal()">
     <div class="modal-card" onclick="event.stopPropagation()">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <div id="modal-mon-sprite"></div>
-          <div>
-            <div id="modal-mon-name" style="font-size:16px;font-weight:bold;"></div>
-            <div id="modal-mon-rarity" style="font-size:11px;color:#ff7043;font-weight:bold;"></div>
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+        <div id="modal-mon-sprite" style="flex-shrink:0;"></div>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;align-items:baseline;gap:6px;overflow:hidden;">
+            <div id="modal-mon-name" style="font-size:16px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+            <div id="modal-mon-rarity" style="font-size:11px;color:#ff7043;font-weight:bold;white-space:nowrap;flex-shrink:0;"></div>
           </div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button id="modal-lock-btn" onclick="toggleMonsterLockFromModal()" style="background:#f8fafc;color:#475569;border:1.5px solid #cbd5e1;padding:6px 9px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">🔓 保護</button>
-          <button onclick="openSkinPickerModal()" style="background:#fff3e0;color:#e65100;border:1.5px solid #ffb74d;padding:6px 10px;border-radius:10px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">画像変更</button>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:4px;">
+            <button id="modal-lock-btn" onclick="toggleMonsterLockFromModal()" style="background:#f8fafc;color:#475569;border:1.5px solid #cbd5e1;padding:4px 8px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">🔓 保護</button>
+            <button onclick="openSkinPickerModal()" style="background:#fff3e0;color:#e65100;border:1.5px solid #ffb74d;padding:4px 9px;border-radius:8px;font-size:11px;font-weight:bold;cursor:pointer;white-space:nowrap;">画像変更</button>
+          </div>
         </div>
       </div>
       <table class="stat-table">
