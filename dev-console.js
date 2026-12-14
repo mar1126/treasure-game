@@ -7,6 +7,7 @@ let devSelectedFileKeys = new Set();
 let devCachedFiles = [];
 let devCacheLoadedAt = 0;
 let devAutoSelectSuggested = true;
+let devLastRunState = null;
 const DEV_ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 function isDevAdminUser() {
@@ -449,6 +450,7 @@ function openDevConsoleModal() {
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
           <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">⚡ 差分パッチを一括生成する</button>
         </div>
+        <button id="dev-resume-btn" onclick="runDevResume()" style="display:none;width:100%;padding:8px;border-radius:8px;border:1px solid #f59e0b;background:#78350f;color:#fef3c7;font-size:11.5px;font-weight:bold;cursor:pointer;">▶ 続きから再開（全コンテキストを引き継いで生成）</button>
 
         <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;line-height:1.45;"></div>
 
@@ -624,25 +626,34 @@ function renderDevChatLog() {
   }).join('');
   logEl.scrollTop = logEl.scrollHeight;
 }
-async function runDevChatSubmit(actionType) {
+async function runDevResume() {
+  if (!devLastRunState) return alert('再開可能なタスクがありません。');
+  const resumeBtn = document.getElementById('dev-resume-btn');
+  if (resumeBtn) resumeBtn.style.display = 'none';
+  const state = { ...devLastRunState };
+  await runDevChatSubmit(state.actionType, true, state);
+}
+
+async function runDevChatSubmit(actionType, isResume = false, resumeState = null) {
   if (!isDevAdminUser()) return alert('管理者権限がありません。');
 
   const inputEl = document.getElementById('dev-instruction');
-  const instruction = inputEl?.value.trim();
+  const instruction = isResume ? (resumeState?.instruction || '') : inputEl?.value.trim();
   const statusEl = document.getElementById('dev-status-box');
   const chatBtn = document.getElementById('dev-chat-btn');
   const genBtn = document.getElementById('dev-gen-btn');
+  const resumeBtn = document.getElementById('dev-resume-btn');
   const previewArea = document.getElementById('dev-preview-area');
 
-  if (!instruction && devAttachments.length === 0) {
+  if (!instruction && devAttachments.length === 0 && (!isResume || !resumeState)) {
     return alert('指示文を入力するか、画像・ファイルを添付してください');
   }
 
-  const images = devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
-  const attachments = devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
-  const targetFiles = Array.from(devSelectedFileKeys);
-  const selectedModel = document.getElementById('dev-model-select')?.value || '';
-  const thinkingLevel = document.getElementById('dev-thinking-select')?.value || 'medium';
+  const images = isResume && resumeState?.images ? resumeState.images : devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
+  const attachments = isResume && resumeState?.attachments ? resumeState.attachments : devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
+  const targetFiles = isResume && resumeState?.targetFiles ? resumeState.targetFiles : Array.from(devSelectedFileKeys);
+  const selectedModel = isResume && resumeState?.selectedModel !== undefined ? resumeState.selectedModel : (document.getElementById('dev-model-select')?.value || '');
+  const thinkingLevel = isResume && resumeState?.thinkingLevel ? resumeState.thinkingLevel : (document.getElementById('dev-thinking-select')?.value || 'medium');
 
   let cachedPayloadFiles = [];
   if (devCachedFiles.length > 0) {
@@ -663,21 +674,26 @@ async function runDevChatSubmit(actionType) {
 
   const scopeTag = targetFiles.length > 0 ? `\n[対象指定: ${targetFiles.map(k => k.split(':').pop()).join(', ')}]` : '';
   const modelTag = selectedModel ? `\n[モデル指定: ${selectedModel}]` : '';
-  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + modelTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
-  devChatHistory.push({ role: 'user', text: userDisplay });
-  renderDevChatLog();
-  if (inputEl) inputEl.value = '';
+  const resumeTag = isResume ? '\n[▶ 続きから再開実行]' : '';
+  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + modelTag + resumeTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
+  if (!isResume) {
+    devChatHistory.push({ role: 'user', text: userDisplay });
+    renderDevChatLog();
+    if (inputEl) inputEl.value = '';
+  }
 
   chatBtn.disabled = true;
   genBtn.disabled = true;
+  if (resumeBtn) resumeBtn.disabled = true;
   const isConsult = actionType === 'chat';
   const cacheHint = usingCache ? '（📦 キャッシュ利用）' : '';
+  const resumeHint = isResume ? '（▶ 続きから再開中）' : '';
   const loadingBaseText = isConsult
-    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}...` : `💬 全リポジトリを参照して回答を作成中${cacheHint}...`)
-    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}...` : `⚡ 全リポジトリを解析して差分パッチを生成中${cacheHint}...`);
+    ? (targetFiles.length > 0 ? `💬 指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}${resumeHint}...` : `💬 全リポジトリを参照して回答を作成中${cacheHint}${resumeHint}...`)
+    : (targetFiles.length > 0 ? `⚡ 指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}${resumeHint}...` : `⚡ 全リポジトリを解析して差分パッチを生成中${cacheHint}${resumeHint}...`);
   statusEl.textContent = loadingBaseText;
 
-  if (!isConsult) {
+  if (!isConsult && !isResume) {
     previewArea.style.display = 'none';
     const iframeContainer = document.getElementById('dev-iframe-container');
     if (iframeContainer) iframeContainer.style.display = 'none';
@@ -685,6 +701,16 @@ async function runDevChatSubmit(actionType) {
 
   try {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const resumeContext = isResume && Array.isArray(resumeState?.existingBatchFiles) && resumeState.existingBatchFiles.length > 0
+      ? {
+          alreadyGenerated: resumeState.existingBatchFiles.map(f => ({
+            repo: f.repo,
+            path: f.path,
+            reason: f.reason
+          }))
+        }
+      : undefined;
+
     const data = await fetchDevAgentWithRetry({
       action: actionType,
       mode: isConsult ? 'consult' : 'generate',
@@ -696,6 +722,7 @@ async function runDevChatSubmit(actionType) {
       chatHistory: devChatHistory.slice(-6),
       images,
       attachments,
+      resumeContext,
       userId: currentUid
     }, statusEl, loadingBaseText);
 
@@ -732,7 +759,19 @@ async function runDevChatSubmit(actionType) {
       }
       statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`;
     } else {
-      devBatchFiles = data.files || [];
+      const newFiles = data.files || [];
+      if (isResume && Array.isArray(resumeState?.existingBatchFiles) && resumeState.existingBatchFiles.length > 0) {
+        const mergedMap = new Map();
+        resumeState.existingBatchFiles.forEach(f => mergedMap.set((f.repo ? f.repo + ':' : '') + f.path, f));
+        newFiles.forEach(f => mergedMap.set((f.repo ? f.repo + ':' : '') + f.path, f));
+        devBatchFiles = Array.from(mergedMap.values());
+      } else {
+        devBatchFiles = newFiles;
+      }
+
+      devLastRunState = null;
+      if (resumeBtn) resumeBtn.style.display = 'none';
+
       const summaryText = data.summary || '一括修正案を作成しました';
       devChatHistory.push({ role: 'ai', text: `【修正案を作成しました】\n${summaryText}\n対象ファイル: ${devBatchFiles.map(f => f.path).join(', ') || 'なし'}` });
       renderDevChatLog();
@@ -759,9 +798,26 @@ async function runDevChatSubmit(actionType) {
     }
   } catch (e) {
     statusEl.textContent = '❌ エラー: ' + e.message;
+    devLastRunState = {
+      actionType,
+      instruction,
+      targetFiles,
+      selectedModel,
+      thinkingLevel,
+      images,
+      attachments,
+      existingBatchFiles: [...devBatchFiles]
+    };
+    if (resumeBtn) {
+      resumeBtn.disabled = false;
+      resumeBtn.style.display = 'block';
+      const countNote = devBatchFiles.length > 0 ? `（${devBatchFiles.length}件生成済・続きから続行）` : '（再試行）';
+      resumeBtn.textContent = `▶ 続きから再開${countNote}`;
+    }
   } finally {
     chatBtn.disabled = false;
     genBtn.disabled = false;
+    if (resumeBtn) resumeBtn.disabled = false;
   }
 }
 function isServerSideFile(path, code) {

@@ -20,7 +20,8 @@ export async function onRequestPost(context) {
       changes,
       commitMessage,
       userId,
-      user_id
+      user_id,
+      resumeContext
     } = body;
 
     const reqUserId = String(userId || user_id || '').trim();
