@@ -529,6 +529,34 @@ async function loadOfficialAssets() {
     if (res.ok) {
       const map = await res.json();
       if (map && typeof map === 'object' && !Array.isArray(map)) {
+        if (typeof speciesSkins === 'object' && speciesSkins) {
+          if (officialAssets) {
+            Object.keys(officialAssets).forEach(k => {
+              if (k.startsWith('mon:')) {
+                const sp = k.slice(4);
+                const oldImg = officialAssets[k];
+                const newImg = map[k];
+                if (oldImg && newImg && oldImg !== newImg) {
+                  if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
+                  if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
+                  if (!speciesSkins[sp].list.includes(oldImg)) speciesSkins[sp].list.unshift(oldImg);
+                }
+              }
+            });
+          }
+          Object.keys(map).forEach(k => {
+            if (k.startsWith('mon_history:')) {
+              const sp = k.split(':')[1];
+              const histImg = map[k];
+              if (sp && histImg) {
+                if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
+                if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
+                if (!speciesSkins[sp].list.includes(histImg)) speciesSkins[sp].list.unshift(histImg);
+              }
+            }
+          });
+        }
+
         const hasServerData = Object.keys(map).length > 0;
         const hasLocalCache = officialAssets && Object.keys(officialAssets).length > 0;
         if (hasServerData || !hasLocalCache) {

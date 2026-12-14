@@ -429,13 +429,15 @@ async function promoteSkinToOfficialDefault(spName, idx) {
   if (!isAdminUser()) return;
   const spData = speciesSkins[spName];
   if (!spData || !Array.isArray(spData.list) || !spData.list[idx]) return;
-  if (!confirm(`【管理者機能】\n「${spName}」のこのスキンを全プレイヤー共通の「公式デフォルト画像」に設定しますか？`)) return;
+  if (!confirm(`【管理者機能】\n「${spName}」のこのスキンを全プレイヤー共通の「公式デフォルト画像」に設定しますか？\n※現在の公式デフォルト絵もスキン一覧に保持されます`)) return;
   try {
     const targetImg = spData.list[idx];
+    const prevDef = (typeof officialAssets === 'object' && officialAssets) ? officialAssets[`mon:${spName}`] : null;
     await saveOfficialAsset(`mon:${spName}`, targetImg);
-    spData.list.splice(idx, 1);
+    if (prevDef && prevDef !== targetImg && !spData.list.includes(prevDef)) {
+      spData.list.unshift(prevDef);
+    }
     spData.activeIdx = -1;
-    shiftAssetLocksAfterRemove('skin', spName, idx);
     if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
     if (typeof renderParty === 'function') renderParty();
     if (typeof renderCaptured === 'function') renderCaptured();
@@ -726,11 +728,8 @@ function removeWhiteBackground(dataUrl) {
         const d = imgData.data;
         const len = w * h;
 
-        const sampleCorners = [
-          0, w - 1,
-          (h - 1) * w,
-          (h - 1) * w + w - 1
-        ];
+        // 四隅から外周背景色をサンプリング
+        const sampleCorners = [0, w - 1, (h - 1) * w, (h - 1) * w + w - 1];
         let bgR = 0, bgG = 0, bgB = 0;
         sampleCorners.forEach(idx => {
           bgR += d[idx * 4]; bgG += d[idx * 4 + 1]; bgB += d[idx * 4 + 2];
@@ -739,39 +738,78 @@ function removeWhiteBackground(dataUrl) {
         bgG = Math.round(bgG / 4);
         bgB = Math.round(bgB / 4);
 
-        // 外周背景色のみを特定する判定（描画領域・輪郭線・モンスター内部の白パーツに侵入しない閾値）
-        const isNearBg = (r, g, b) => {
+        // 白い体のモンスター内部へ侵入しないよう、輪郭線の勾配バリアを計算
+        const isBarrier = new Uint8Array(len);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const p = idx * 4;
+            const lum = (d[p] * 299 + d[p + 1] * 587 + d[p + 2] * 114) / 1000;
+            // 輪郭線や影（濃い線）は絶対バリア
+            if (lum < 210) {
+              isBarrier[idx] = 1;
+              continue;
+            }
+            // 右・下との輝度差が大きいピクセルも境界バリアとして記録
+            if (x < w - 1) {
+              const rLum = (d[p + 4] * 299 + d[p + 5] * 587 + d[p + 6] * 114) / 1000;
+              if (Math.abs(lum - rLum) >= 16) { isBarrier[idx] = 1; isBarrier[idx + 1] = 1; }
+            }
+            if (y < h - 1) {
+              const bP = (idx + w) * 4;
+              const bLum = (d[bP] * 299 + d[bP + 1] * 587 + d[bP + 2] * 114) / 1000;
+              if (Math.abs(lum - bLum) >= 16) { isBarrier[idx] = 1; isBarrier[idx + w] = 1; }
+            }
+          }
+        }
+
+        // 外周背景の純白判定（高輝度・無彩色・背景色近傍）
+        const isPureBg = (idx) => {
+          if (isBarrier[idx]) return false;
+          const p = idx * 4;
+          const r = d[p], g = d[p + 1], b = d[p + 2];
           const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-          return chroma <= 12 && r >= 238 && g >= 238 && b >= 238 &&
-                 Math.abs(r - bgR) <= 18 && Math.abs(g - bgG) <= 18 && Math.abs(b - bgB) <= 18;
+          return chroma <= 8 && r >= 242 && g >= 242 && b >= 242 &&
+                 Math.abs(r - bgR) <= 12 && Math.abs(g - bgG) <= 12 && Math.abs(b - bgB) <= 12;
         };
 
         const isBg = new Uint8Array(len);
         const queue = [];
 
-        // 画像の外周（上下左右の端ピクセル）からのみ Flood Fill 探索を開始
+        // 最外周端ピクセルから探索開始
         for (let x = 0; x < w; x++) {
-          queue.push(x, (h - 1) * w + x);
+          if (isPureBg(x)) queue.push(x);
+          const bIdx = (h - 1) * w + x;
+          if (isPureBg(bIdx)) queue.push(bIdx);
         }
         for (let y = 0; y < h; y++) {
-          queue.push(y * w, y * w + (w - 1));
+          const lIdx = y * w;
+          if (isPureBg(lIdx)) queue.push(lIdx);
+          const rIdx = y * w + (w - 1);
+          if (isPureBg(rIdx)) queue.push(rIdx);
         }
 
         while (queue.length > 0) {
           const p = queue.pop();
           if (isBg[p]) continue;
-          const r = d[p * 4], g = d[p * 4 + 1], b = d[p * 4 + 2];
-          if (!isNearBg(r, g, b)) continue;
-
           isBg[p] = 1;
+
           const x = p % w, y = Math.floor(p / w);
-          if (x > 0) queue.push(p - 1);
-          if (x < w - 1) queue.push(p + 1);
-          if (y > 0) queue.push(p - w);
-          if (y < h - 1) queue.push(p + w);
+          const neighbors = [];
+          if (x > 0) neighbors.push(p - 1);
+          if (x < w - 1) neighbors.push(p + 1);
+          if (y > 0) neighbors.push(p - w);
+          if (y < h - 1) neighbors.push(p + w);
+
+          for (let i = 0; i < neighbors.length; i++) {
+            const np = neighbors[i];
+            if (!isBg[np] && isPureBg(np)) {
+              queue.push(np);
+            }
+          }
         }
 
-        // 外周から連結している背景を透明化し、境界1pxは滑らかにアンチエイリアス処理する
+        // 背景ピクセルのみを透過し、モンスター本体（白含む）は完全に不透明（255）を保証
         for (let i = 0; i < len; i++) {
           if (isBg[i]) {
             d[i * 4 + 3] = 0;
@@ -788,11 +826,11 @@ function removeWhiteBackground(dataUrl) {
             const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
             const chroma = Math.max(r, g, b) - Math.min(r, g, b);
             const lum = (r + g + b) / 3;
-            if (chroma <= 24 && lum >= 205) {
-              const t = Math.min(1, Math.max(0, (250 - lum) / 55));
-              d[i * 4 + 3] = Math.max(36, Math.round(t * 255));
+            if (chroma <= 16 && lum >= 225) {
+              const t = Math.min(1, Math.max(0, (252 - lum) / 45));
+              d[i * 4 + 3] = Math.max(80, Math.round(t * 255));
             } else {
-              d[i * 4 + 3] = 225;
+              d[i * 4 + 3] = 255;
             }
           } else {
             d[i * 4 + 3] = 255;
@@ -897,7 +935,14 @@ async function handleOfficialSkinUpload(event) {
     }
 
     if (statusEl) statusEl.textContent = '公式登録中...';
+    const prevDef = (typeof officialAssets === 'object' && officialAssets) ? officialAssets[`mon:${species}`] : null;
     await saveOfficialAsset(`mon:${species}`, processed);
+
+    if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
+    if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = [];
+    if (prevDef && prevDef !== processed && !speciesSkins[species].list.includes(prevDef)) {
+      speciesSkins[species].list.unshift(prevDef);
+    }
 
     if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
     if (typeof renderParty === 'function') renderParty();
@@ -1002,11 +1047,19 @@ async function generateAI(type) {
     if (officialMonsterCmd) {
       let cleanImg = await removeWhiteBackground(data.image);
       cleanImg = await optimizeImageAsset(cleanImg, 800, 0.90);
+      const prevDef = (typeof officialAssets === 'object' && officialAssets) ? officialAssets[`mon:${species}`] : null;
       await saveOfficialAsset(`mon:${species}`, cleanImg);
+      if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
+      if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = [];
+      if (prevDef && prevDef !== cleanImg && !speciesSkins[species].list.includes(prevDef)) {
+        speciesSkins[species].list.unshift(prevDef);
+      }
       if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
       if (typeof renderParty === 'function') renderParty();
       if (typeof renderCaptured === 'function') renderCaptured();
+      renderSpeciesGallery();
       updateUI();
+      triggerAutoSave(true);
       if (statusEl) statusEl.textContent = '公式登録完了！';
       showToast(`【管理者】「${species}」の公式デフォルト画像を更新しました！`);
       return;
