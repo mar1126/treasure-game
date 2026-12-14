@@ -214,8 +214,7 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     if (!isDefault) {
       btns += `<button onclick="event.stopPropagation();toggleAssetLock('${kind}','${idPart}',${idx});openAssetPreviewModal('${kind}','${idPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
       if (kind === 'skin' || kind === 'stamp') {
-        btns += `<button onclick="event.stopPropagation();openTapEraseMode('${kind}','${idPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;">🎯 隙間をタップして透過</button>`;
-        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${kind}','${idPart}',${idx})" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">↺ 誤透過を修復（内部不透明化）</button>`;
+        btns += `<button onclick="event.stopPropagation();openTapEraseMode('${kind}','${idPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;"> 隙間をタップして透過</button>`;
       }
       if (kind === 'skin' && isAdminUser()) {
         btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${idPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
@@ -265,15 +264,15 @@ function openTapEraseMode(kind, idPart, idx) {
   };
 
   imgBox.innerHTML = `
-    <div style="width:100%;height:100%;display:flex;flex-direction:column;position:relative;background:#1e293b;border-radius:16px;overflow:hidden;">
+    <div onclick="event.stopPropagation()" style="width:100%;height:100%;display:flex;flex-direction:column;position:relative;background:#1e293b;border-radius:16px;overflow:hidden;">
       <div style="background:rgba(15,23,42,0.85);backdrop-filter:blur(4px);padding:6px 10px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,0.1);z-index:2;">
-        <span style="font-size:11px;color:#f1f5f9;font-weight:bold;">🎯 残った隙間をタップ</span>
+        <span style="font-size:11px;color:#f1f5f9;font-weight:bold;">残った隙間をタップ</span>
         <div style="display:flex;align-items:center;gap:4px;">
           <span style="font-size:10px;color:#94a3b8;margin-right:2px;">倍率:</span>
-          ${[1, 1.5, 2, 3].map(z => `<button onclick="setTapEraseZoom(${z})" id="tap-zoom-btn-${z.toString().replace('.', '_')}" style="padding:3px 7px;font-size:11px;border-radius:6px;border:1px solid #475569;background:${z === 1 ? '#ff9800' : '#334155'};color:#fff;font-weight:bold;cursor:pointer;">${z}x</button>`).join('')}
+          ${[1, 1.5, 2, 3].map(z => `<button onclick="event.stopPropagation();setTapEraseZoom(${z})" id="tap-zoom-btn-${z.toString().replace('.', '_')}" style="padding:3px 7px;font-size:11px;border-radius:6px;border:1px solid #475569;background:${z === 1 ? '#ff9800' : '#334155'};color:#fff;font-weight:bold;cursor:pointer;">${z}x</button>`).join('')}
         </div>
       </div>
-      <div id="tap-erase-viewport" style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative;background-image:linear-gradient(45deg,#2e3846 25%,transparent 25%),linear-gradient(-45deg,#2e3846 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2e3846 75%),linear-gradient(-45deg,transparent 75%,#2e3846 75%);background-size:16px 16px;background-position:0 0, 0 8px, 8px -8px, -8px 0px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:16px;">
+      <div id="tap-erase-viewport" onclick="event.stopPropagation()" style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;position:relative;background-image:linear-gradient(45deg,#2e3846 25%,transparent 25%),linear-gradient(-45deg,#2e3846 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#2e3846 75%),linear-gradient(-45deg,transparent 75%,#2e3846 75%);background-size:16px 16px;background-position:0 0, 0 8px, 8px -8px, -8px 0px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch;padding:16px;">
         <canvas id="tap-erase-canvas" style="cursor:crosshair;box-shadow:0 4px 16px rgba(0,0,0,0.5);border-radius:4px;touch-action:pan-x pan-y;max-width:none;"></canvas>
       </div>
       <div style="background:rgba(15,23,42,0.7);padding:4px 8px;text-align:center;font-size:10px;color:#94a3b8;z-index:2;">
@@ -283,10 +282,10 @@ function openTapEraseMode(kind, idPart, idx) {
   `;
 
   actBox.innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px;width:100%;">
-      <button onclick="undoTapErase()" id="tap-erase-undo-btn" disabled style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#64748b;cursor:not-allowed;">↩ 戻す</button>
-      <button onclick="cancelTapErase()" style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#334155;cursor:pointer;">キャンセル</button>
-      <button onclick="saveTapErase()" style="padding:10px 4px;border-radius:10px;border:none;background:#ff7043;font-size:12px;font-weight:bold;color:#ffffff;cursor:pointer;">✔ 保存する</button>
+    <div onclick="event.stopPropagation()" style="display:grid;grid-template-columns:1fr 1fr 1.2fr;gap:6px;width:100%;">
+      <button onclick="event.stopPropagation();undoTapErase()" id="tap-erase-undo-btn" disabled style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#64748b;cursor:not-allowed;">↩ 戻す</button>
+      <button onclick="event.stopPropagation();cancelTapErase()" style="padding:10px 4px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:12px;font-weight:bold;color:#334155;cursor:pointer;">キャンセル</button>
+      <button onclick="event.stopPropagation();saveTapErase()" style="padding:10px 4px;border-radius:10px;border:none;background:#ff7043;font-size:12px;font-weight:bold;color:#ffffff;cursor:pointer;">✔ 保存する</button>
     </div>
   `;
 
@@ -307,9 +306,11 @@ function openTapEraseMode(kind, idPart, idx) {
 
   let downPos = null;
   canvas.onpointerdown = (e) => {
+    e.stopPropagation();
     downPos = { x: e.clientX, y: e.clientY };
   };
   canvas.onpointerup = (e) => {
+    e.stopPropagation();
     if (!downPos) return;
     const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
     downPos = null;
