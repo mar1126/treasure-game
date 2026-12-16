@@ -392,6 +392,7 @@ async function syncSaveToCloud(force = false) {
     const res = await fetch('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
       body: JSON.stringify({
         user_id: userId,
         user_name: payload.userName,
@@ -694,14 +695,14 @@ async function loadFromCloudById() {
 
 window.addEventListener('pagehide', () => {
   if (hasTabLock && !isGameTabBlocked()) {
-    saveToLocalOnly();
+    triggerAutoSave(true);
     releaseTabLock();
   }
 });
 
 window.addEventListener('beforeunload', () => {
   if (hasTabLock && !isGameTabBlocked()) {
-    saveToLocalOnly();
+    triggerAutoSave(true);
     releaseTabLock();
   }
 });
