@@ -14,13 +14,12 @@ if (typeof tabInstanceId === 'undefined' || !tabInstanceId) {
 }
 var isReadOnlyTab = false;
 var multiTabDetected = false;
-var multiTabConflictCount = 0;
 var hasTabLock = false;
 var releaseTabLockFn = null;
 var tabLockInitPromise = null;
 var cloudLoadStarted = false;
 
-// ★ロード＆初期ゲーム処理が完全に終わるまで上書き保存をロックする
+// 全JS初期化とデータ復元が完全に終わるまで上書き保存をロックするフラグ
 var isSaveReady = false;
 
 function isGameTabBlocked() {
@@ -60,30 +59,9 @@ function claimActiveTabSession() {
       localStorage.removeItem('ff_active_tab_session');
     } catch (e) {}
     location.reload();
-  }, 260);
+  }, 200);
 }
 window.claimActiveTabSession = claimActiveTabSession;
-
-function checkMultiTabConflict() {
-  if (window.self !== window.top) return false;
-  if (isGameTabBlocked()) return true;
-  try {
-    const key = 'ff_active_tab_session';
-    const now = Date.now();
-    const raw = localStorage.getItem(key);
-    if (raw) {
-      const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 6000) {
-        showMultiTabErrorOverlay('duplicate');
-        return true;
-      }
-    }
-    if (hasTabLock) {
-      localStorage.setItem(key, JSON.stringify({ id: tabInstanceId, at: now, active: true }));
-    }
-  } catch (e) {}
-  return false;
-}
 
 function unlockSingleTabDisplay() {
   document.documentElement.classList.remove('tab-checking');
@@ -163,7 +141,8 @@ function tryAcquireWebLock() {
   });
 }
 
-function pingOtherTabs(timeoutMs = 150) {
+// 実際に生きている別タブが存在するかをBroadcastChannelの即時応答のみで判定（リロード残骸による誤検知を防止）
+function pingOtherTabs(timeoutMs = 160) {
   return new Promise(resolve => {
     if (!tabChannel) { resolve(false); return; }
     let answered = false;
@@ -207,7 +186,8 @@ function ensureSingleTabLock() {
         return false;
       }
     } else if (lockRes1 === 'busy') {
-      await new Promise(r => setTimeout(r, 180));
+      // リロード直後は旧ページのWebLock解放に数十msかかる場合があるため少し待って再試行
+      await new Promise(r => setTimeout(r, 300));
       const lockRes2 = await tryAcquireWebLock();
       if (lockRes2 !== 'acquired') {
         showMultiTabErrorOverlay('duplicate');
@@ -219,21 +199,12 @@ function ensureSingleTabLock() {
         return false;
       }
     } else {
-      const pong = await pingOtherTabs(180);
+      // Web Locks非対応環境では、実際に別タブが応答(PONG)した場合のみ重複とみなす
+      const pong = await pingOtherTabs(200);
       if (pong) {
         showMultiTabErrorOverlay('duplicate');
         return false;
       }
-      try {
-        const raw = localStorage.getItem('ff_active_tab_session');
-        if (raw) {
-          const d = JSON.parse(raw);
-          if (d && d.id && d.id !== tabInstanceId && d.active && (Date.now() - d.at) < 6000) {
-            showMultiTabErrorOverlay('duplicate');
-            return false;
-          }
-        }
-      } catch (e) {}
       hasTabLock = true;
     }
 
@@ -260,7 +231,7 @@ setInterval(() => {
     const raw = localStorage.getItem(key);
     if (raw) {
       const data = JSON.parse(raw);
-      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 6000) {
+      if (data && data.id && data.id !== tabInstanceId && data.active && (now - data.at) < 4000) {
         showMultiTabErrorOverlay('taken_over');
         return;
       }
@@ -364,7 +335,7 @@ function getLatestLocalSaveData() {
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   return {
-    v: 71,
+    v: 72,
     savedAt: Date.now(),
     userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -719,8 +690,6 @@ function closeOfflineBonusModal() {
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
 
-// ★重要：battle.js等の「新規ゲーム開始時初期モンスター付与（仲間一覧 1/50）」が走った後に
-// セーブデータを上書き適用するため、全スクリプト初期化後さらに250ms待機する
 function waitForFullGameInit() {
   return new Promise(resolve => {
     const start = Date.now();
