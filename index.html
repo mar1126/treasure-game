@@ -793,6 +793,105 @@
     function openTankShop(btn) {
       if (typeof shopSubTab !== 'undefined') shopSubTab = 'tank';
       document.querySelectorAll('.shop-sub-btn').forEach(b => b.classList.remove('active'));
+  <script>
+    (function() {
+      const v = Date.now();
+      const scripts = [
+        '/monsters.js',
+        '/traits.js',
+        '/skills.js',
+        '/vehicle.js',
+        '/party.js',
+        '/breed.js',
+        '/cafe.js',
+        '/shop.js',
+        '/atelier.js',
+        '/inventory.js',
+        '/stage.js',
+        '/game.js',
+        '/storage.js',
+        '/battle.js',
+        '/social.js',
+        '/dev-console.js'
+      ];
+      scripts.forEach(src => {
+        document.write('<script src="' + src + '?t=' + v + '"><\/script>');
+      });
+    })();
+  </script>
+  <script>
+    function renderTankCardsDirect(curTier) {
+      const tanks = [
+        { tier: 1, name: '軽装バリスタ車', cost: 5000,     atk: 25,   iv: 3.4, desc: '大型の連射弩弓を積んだ軽快な移動砲台' },
+        { tier: 2, name: '鉄輪キャノン車', cost: 45000,    atk: 80,   iv: 3.2, desc: '大砲を1門搭載した鉄輪補強の砲撃車' },
+        { tier: 3, name: '蒸気装甲車',     cost: 350000,   atk: 250,  iv: 3.0, desc: '魔導蒸気機関で走る装甲板付きの砲撃車両' },
+        { tier: 4, name: '魔導軽戦車',     cost: 2500000,  atk: 780,  iv: 2.9, desc: '魔力弾を放つ旋回砲塔を備えた軽戦車' },
+        { tier: 5, name: '鋼鉄中戦車',     cost: 15000000, atk: 2400, iv: 2.8, desc: '厚い鋼鉄装甲と連装砲を備えた主力戦車' },
+        { tier: 6, name: '重装攻城戦車',   cost: 80000000, atk: 7500, iv: 2.7, desc: '城壁をも砕く大口径砲を積んだ重戦車' }
+      ];
+
+      const cur = curTier > 0 ? tanks.find(x => x.tier === curTier) : null;
+      const next = tanks.find(x => x.tier === curTier + 1) || null;
+
+      let out = '<div style="font-size:11px;color:#546e7a;margin-bottom:8px;">戦車を改造してランクアップさせると、全ステージの砲撃援護が大幅に強化されます。</div>';
+
+      if (cur) {
+        const curAtk = typeof getTankSupportAtk === 'function' ? getTankSupportAtk() : cur.atk;
+        out += `
+          <div class="shop-item-card" style="background:#f8fdff;border-color:#81d4fa;">
+            <div class="shop-item-info">
+              <div style="font-size:10px;font-weight:bold;color:#0288d1;margin-bottom:2px;">現在の愛車（Rank ${cur.tier}）</div>
+              <div class="shop-item-title">${cur.name}</div>
+              <div class="shop-item-desc">${cur.desc}<br>現在の砲撃力: <b>${curAtk.toLocaleString()}</b>（${cur.iv}秒ごと）</div>
+            </div>
+            <div class="shop-item-action">
+              <button class="shop-buy-btn done" disabled>運用中</button>
+            </div>
+          </div>
+        `;
+      } else {
+        out += `
+          <div class="shop-item-card" style="background:#f8fdff;">
+            <div class="shop-item-info">
+              <div style="font-size:10px;font-weight:bold;color:#78909c;margin-bottom:2px;">現在の愛車</div>
+              <div class="shop-item-title">未建造</div>
+              <div class="shop-item-desc">下の「新規建造」から最初の戦車を建造できます。</div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (next) {
+        const actionLabel = cur ? '次の改造' : '新規建造';
+        out += `
+          <div class="shop-item-card" style="border-color:#ffb74d;">
+            <div class="shop-item-info">
+              <div style="font-size:10px;font-weight:bold;color:#e65100;margin-bottom:2px;">${actionLabel}（Rank ${next.tier}）</div>
+              <div class="shop-item-title">${next.name}</div>
+              <div class="shop-item-desc">${next.desc}<br>基本砲撃力: <b>${next.atk.toLocaleString()}</b>（${next.iv}秒ごと）</div>
+            </div>
+            <div class="shop-item-action">
+              <button class="shop-buy-btn" onclick="buyShopTankDirect(${next.tier}, ${next.cost}, '${next.name}')">${next.cost.toLocaleString()} G</button>
+            </div>
+          </div>
+        `;
+      } else {
+        out += `
+          <div class="shop-item-card" style="background:#fff8e1;border-color:#ffe082;">
+            <div class="shop-item-info">
+              <div class="shop-item-title" style="color:#d84315;">最大ランク到達（Rank 6）</div>
+              <div class="shop-item-desc">すべての改造が完了しました！</div>
+            </div>
+          </div>
+        `;
+      }
+
+      return out;
+    }
+
+    function openTankShop(btn) {
+      if (typeof shopSubTab !== 'undefined') shopSubTab = 'tank';
+      document.querySelectorAll('.shop-sub-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
       const box = document.getElementById('shop-list');
       if (box) box.innerHTML = renderTankCardsDirect(Number(landTankTier) || 0);
@@ -811,8 +910,6 @@
       triggerAutoSave(true);
       showToast(targetTier === 1 ? `${name}を建造しました！` : `戦車を「${name}」へ改造しました！`);
     }
-
-    initCloudLoad();
   </script>
 </body>
 </html>
