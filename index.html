@@ -466,16 +466,24 @@
 
     <div class="tab-pane" id="tab-rank">
       <div class="card">
-        <div class="card-title"><span>プロフィール・アイコン編集</span></div>
-        <div style="font-size:11px;color:#607d8b;margin-bottom:6px;">あなたのID: <b id="my-user-id">---</b></div>
-        <input class="inp" id="player-name" maxlength="12" value="ハンター" onchange="changePlayerName()" placeholder="プレイヤー名">
-        <div class="preview-wrap"><div id="icon-preview-box"><div id="icon-char-layer">ス</div></div></div>
-        <select class="inp" id="icon-char-sel" onchange="updateIconPreview()"><option value="デフォルト">デフォルト</option></select>
-        <select class="inp" id="icon-bg-sel" onchange="updateIconPreview()"><option value="-1">デフォルト背景</option></select>
-        <div class="slider-row"><span>拡大率</span><input type="range" id="icon-scale" min="0.5" max="2.0" step="0.1" value="1.0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
-        <div class="slider-row"><span>横位置</span><input type="range" id="icon-x" min="-40" max="40" step="2" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
-        <div class="slider-row"><span>縦位置</span><input type="range" id="icon-y" min="-40" max="40" step="2" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
-        <div class="slider-row"><span>回転角度</span><input type="range" id="icon-rot" min="-180" max="180" step="5" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
+        <div class="card-title"><span>ホームメニュー</span></div>
+        <div style="font-size:11px;color:#607d8b;margin-bottom:10px;">あなたのID: <b id="my-user-id">---</b></div>
+        <div style="display:grid;grid-template-columns:repeat(2, 1fr);gap:8px;margin-bottom:6px;">
+          <button onclick="openProfileEditModal()" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1.5px solid #cbd5e1;background:#ffffff;cursor:pointer;text-align:left;box-shadow:0 2px 5px rgba(0,0,0,0.04);">
+            <div style="font-size:24px;">👤</div>
+            <div>
+              <div style="font-size:13px;font-weight:bold;color:#334155;">プロフィール</div>
+              <div style="font-size:10px;color:#64748b;">名前・アイコン設定</div>
+            </div>
+          </button>
+          <button onclick="openMonsterBookModal()" style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1.5px solid #cbd5e1;background:#ffffff;cursor:pointer;text-align:left;box-shadow:0 2px 5px rgba(0,0,0,0.04);">
+            <div style="font-size:24px;">📖</div>
+            <div>
+              <div style="font-size:13px;font-weight:bold;color:#334155;">モンスター図鑑</div>
+              <div style="font-size:10px;color:#64748b;">発見 <span id="home-book-count">0</span>種</div>
+            </div>
+          </button>
+        </div>
       </div>
       <div class="card">
         <div class="card-title"><span>ランキング</span></div>
@@ -530,6 +538,84 @@
   <div class="modal-overlay" id="mon-image-zoom-modal" onclick="closeMonImageZoomModal()" style="z-index:1150;flex-direction:column;justify-content:center;">
     <div style="display:flex;flex-direction:column;align-items:center;width:100%;max-width:340px;">
       <div id="mon-zoom-img-box" style="width:260px;height:260px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 6px 16px rgba(0,0,0,0.45));"></div>
+    </div>
+  </div>
+
+  <!-- プロフィール・アイコン編集モーダル -->
+  <div class="modal-overlay" id="profile-edit-modal" onclick="closeProfileEditModal()" style="z-index:1070;">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div style="font-size:16px;font-weight:bold;color:#0277bd;margin-bottom:10px;">プロフィール・アイコン編集</div>
+      <div style="font-size:11px;font-weight:bold;color:#64748b;margin-bottom:4px;">プレイヤー名</div>
+      <input class="inp" id="player-name" maxlength="12" value="ハンター" onchange="changePlayerName()" placeholder="プレイヤー名">
+      <div class="preview-wrap"><div id="icon-preview-box"><div id="icon-char-layer">ス</div></div></div>
+      <div style="font-size:11px;font-weight:bold;color:#64748b;margin-bottom:2px;">キャラクター</div>
+      <select class="inp" id="icon-char-sel" onchange="updateIconPreview()"><option value="デフォルト">デフォルト</option></select>
+      <div style="font-size:11px;font-weight:bold;color:#64748b;margin-bottom:2px;">背景</div>
+      <select class="inp" id="icon-bg-sel" onchange="updateIconPreview()"><option value="-1">デフォルト背景</option></select>
+      <div class="slider-row"><span>拡大率</span><input type="range" id="icon-scale" min="0.5" max="2.0" step="0.1" value="1.0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
+      <div class="slider-row"><span>横位置</span><input type="range" id="icon-x" min="-40" max="40" step="2" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
+      <div class="slider-row"><span>縦位置</span><input type="range" id="icon-y" min="-40" max="40" step="2" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
+      <div class="slider-row"><span>回転角度</span><input type="range" id="icon-rot" min="-180" max="180" step="5" value="0" oninput="updateIconPreview(false)" onchange="updateIconPreview(true)"></div>
+      <button class="btn-blue" style="margin-top:10px;" onclick="closeProfileEditModal()">閉じる</button>
+    </div>
+  </div>
+
+  <!-- モンスター図鑑モーダル -->
+  <div class="modal-overlay" id="monster-book-modal" onclick="closeMonsterBookModal()" style="z-index:1075;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="max-width:390px;max-height:85vh;display:flex;flex-direction:column;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <div style="font-size:16px;font-weight:bold;color:#0277bd;">📖 モンスター図鑑</div>
+        <div style="font-size:11px;font-weight:bold;color:#e65100;background:#fff3e0;padding:2px 8px;border-radius:10px;">発見: <span id="book-discovered-ratio">0/100</span></div>
+      </div>
+      <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;" id="book-stage-tabs"></div>
+      <div id="book-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;overflow-y:auto;flex:1;padding:4px 1px;min-height:260px;"></div>
+      <button class="btn-gray" style="margin-top:10px;background:#cbd5e1;color:#334155;" onclick="closeMonsterBookModal()">閉じる</button>
+    </div>
+  </div>
+
+  <!-- 図鑑詳細モーダル -->
+  <div class="modal-overlay" id="book-detail-modal" onclick="closeBookDetailModal()" style="z-index:1160;">
+    <div class="modal-card" onclick="event.stopPropagation()">
+      <div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;">
+        <div id="book-detail-sprite" style="width:84px;height:84px;flex-shrink:0;display:flex;align-items:center;justify-content:center;overflow:hidden;"></div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:11px;color:#78909c;font-weight:bold;" id="book-detail-stage"></div>
+          <div id="book-detail-name" style="font-size:17px;font-weight:bold;color:#1e293b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+          <div id="book-detail-elem-badge" style="display:inline-block;margin-top:3px;font-size:10px;font-weight:bold;padding:2px 6px;border-radius:4px;"></div>
+        </div>
+      </div>
+      <table class="stat-table">
+        <tr><td>基本HP</td><td id="book-detail-hp"></td></tr>
+        <tr><td>基本攻撃力</td><td id="book-detail-atk"></td></tr>
+        <tr><td>基本防御力</td><td id="book-detail-def"></td></tr>
+        <tr><td>行動速度</td><td id="book-detail-ct"></td></tr>
+        <tr><td>基本スキル</td><td id="book-detail-skill"></td></tr>
+        <tr><td>基本特性</td><td id="book-detail-trait"></td></tr>
+      </table>
+
+      <!-- 管理者専用編集セクション -->
+      <div id="book-admin-editor-section" style="display:none;background:#f0f9ff;border:1.5px dashed #0288d1;border-radius:10px;padding:10px;margin-top:10px;">
+        <div style="font-size:12px;font-weight:bold;color:#0284c7;margin-bottom:8px;">【管理者】マスタ・デフォルト変更</div>
+        <div style="font-size:10.5px;color:#475569;margin-bottom:2px;">種族名（変更すると手持ちやアトリエ等も同期）</div>
+        <input class="inp" id="book-admin-name-inp" maxlength="20" style="margin-bottom:6px;">
+        <div style="font-size:10.5px;color:#475569;margin-bottom:2px;">属性</div>
+        <select class="inp" id="book-admin-elem-sel" style="margin-bottom:6px;">
+          <option value="fire">火属性</option>
+          <option value="water">水属性</option>
+          <option value="earth">地属性</option>
+          <option value="sky">空属性</option>
+          <option value="light">光属性</option>
+          <option value="dark">闇属性</option>
+          <option value="none">無属性</option>
+        </select>
+        <div style="font-size:10.5px;color:#475569;margin-bottom:2px;">デフォルトスキル</div>
+        <select class="inp" id="book-admin-skill-sel" style="margin-bottom:8px;"></select>
+        <button class="btn-blue" onclick="saveAdminSpeciesOverride()">種族デフォルトを更新保存</button>
+      </div>
+
+      <div style="display:flex;gap:6px;margin-top:10px;">
+        <button class="btn-gray" style="background:#cbd5e1;color:#334155;width:100%;" onclick="closeBookDetailModal()">閉じる</button>
+      </div>
     </div>
   </div>
 

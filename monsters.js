@@ -365,4 +365,55 @@ function getDefaultMonsterVisual(name) {
   return '/images/mon_slime.png';
 }
 
+function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId) {
+  const sp = ALL_MONSTER_SPECIES.find(x => x.name === originalSpeciesName);
+  if (!sp) return;
+
+  const oldName = sp.name;
+  if (newName && newName.trim() && newName.trim() !== oldName) {
+    const finalName = newName.trim();
+    sp.name = finalName;
+    LEGACY_SPECIES_NAME_MAP[oldName] = finalName;
+
+    // 1. 所持モンスターの整合
+    if (Array.isArray(captured)) {
+      captured.forEach(m => {
+        if (m && m.name === oldName) {
+          m.name = finalName;
+          if (newElem) m.elem = newElem;
+        }
+      });
+    }
+
+    // 2. スキン管理の整合
+    if (typeof speciesSkins === 'object' && speciesSkins && speciesSkins[oldName]) {
+      speciesSkins[finalName] = speciesSkins[oldName];
+      delete speciesSkins[oldName];
+    }
+
+    // 3. アイコン設定の整合
+    if (typeof iconConfig === 'object' && iconConfig && iconConfig.species === oldName) {
+      iconConfig.species = finalName;
+    }
+
+    // 4. 図鑑登録の整合
+    if (typeof discoveredSpecies === 'object' && discoveredSpecies && discoveredSpecies[oldName]) {
+      discoveredSpecies[finalName] = true;
+      delete discoveredSpecies[oldName];
+    }
+
+    // 5. アトリエ種族セレクトの整合
+    if (typeof refreshAiSpeciesSelects === 'function') refreshAiSpeciesSelects();
+    if (typeof renderSpeciesGallery === 'function') renderSpeciesGallery();
+  }
+
+  if (newElem) {
+    sp.elem = newElem;
+  }
+  if (newSkillId) {
+    sp.innateSkill = newSkillId;
+  }
+}
+
+window.applySpeciesMasterOverride = applySpeciesMasterOverride;
 window.addEventListener('DOMContentLoaded', initDefaultMonsterImages);
