@@ -694,23 +694,33 @@
   </nav>
 
 
-  <script src="/monsters.js?v=48"></script>
-  <script src="/traits.js?v=48"></script>
-  <script src="/skills.js?v=48"></script>
-  <script src="/vehicle.js?v=48"></script>
-  <script src="/party.js?v=48"></script>
-  <script src="/breed.js?v=48"></script>
-  <script src="/cafe.js?v=48"></script>
-  <script src="/shop.js?v=48"></script>
-  <script src="/atelier.js?v=49"></script>
-  <script src="/inventory.js?v=51"></script>
-  <script src="/stage.js?v=48"></script>
-  <script src="/game.js?v=49"></script>
-  <script src="/storage.js?v=50"></script>
-  <script src="/battle.js?v=48"></script>
-  <script src="/social.js?v=48"></script>
-  <script src="/dev-console.js?v=1"></script>
   <script>
+  (function() {
+    const v = Date.now();
+    const scripts = [
+      '/monsters.js',
+      '/traits.js',
+      '/skills.js',
+      '/vehicle.js',
+      '/party.js',
+      '/breed.js',
+      '/cafe.js',
+      '/shop.js',
+      '/atelier.js',
+      '/inventory.js',
+      '/stage.js',
+      '/game.js',
+      '/storage.js',
+      '/battle.js',
+      '/social.js',
+      '/dev-console.js'
+    ];
+    scripts.forEach(src => {
+      document.write('<script src="' + src + '?t=' + v + '"><\/script>');
+    });
+  })();
+</script>
+
     function renderTankCardsDirect(curTier) {
       const tanks = [
         { tier: 1, name: '軽装バリスタ車', cost: 5000,     atk: 25,   iv: 3.4, desc: '大型の連射弩弓を積んだ軽快な移動砲台' },
