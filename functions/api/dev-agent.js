@@ -20,6 +20,7 @@ export async function onRequestPost(context) {
       attachments,
       changes,
       commitMessage,
+      revertTargets,
       userId,
       user_id,
       resumeContext
@@ -278,7 +279,7 @@ export async function onRequestPost(context) {
         ? resumeContext.alreadyGenerated
         : [];
       const resumeNoteText = alreadyList.length > 0
-        ? '\n\n【続きから再開：すでにパッチ生成・書き換え完了済みのファイル】\n' + alreadyList.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記ファイルはすでにブラウザにキャッシュ済みで完了しています。上記以外の未完了ファイルのみ差分パッチを生成してください。'
+        ? '\n\n【続きから再開：すでに生成済みのファイル】\n' + alreadyList.map(f => typeof f === 'string' ? `- ${f}` : `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記以外の未生成ファイル、または未完了の修正箇所のみを生成してください。'
         : '';
 
       const parts = [
@@ -314,7 +315,18 @@ export async function onRequestPost(context) {
       const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
         ? String(thinkingLevel).toLowerCase()
         : 'medium';
-      const enableGoogleSearch = useSearch === true;
+
+      const geminiPayload = {
+        contents: [{ parts }],
+        generationConfig: {
+          maxOutputTokens: 32768,
+          temperature: isConsult ? 0.35 : 0.1,
+          thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+        }
+      };
+      if (useSearch === true) {
+        geminiPayload.tools = [{ googleSearch: {} }];
+      }
 
       const encoder = new TextEncoder();
       const { readable, writable } = new TransformStream();
@@ -345,22 +357,10 @@ export async function onRequestPost(context) {
               const retryLabel = attempt > 0 ? `（混雑再試行 ${attempt}/${maxTransientRetries}）` : '';
               await sendSse({
                 type: 'status',
-                text: `${targetModel} (${resolvedThinkingLevel}${enableGoogleSearch ? '・検索ON' : ''}) に接続中...${retryLabel}`
+                text: `${targetModel} (${resolvedThinkingLevel}) に接続中...${retryLabel}`
               });
 
               const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-              const geminiPayload = {
-                contents: [{ parts }],
-                generationConfig: {
-                  maxOutputTokens: 32768,
-                  temperature: isConsult ? 0.35 : 0.1,
-                  thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
-                }
-              };
-              if (enableGoogleSearch) {
-                geminiPayload.tools = [{ googleSearch: {} }];
-              }
-
               let geminiRes;
               try {
                 geminiRes = await fetch(geminiUrl, {
@@ -514,14 +514,17 @@ export async function onRequestPost(context) {
             }
 
             if (appliedCount > 0 && newContent !== orig.content) {
-              const fileObj = {
+              const updatedItem = {
                 repo: orig.repo,
                 path: orig.path,
                 reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
                 code: newContent
               };
-              updatedFiles.push(fileObj);
-              await sendSse({ type: 'partial_file', file: fileObj });
+              updatedFiles.push(updatedItem);
+              await sendSse({
+                type: 'partial_file',
+                file: updatedItem
+              });
             } else {
               skippedFiles.push(`${orig.repo}/${orig.path}`);
             }
@@ -678,34 +681,18 @@ export async function onRequestPost(context) {
     }
 
     if (action === 'revert_commit') {
-      const revertTargets = Array.isArray(body.revertTargets) ? body.revertTargets : [];
-      if (revertTargets.length === 0) {
+      if (!Array.isArray(revertTargets) || revertTargets.length === 0) {
         return jsonRes({ error: '元に戻すコミット履歴がありません' }, 400);
       }
 
       const reverted = [];
-      for (const item of revertTargets) {
-        const repo = cleanRepo(item.repo) || mainRepo;
-        const branch = String(item.branch || 'main').trim();
-        const prevSha = String(item.prevSha || '').trim();
-        const newSha = String(item.newSha || '').trim();
-        if (!prevSha || !newSha) continue;
+      for (const target of revertTargets) {
+        const repo = cleanRepo(target.repo);
+        const branch = String(target.branch || 'main').trim();
+        const prevSha = String(target.prevSha || '').trim();
+        if (!repo || !prevSha) continue;
 
-        const refUrl = ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch));
-        const refRes = await fetchWithRetry(refUrl, { headers: ghHeaders });
-        if (!refRes.ok) {
-          return jsonRes({ error: repo + ' のブランチ確認に失敗しました (HTTP ' + refRes.status + ')' }, refRes.status);
-        }
-        const refData = await refRes.json();
-        const currentSha = refData && refData.object ? refData.object.sha : '';
-
-        if (currentSha !== newSha) {
-          return jsonRes({
-            error: `${repo} (${branch}) は一括保存後に別のコミットが追加されているため、安全のため自動ロールバックを中止しました。`
-          }, 409);
-        }
-
-        const patchRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
+        const updateRefRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
           method: 'PATCH',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -714,16 +701,15 @@ export async function onRequestPost(context) {
           })
         });
 
-        if (!patchRes.ok) {
-          return jsonRes({ error: repo + ' のロールバックに失敗しました (HTTP ' + patchRes.status + ')' }, patchRes.status);
+        if (!updateRefRes.ok) {
+          return jsonRes({ error: `${repo} のロールバックに失敗しました (HTTP ${updateRefRes.status})` }, updateRefRes.status);
         }
-
-        reverted.push(`${repo} (${branch})`);
+        reverted.push(repo);
       }
 
       return jsonRes({
         ok: true,
-        message: `直前のGitHub一括保存を取り消し、保存前の状態に元に戻しました（${reverted.join(' / ')}）。`
+        message: `${reverted.join(' / ')} を直前の保存前の状態へ元に戻しました！約30秒後に反映されます。`
       });
     }
 
