@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（SSEストリーミング524対策・503指数バックオフ・Google検索グラウンディング対応版）
+// ゲーム内AI開発コンソール API（SSEストリーミング524対策・503指数バックオフ・429即時モデル切替対応版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -238,7 +238,6 @@ export async function onRequestPost(context) {
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
             '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
-            '外部ライブラリやAPIの最新仕様・エラー原因の確認が必要な場合はGoogle検索を活用し、手元のコードのみで完結する場合は検索を省略してください。',
             'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。',
             '次の差分パッチ生成で修正・確認対象とすべきファイルがある場合は、回答の最後に必ず以下の形式で1行1ファイル（REPO名:ファイルパス）列挙してください（該当なしなら省略可）。',
             '<<<SUGGESTED_FILES>>>',
@@ -250,7 +249,6 @@ export async function onRequestPost(context) {
             `対象リポジトリ: ${repoSummary}`,
             `現在読み込まれているファイル数: ${validFiles.length}件`,
             '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
-            '外部ライブラリやブラウザAPIの最新仕様確認が必要な場合はGoogle検索で一次情報を確認したうえで正確なコードを生成してください。',
             '【重要ルール】',
             '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みや検索結果の解説文は絶対に使わないこと）。',
             '2. 1回の応答につき、同じファイル（同じREPOとPATH）に対する <<<FILE>>> ブロックは必ず1つだけに厳守すること。同一ファイルに複数箇所の修正が必要な場合は、1つの <<<FILE>>> ブロック内に複数の <<<PATCH>>> を順番に並べるか、1つの <<<PATCH>>> にまとめて出力し、同じファイルを2回出力しないこと。',
@@ -302,11 +300,12 @@ export async function onRequestPost(context) {
       const defaultModels = [
         'gemini-4-hydrogen',
         'gemini-3.8-flash',
-        'gemini-3.5-flash',
+        'gemini-3.6-flash',
+        'gemini-3-flash',
         'gemini-3.5-flash-lite'
       ];
       const reqModel = String(selectedModel || '').trim();
-      const isValidReqModel = reqModel && defaultModels.includes(reqModel);
+      const isValidReqModel = reqModel && (defaultModels.includes(reqModel) || reqModel === 'gemini-3.5-flash');
       const modelCandidates = isValidReqModel ? [reqModel] : defaultModels;
       const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
         ? String(thinkingLevel).toLowerCase()
@@ -352,7 +351,6 @@ export async function onRequestPost(context) {
                   headers: { 'Content-Type': 'application/json' },
                   body: JSON.stringify({
                     contents: [{ parts }],
-                    tools: [{ googleSearch: {} }],
                     generationConfig: {
                       maxOutputTokens: 32768,
                       temperature: isConsult ? 0.35 : 0.1,
@@ -365,20 +363,25 @@ export async function onRequestPost(context) {
                 break;
               }
 
-              // 503 または 429 の場合は指数バックオフ + ジッターで再試行
-              if (geminiRes.status === 503 || geminiRes.status === 429) {
+              // 503（一時混雑）のみ指数バックオフ + ジッターで再試行し、429（上限到達）は即座に次のモデルへ切り替える
+              if (geminiRes.status === 503) {
                 if (attempt < maxTransientRetries) {
                   const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 800);
                   await sendSse({
                     type: 'status',
-                    text: `${targetModel} が混雑しています (HTTP ${geminiRes.status})。${(waitMs / 1000).toFixed(1)}秒後に自動再試行します...`
+                    text: `${targetModel} が混雑しています (HTTP 503)。${(waitMs / 1000).toFixed(1)}秒後に自動再試行します...`
                   });
                   await new Promise(r => setTimeout(r, waitMs));
                   continue;
                 } else {
-                  attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+                  attemptErrors.push(`${targetModel}:HTTP 503`);
                   break;
                 }
+              }
+
+              if (geminiRes.status === 429) {
+                attemptErrors.push(`${targetModel}:HTTP 429`);
+                break;
               }
 
               if (!geminiRes.ok || !geminiRes.body) {
@@ -417,12 +420,6 @@ export async function onRequestPost(context) {
                     try {
                       const chunk = JSON.parse(dataStr);
                       const cand0 = Array.isArray(chunk.candidates) ? chunk.candidates.at(0) : null;
-                      const gm = cand0 && cand0.groundingMetadata;
-                      if (gm && ((Array.isArray(gm.webSearchQueries) && gm.webSearchQueries.length > 0) || (Array.isArray(gm.groundingChunks) && gm.groundingChunks.length > 0))) {
-                        const q = Array.isArray(gm.webSearchQueries) && gm.webSearchQueries.at(0) ? `（検索語: ${gm.webSearchQueries.at(0)}）` : '';
-                        await notifyPhase('search', `Google検索で最新情報を確認中...${q}`);
-                      }
-
                       const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
                       for (const p of partList) {
                         if (!p) continue;
@@ -457,10 +454,11 @@ export async function onRequestPost(context) {
           }
 
           if (!aiText) {
+            const has429 = attemptErrors.some(e => e.includes('429'));
             const errMsg = isValidReqModel
-              ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順4段階）に戻すか、別のモデルをお試しください。`
-              : `全モデルにリクエストしましたが、現在サーバーが混雑しています（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
-            await sendSse({ type: 'error', status: 503, error: errMsg });
+              ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順）に戻すか、別のモデルをお試しください。`
+              : `全モデルにリクエストしましたが、現在制限または混雑により失敗しました（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
+            await sendSse({ type: 'error', status: has429 ? 429 : 503, error: errMsg });
             return;
           }
 
@@ -470,7 +468,7 @@ export async function onRequestPost(context) {
               type: 'result',
               data: {
                 ok: true,
-                reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
+                reply: `${cleanReply}\n\n---\n使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
                 suggestedFiles,
                 scannedCount: validFiles.length,
                 usedModel,
@@ -655,7 +653,7 @@ export async function onRequestPost(context) {
 
       return jsonRes({
         ok: true,
-        message: `✅ ${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`
+        message: `${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`
       });
     }
 
@@ -693,7 +691,6 @@ function parsePatchResponse(text, defaultRepo) {
   const sumMatch = cleanText.match(/<<<SUMMARY>>>([\s\S]*?)(?=<<<FILE>>>|$)/);
   if (sumMatch && sumMatch.at(1)) summary = sumMatch.at(1).trim();
 
-  // 同一ファイル（repo + path）が複数回出力された場合は1つに自動統合する安全ガード
   const fileMap = new Map();
   const fileBlocks = cleanText.split('<<<FILE>>>').slice(1);
 
