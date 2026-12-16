@@ -580,10 +580,11 @@ function saveAdminSpeciesOverride() {
   const newSkillId = document.getElementById('book-admin-skill-sel')?.value || '';
   const newTraitId = document.getElementById('book-admin-trait-sel')?.value || '';
 
+  const targetSpeciesName = currentBookDetailSpeciesName;
   if (typeof applySpeciesMasterOverride === 'function') {
-    applySpeciesMasterOverride(currentBookDetailSpeciesName, newName, newElem, newSkillId, newTraitId);
+    applySpeciesMasterOverride(targetSpeciesName, newName, newElem, newSkillId, newTraitId);
   }
-  const updatedName = newName || currentBookDetailSpeciesName;
+  const updatedName = newName || targetSpeciesName;
   currentBookDetailSpeciesName = updatedName;
 
   if (typeof renderParty === 'function') renderParty();

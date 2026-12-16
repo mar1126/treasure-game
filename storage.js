@@ -352,6 +352,7 @@ function buildSavePayload() {
     staminaFastUnlocked: Boolean(staminaFastUnlocked),
     waveStopMode: Boolean(waveStopMode),
     speciesSkins: (typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins : {},
+    speciesOverrides: (typeof speciesOverrides === 'object' && speciesOverrides) ? speciesOverrides : {},
     claimedOfficialAssets: (typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
     aiBackgrounds: Array.isArray(aiBackgrounds) ? aiBackgrounds : [],
     aiStamps: Array.isArray(aiStamps) ? aiStamps : [],
@@ -466,6 +467,15 @@ function applySaveData(d) {
   if (typeof d.waveStopMode === 'boolean') waveStopMode = d.waveStopMode;
 
   if (d.speciesSkins && typeof d.speciesSkins === 'object') speciesSkins = d.speciesSkins;
+  if (d.speciesOverrides && typeof d.speciesOverrides === 'object') {
+    speciesOverrides = d.speciesOverrides;
+    Object.keys(speciesOverrides).forEach(origKey => {
+      const ov = speciesOverrides[origKey];
+      if (ov && typeof applySpeciesMasterOverride === 'function') {
+        applySpeciesMasterOverride(origKey, ov.name, ov.elem, ov.innateSkill, ov.innateTrait);
+      }
+    });
+  }
   if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
   if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;

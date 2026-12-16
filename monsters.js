@@ -418,5 +418,97 @@ function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSk
   }
 }
 
+var speciesOverrides = (typeof speciesOverrides !== 'undefined' && speciesOverrides) ? speciesOverrides : {};
+
+function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId, newTraitId) {
+  const sp = ALL_MONSTER_SPECIES.find(x => x.name === originalSpeciesName);
+  if (!sp) return;
+
+  const oldName = sp.name;
+  const finalName = (newName && newName.trim()) ? newName.trim() : oldName;
+
+  if (finalName !== oldName) {
+    sp.name = finalName;
+    LEGACY_SPECIES_NAME_MAP[oldName] = finalName;
+
+    // 1. 所持モンスターの整合
+    if (Array.isArray(captured)) {
+      captured.forEach(m => {
+        if (m && m.name === oldName) {
+          m.name = finalName;
+          if (newElem) m.elem = newElem;
+        }
+      });
+    }
+
+    // 2. スキン管理の整合
+    if (typeof speciesSkins === 'object' && speciesSkins && speciesSkins[oldName]) {
+      speciesSkins[finalName] = speciesSkins[oldName];
+      delete speciesSkins[oldName];
+    }
+
+    // 3. アイコン設定の整合
+    if (typeof iconConfig === 'object' && iconConfig && iconConfig.species === oldName) {
+      iconConfig.species = finalName;
+    }
+
+    // 4. 図鑑登録の整合
+    if (typeof discoveredSpecies === 'object' && discoveredSpecies && discoveredSpecies[oldName]) {
+      discoveredSpecies[finalName] = true;
+      delete discoveredSpecies[oldName];
+    }
+
+    // 5. 公式画像アセットキーの整合
+    if (typeof officialAssets === 'object' && officialAssets && officialAssets[`mon:${oldName}`]) {
+      officialAssets[`mon:${finalName}`] = officialAssets[`mon:${oldName}`];
+      delete officialAssets[`mon:${oldName}`];
+      if (typeof syncOfficialAssetToCloud === 'function') {
+        syncOfficialAssetToCloud(`mon:${finalName}`, officialAssets[`mon:${finalName}`]);
+      }
+    }
+
+    // 6. アセット保護ロックの整合
+    try {
+      const rawLocks = localStorage.getItem('ff_asset_locks');
+      if (rawLocks) {
+        const locks = JSON.parse(rawLocks);
+        if (locks && typeof locks === 'object') {
+          let changed = false;
+          Object.keys(locks).forEach(k => {
+            if (k.startsWith(`skin:${oldName}:`)) {
+              const rest = k.slice(`skin:${oldName}:`.length);
+              locks[`skin:${finalName}:${rest}`] = locks[k];
+              delete locks[k];
+              changed = true;
+            }
+          });
+          if (changed) localStorage.setItem('ff_asset_locks', JSON.stringify(locks));
+        }
+      }
+    } catch (e) {}
+
+    // 7. アトリエ種族セレクトの整合
+    if (typeof refreshAiSpeciesSelects === 'function') refreshAiSpeciesSelects();
+    if (typeof renderSpeciesGallery === 'function') renderSpeciesGallery();
+  }
+
+  if (newElem) {
+    sp.elem = newElem;
+  }
+  if (newSkillId) {
+    sp.innateSkill = newSkillId;
+  }
+  if (newTraitId) {
+    sp.innateTrait = newTraitId;
+  }
+
+  const recordKey = originalSpeciesName;
+  if (!speciesOverrides[recordKey]) speciesOverrides[recordKey] = {};
+  if (finalName) speciesOverrides[recordKey].name = finalName;
+  if (newElem) speciesOverrides[recordKey].elem = newElem;
+  if (newSkillId) speciesOverrides[recordKey].innateSkill = newSkillId;
+  if (newTraitId) speciesOverrides[recordKey].innateTrait = newTraitId;
+}
+
 window.applySpeciesMasterOverride = applySpeciesMasterOverride;
 window.addEventListener('DOMContentLoaded', initDefaultMonsterImages);
