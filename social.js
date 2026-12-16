@@ -408,8 +408,7 @@ function openMonsterBookModal() {
   const ratioEl = document.getElementById('book-discovered-ratio');
   if (ratioEl) ratioEl.textContent = `${discovered.size}/${list.length || 100}`;
 
-  renderMonsterBookTabs();
-  renderMonsterBookGrid(currentBookStage);
+  renderMonsterBookGrid();
   modal.style.display = 'flex';
 }
 window.openMonsterBookModal = openMonsterBookModal;
@@ -420,67 +419,69 @@ function closeMonsterBookModal() {
 }
 window.closeMonsterBookModal = closeMonsterBookModal;
 
-function renderMonsterBookTabs() {
-  const tabsEl = document.getElementById('book-stage-tabs');
-  if (!tabsEl) return;
-  let html = '';
-  for (let s = 1; s <= 10; s++) {
-    const active = s === currentBookStage;
-    const info = typeof getStageInfo === 'function' ? getStageInfo(s) : { name: `S${s}` };
-    html += `<button onclick="selectMonsterBookStage(${s})" style="flex-shrink:0;padding:5px 9px;border-radius:8px;border:1.5px solid ${active ? '#0288d1' : '#cbd5e1'};background:${active ? '#0288d1' : '#f8fafc'};color:${active ? '#ffffff' : '#475569'};font-size:10.5px;font-weight:bold;cursor:pointer;">S${s} ${escapeHtml(info.name || '')}</button>`;
-  }
-  tabsEl.innerHTML = html;
-}
-
-function selectMonsterBookStage(s) {
-  currentBookStage = Math.min(10, Math.max(1, Number(s) || 1));
-  renderMonsterBookTabs();
-  renderMonsterBookGrid(currentBookStage);
-}
-window.selectMonsterBookStage = selectMonsterBookStage;
-
-function renderMonsterBookGrid(stageNum) {
-  const gridEl = document.getElementById('book-grid');
-  if (!gridEl) return;
-  const list = (typeof STAGE_MONSTERS !== 'undefined' && Array.isArray(STAGE_MONSTERS[stageNum]))
-    ? STAGE_MONSTERS[stageNum]
-    : ((typeof ALL_MONSTER_SPECIES !== 'undefined') ? ALL_MONSTER_SPECIES.filter(m => m.stage === stageNum) : []);
+function renderMonsterBookGrid() {
+  const container = document.getElementById('book-grid');
+  if (!container) return;
 
   const discovered = getDiscoveredSpeciesSet();
   const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
 
-  if (list.length === 0) {
-    gridEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#94a3b8;font-size:12px;padding:24px;">データがありません</div>';
-    return;
-  }
+  let html = '';
+  for (let s = 1; s <= 10; s++) {
+    const list = (typeof STAGE_MONSTERS !== 'undefined' && Array.isArray(STAGE_MONSTERS[s]))
+      ? STAGE_MONSTERS[s]
+      : ((typeof ALL_MONSTER_SPECIES !== 'undefined') ? ALL_MONSTER_SPECIES.filter(m => m.stage === s) : []);
 
-  gridEl.innerHTML = list.map(sp => {
-    const isFound = isAdmin || discovered.has(sp.name);
-    const vis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(sp.name) : '/images/mon_slime.png';
-    const elemInfo = typeof getElementInfo === 'function' ? getElementInfo(sp.elem) : { color: '#546e7a' };
-    const safeName = escapeHtml(sp.name);
-    const argName = sp.name.replace(/'/g, "\\'");
+    if (list.length === 0) continue;
 
-    if (!isFound) {
+    const stageInfo = typeof getStageInfo === 'function' ? getStageInfo(s) : { name: `ステージ${s}` };
+    const discCount = list.filter(sp => isAdmin || discovered.has(sp.name)).length;
+
+    html += `
+      <div style="margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;background:#f0f9ff;border-left:4px solid #0288d1;padding:5px 8px;border-radius:4px;margin-bottom:6px;">
+          <span style="font-size:12px;font-weight:bold;color:#0288d1;">Stage ${s} ${escapeHtml(stageInfo.name || '')}</span>
+          <span style="font-size:10px;font-weight:bold;color:#64748b;">${discCount} / ${list.length}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;">
+    `;
+
+    html += list.map(sp => {
+      const isFound = isAdmin || discovered.has(sp.name);
+      const vis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(sp.name) : '/images/mon_slime.png';
+      const elemInfo = typeof getElementInfo === 'function' ? getElementInfo(sp.elem) : { color: '#546e7a' };
+      const safeName = escapeHtml(sp.name);
+      const argName = sp.name.replace(/'/g, "\\'");
+
+      if (!isFound) {
+        return `
+          <div style="aspect-ratio:1/1.08;border:1.5px dashed #cbd5e1;border-radius:8px;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;opacity:0.7;">
+            <div style="font-size:18px;color:#94a3b8;font-weight:bold;">？</div>
+            <div style="font-size:8px;color:#94a3b8;margin-top:2px;">未発見</div>
+          </div>
+        `;
+      }
+
       return `
-        <div style="aspect-ratio:1/1.08;border:1.5px dashed #cbd5e1;border-radius:8px;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px;opacity:0.7;">
-          <div style="font-size:18px;color:#94a3b8;font-weight:bold;">？</div>
-          <div style="font-size:8px;color:#94a3b8;margin-top:2px;">未発見</div>
+        <div onclick="openBookDetailModal('${argName}')" style="aspect-ratio:1/1.08;border:1.5px solid #cbd5e1;border-radius:8px;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3px;cursor:pointer;position:relative;overflow:hidden;">
+          <span style="position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:${elemInfo.color || '#546e7a'};"></span>
+          <div style="flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+            ${renderSprite(vis, 44, '10px')}
+          </div>
+          <div style="font-size:8px;font-weight:bold;color:#334155;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeName}</div>
         </div>
       `;
-    }
+    }).join('');
 
-    return `
-      <div onclick="openBookDetailModal('${argName}')" style="aspect-ratio:1/1.08;border:1.5px solid #cbd5e1;border-radius:8px;background:#ffffff;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:3px;cursor:pointer;position:relative;overflow:hidden;">
-        <span style="position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:${elemInfo.color || '#546e7a'};"></span>
-        <div style="flex:1;width:100%;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-          ${renderSprite(vis, 44, '10px')}
+    html += `
         </div>
-        <div style="font-size:8px;font-weight:bold;color:#334155;width:100%;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${safeName}</div>
       </div>
     `;
-  }).join('');
+  }
+
+  container.innerHTML = html || '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:24px;">データがありません</div>';
 }
+window.renderMonsterBookGrid = renderMonsterBookGrid;
 
 function openBookDetailModal(speciesName) {
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(speciesName) : null;
@@ -552,6 +553,11 @@ function openBookDetailModal(speciesName) {
         skillSel.innerHTML = MONSTER_SKILLS.map(s => `<option value="${s.id}">${escapeHtml(s.name)} (${s.elem})</option>`).join('');
         skillSel.value = sp.innateSkill || 'tackle';
       }
+      const traitSel = document.getElementById('book-admin-trait-sel');
+      if (traitSel && typeof MONSTER_TRAITS !== 'undefined' && Array.isArray(MONSTER_TRAITS)) {
+        traitSel.innerHTML = MONSTER_TRAITS.map(t => `<option value="${t.id}">${escapeHtml(t.name)}</option>`).join('');
+        traitSel.value = sp.innateTrait || 'valor';
+      }
     }
   }
 
@@ -572,9 +578,10 @@ function saveAdminSpeciesOverride() {
   const newName = document.getElementById('book-admin-name-inp')?.value.trim() || '';
   const newElem = document.getElementById('book-admin-elem-sel')?.value || '';
   const newSkillId = document.getElementById('book-admin-skill-sel')?.value || '';
+  const newTraitId = document.getElementById('book-admin-trait-sel')?.value || '';
 
   if (typeof applySpeciesMasterOverride === 'function') {
-    applySpeciesMasterOverride(currentBookDetailSpeciesName, newName, newElem, newSkillId);
+    applySpeciesMasterOverride(currentBookDetailSpeciesName, newName, newElem, newSkillId, newTraitId);
   }
   const updatedName = newName || currentBookDetailSpeciesName;
   currentBookDetailSpeciesName = updatedName;
@@ -583,7 +590,7 @@ function saveAdminSpeciesOverride() {
   if (typeof renderCaptured === 'function') renderCaptured();
   if (typeof renderTraining === 'function') renderTraining();
   if (typeof updateUI === 'function') updateUI();
-  renderMonsterBookGrid(currentBookStage);
+  renderMonsterBookGrid();
   openBookDetailModal(updatedName);
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
   showToast('種族デフォルトを更新しました');
