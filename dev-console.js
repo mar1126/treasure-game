@@ -353,7 +353,6 @@ function renderDevRepoFileChips() {
   }).join('');
   updateDevCacheBadge();
 }
-
 function updateDevCacheBadge() {
   const badge = document.getElementById('dev-cache-badge');
   const clearBtn = document.getElementById('dev-cache-clear-btn');
@@ -535,6 +534,7 @@ function openDevConsoleModal() {
             <span>🔍 Google検索を併用する（Tier 1有料枠向け・初期OFF）</span>
           </label>
         </div>
+
         <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:200px;min-height:85px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
           <div style="color:#64748b;font-style:italic;text-align:center;">💡 対象ファイルをタップで絞ると503/429エラーを防いで高速生成できます。</div>
         </div>
@@ -604,6 +604,7 @@ function closeDevConsoleModal() {
   const modal = document.getElementById('dev-console-modal');
   if (modal) modal.style.display = 'none';
 }
+
 async function handleDevFileSelect(event) {
   const files = Array.from(event.target.files || new Array());
   for (const file of files) {
@@ -628,7 +629,6 @@ async function handleDevFileSelect(event) {
   event.target.value = '';
   renderDevAttachments();
 }
-
 function resizeImageFile(file, maxSide) {
   return new Promise((resolve) => {
     const reader = new FileReader();
@@ -693,6 +693,7 @@ function removeDevAttachment(idx) {
   devAttachments.splice(idx, 1);
   renderDevAttachments();
 }
+
 function formatChatMessageHtml(text, msgIdx) {
   let codeCounter = 0;
   const parts = String(text || '').split(/(```[\s\(\S\)]*?```)/g);
