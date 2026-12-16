@@ -365,7 +365,7 @@ function getDefaultMonsterVisual(name) {
   return '/images/mon_slime.png';
 }
 
-function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId) {
+function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId, newTraitId) {
   const sp = ALL_MONSTER_SPECIES.find(x => x.name === originalSpeciesName);
   if (!sp) return;
 
@@ -412,6 +412,9 @@ function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSk
   }
   if (newSkillId) {
     sp.innateSkill = newSkillId;
+  }
+  if (newTraitId) {
+    sp.innateTrait = newTraitId;
   }
 }
 

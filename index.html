@@ -567,7 +567,6 @@
         <div style="font-size:16px;font-weight:bold;color:#0277bd;">📖 モンスター図鑑</div>
         <div style="font-size:11px;font-weight:bold;color:#e65100;background:#fff3e0;padding:2px 8px;border-radius:10px;">発見: <span id="book-discovered-ratio">0/100</span></div>
       </div>
-      <div style="display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;" id="book-stage-tabs"></div>
       <div id="book-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;overflow-y:auto;flex:1;padding:4px 1px;min-height:260px;"></div>
       <button class="btn-gray" style="margin-top:10px;background:#cbd5e1;color:#334155;" onclick="closeMonsterBookModal()">閉じる</button>
     </div>
@@ -609,7 +608,9 @@
           <option value="none">無属性</option>
         </select>
         <div style="font-size:10.5px;color:#475569;margin-bottom:2px;">デフォルトスキル</div>
-        <select class="inp" id="book-admin-skill-sel" style="margin-bottom:8px;"></select>
+        <select class="inp" id="book-admin-skill-sel" style="margin-bottom:6px;"></select>
+        <div style="font-size:10.5px;color:#475569;margin-bottom:2px;">デフォルト特性</div>
+        <select class="inp" id="book-admin-trait-sel" style="margin-bottom:8px;"></select>
         <button class="btn-blue" onclick="saveAdminSpeciesOverride()">種族デフォルトを更新保存</button>
       </div>
 

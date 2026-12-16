@@ -361,7 +361,6 @@ function closeProfileEditModal() {
 }
 window.closeProfileEditModal = closeProfileEditModal;
 
-let currentBookStage = 1;
 let currentBookDetailSpeciesName = '';
 
 function getDiscoveredSpeciesSet() {
