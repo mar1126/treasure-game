@@ -20,9 +20,8 @@ var releaseTabLockFn = null;
 var tabLockInitPromise = null;
 var cloudLoadStarted = false;
 
-// ★重要：全JS初期化およびロード復元が完了するまで保存を完全にブロックするフラグ
+// ★ロード＆初期ゲーム処理が完全に終わるまで上書き保存をロックする
 var isSaveReady = false;
-var lastLoadedSaveData = null;
 
 function isGameTabBlocked() {
   if (window.self !== window.top) return false;
@@ -365,7 +364,7 @@ function getLatestLocalSaveData() {
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   return {
-    v: 70,
+    v: 71,
     savedAt: Date.now(),
     userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -471,7 +470,6 @@ function triggerAutoSave(immediateCloud = true) {
 function applySaveData(d) {
   if (isGameTabBlocked()) return;
   if (!d || typeof d !== 'object') return;
-  lastLoadedSaveData = d;
 
   if (d.userName && typeof playerName !== 'undefined') playerName = String(d.userName);
   if (typeof d.gold === 'number' && typeof gold !== 'undefined') gold = d.gold;
@@ -721,16 +719,17 @@ function closeOfflineBonusModal() {
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
 
-// 全JSの変数初期化が完了するのを待ってから安全に復元を実行
-function waitForGameVarsReady(maxWaitMs = 3000) {
+// ★重要：battle.js等の「新規ゲーム開始時初期モンスター付与（仲間一覧 1/50）」が走った後に
+// セーブデータを上書き適用するため、全スクリプト初期化後さらに250ms待機する
+function waitForFullGameInit() {
   return new Promise(resolve => {
     const start = Date.now();
     const check = () => {
       if (typeof state !== 'undefined' && typeof captured !== 'undefined' && typeof gold !== 'undefined') {
-        resolve(true);
+        setTimeout(() => resolve(true), 250);
         return;
       }
-      if (Date.now() - start >= maxWaitMs) {
+      if (Date.now() - start >= 3000) {
         resolve(false);
         return;
       }
@@ -746,8 +745,7 @@ async function initCloudLoad() {
   const lockOk = await ensureSingleTabLock();
   if (!lockOk || isGameTabBlocked()) return;
 
-  // ★他ファイルの let 変数（state, captured, gold等）が定義され終わるまで確実に待機
-  await waitForGameVarsReady(3000);
+  await waitForFullGameInit();
 
   let localData = getLatestLocalSaveData();
   if (localData) {
@@ -864,7 +862,6 @@ if (!window._autoSaveIntervalTimer) {
   }, 1500);
 }
 
-// ★DOMContentLoadedではなく、全スクリプトの解析と初期化が完了する window.load のタイミングで実行
 window.addEventListener('load', () => {
   const uidEl = document.getElementById('my-user-id');
   const uid = getEffectiveUserId();
