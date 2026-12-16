@@ -352,6 +352,7 @@ function buildSavePayload() {
     staminaFastUnlocked: Boolean(staminaFastUnlocked),
     waveStopMode: Boolean(waveStopMode),
     speciesSkins: (typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins : {},
+    claimedOfficialAssets: (typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
     aiBackgrounds: Array.isArray(aiBackgrounds) ? aiBackgrounds : [],
     aiStamps: Array.isArray(aiStamps) ? aiStamps : [],
     iconConfig: iconConfig || { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 }
@@ -465,6 +466,7 @@ function applySaveData(d) {
   if (typeof d.waveStopMode === 'boolean') waveStopMode = d.waveStopMode;
 
   if (d.speciesSkins && typeof d.speciesSkins === 'object') speciesSkins = d.speciesSkins;
+  if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
   if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
@@ -563,6 +565,9 @@ function applySaveData(d) {
   const hudName = document.getElementById('hud-name');
   if (hudName) hudName.textContent = playerName;
 
+  if (typeof applyOfficialMonHistoryToSkins === 'function' && window._lastOfficialAssetsMap) {
+    applyOfficialMonHistoryToSkins(window._lastOfficialAssetsMap, null, false);
+  }
   if (typeof renderStageBackground === 'function') renderStageBackground();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();

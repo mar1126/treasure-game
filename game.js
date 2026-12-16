@@ -123,6 +123,7 @@ let battleAllies = [null, null, null];
 let selectedMonIdx = -1;
 
 let speciesSkins = {};
+let claimedOfficialAssets = {};
 let aiBackgrounds = [];
 let aiStamps = [];
 let iconConfig = { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 };
@@ -523,39 +524,83 @@ try {
   if (cachedAssets) officialAssets = JSON.parse(cachedAssets);
 } catch (e) {}
 
+function getAssetSignature(str) {
+  const s = String(str || '');
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+  }
+  return s.length + '_' + (h >>> 0).toString(36);
+}
+
+function applyOfficialMonHistoryToSkins(map, prevAssets = null, shouldSave = true) {
+  if (!map || typeof map !== 'object') return;
+  if (typeof speciesSkins !== 'object' || !speciesSkins) return;
+  if (typeof claimedOfficialAssets !== 'object' || !claimedOfficialAssets) claimedOfficialAssets = {};
+
+  let changed = false;
+
+  if (prevAssets && typeof prevAssets === 'object') {
+    Object.keys(prevAssets).forEach(k => {
+      if (k.startsWith('mon:')) {
+        const rawSp = k.slice(4);
+        const sp = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(rawSp) : rawSp;
+        const oldImg = prevAssets[k];
+        const newImg = map[k];
+        if (oldImg && newImg && oldImg !== newImg) {
+          const sigKey = `mon_sig:${sp}:${getAssetSignature(oldImg)}`;
+          if (!claimedOfficialAssets[sigKey]) {
+            if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
+            if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
+            if (!speciesSkins[sp].list.includes(oldImg)) {
+              speciesSkins[sp].list.unshift(oldImg);
+            }
+            claimedOfficialAssets[sigKey] = true;
+            changed = true;
+          }
+        }
+      }
+    });
+  }
+
+  Object.keys(map).forEach(k => {
+    if (k.startsWith('mon_history:')) {
+      const rawSp = k.split(':')[1];
+      const sp = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(rawSp) : rawSp;
+      const histImg = map[k];
+      if (sp && histImg) {
+        const sigKey = `mon_sig:${sp}:${getAssetSignature(histImg)}`;
+        if (!claimedOfficialAssets[k] && !claimedOfficialAssets[sigKey]) {
+          if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
+          if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
+          if (!speciesSkins[sp].list.includes(histImg)) {
+            speciesSkins[sp].list.unshift(histImg);
+          }
+          claimedOfficialAssets[k] = true;
+          claimedOfficialAssets[sigKey] = true;
+          changed = true;
+        } else if (!claimedOfficialAssets[k]) {
+          claimedOfficialAssets[k] = true;
+          changed = true;
+        }
+      }
+    }
+  });
+
+  if (changed && shouldSave && typeof triggerAutoSave === 'function') {
+    triggerAutoSave();
+  }
+}
+
 async function loadOfficialAssets() {
   try {
     const res = await fetch('/api/assets', { cache: 'no-store' });
     if (res.ok) {
       const map = await res.json();
       if (map && typeof map === 'object' && !Array.isArray(map)) {
-        if (typeof speciesSkins === 'object' && speciesSkins) {
-          if (officialAssets) {
-            Object.keys(officialAssets).forEach(k => {
-              if (k.startsWith('mon:')) {
-                const sp = k.slice(4);
-                const oldImg = officialAssets[k];
-                const newImg = map[k];
-                if (oldImg && newImg && oldImg !== newImg) {
-                  if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
-                  if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
-                  if (!speciesSkins[sp].list.includes(oldImg)) speciesSkins[sp].list.unshift(oldImg);
-                }
-              }
-            });
-          }
-          Object.keys(map).forEach(k => {
-            if (k.startsWith('mon_history:')) {
-              const sp = k.split(':')[1];
-              const histImg = map[k];
-              if (sp && histImg) {
-                if (!speciesSkins[sp]) speciesSkins[sp] = { list: [], activeIdx: -1 };
-                if (!Array.isArray(speciesSkins[sp].list)) speciesSkins[sp].list = [];
-                if (!speciesSkins[sp].list.includes(histImg)) speciesSkins[sp].list.unshift(histImg);
-              }
-            }
-          });
-        }
+        window._lastOfficialAssetsMap = map;
+        const prevAssets = officialAssets;
+        applyOfficialMonHistoryToSkins(map, prevAssets, true);
 
         const hasServerData = Object.keys(map).length > 0;
         const hasLocalCache = officialAssets && Object.keys(officialAssets).length > 0;
@@ -573,6 +618,15 @@ async function loadOfficialAssets() {
           if (typeof renderStageBackground === 'function') renderStageBackground();
           if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
           updateUI();
+        } else if (officialAssets && typeof officialAssets === 'object') {
+          Object.keys(officialAssets).forEach(k => {
+            if (k.startsWith('stage:')) delete officialAssets[k];
+          });
+          try {
+            localStorage.setItem('ff_official_assets_cache', JSON.stringify(officialAssets));
+          } catch (e) {}
+          if (typeof renderStageBackground === 'function') renderStageBackground();
+          if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
         }
       }
     }
@@ -586,7 +640,10 @@ function updateStageBackgroundArt() {
   const stNum = Number(state.stage) || 1;
   const bgUrl = officialAssets ? officialAssets[`stage:${stNum}`] : null;
   if (bgUrl) {
-    layer.innerHTML = `<img src="${bgUrl}" class="stage-custom-img"><div class="stage-vignette"></div>`;
+    const existingImg = layer.querySelector('img.stage-custom-img');
+    if (!existingImg || existingImg.getAttribute('src') !== bgUrl) {
+      layer.innerHTML = `<img src="${bgUrl}" class="stage-custom-img"><div class="stage-vignette"></div>`;
+    }
   } else {
     layer.innerHTML = '';
   }
