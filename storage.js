@@ -20,6 +20,9 @@ let releaseTabLockFn = null;
 let tabLockInitPromise = null;
 let cloudLoadStarted = false;
 
+// ★重要：初期ロードとデータ復元が完全に終わるまで保存をブロックするフラグ
+let isSaveReady = false;
+
 function isGameTabBlocked() {
   if (window.self !== window.top) return false;
   return Boolean(isReadOnlyTab || multiTabDetected);
@@ -92,6 +95,7 @@ function showMultiTabErrorOverlay(reason = 'duplicate') {
   if (window.self !== window.top) return;
   multiTabDetected = true;
   isReadOnlyTab = true;
+  isSaveReady = false;
   document.documentElement.classList.remove('tab-checking');
   document.documentElement.classList.add('multi-tab-blocked');
   const mask = document.getElementById('tab-check-mask');
@@ -311,8 +315,18 @@ if (typeof window !== 'undefined') {
   ensureSingleTabLock();
 }
 
+function getEffectiveUserId() {
+  if (typeof userId !== 'undefined' && userId) return String(userId);
+  try {
+    const stored = localStorage.getItem('treasure_uid');
+    if (stored) return String(stored);
+  } catch (e) {}
+  return '';
+}
+
 function getLocalSaveKey() {
-  return 'ff_save_' + (userId || 'default');
+  const uid = getEffectiveUserId();
+  return 'ff_save_' + (uid || 'default');
 }
 
 function getLatestLocalSaveData() {
@@ -320,8 +334,9 @@ function getLatestLocalSaveData() {
   let maxTime = -1;
   try {
     const keys = [getLocalSaveKey(), 'ff_save_default'];
-    if (typeof userId !== 'undefined' && userId) {
-      keys.push('ff_save_' + userId);
+    const uid = getEffectiveUserId();
+    if (uid) {
+      keys.push('ff_save_' + uid);
     }
     for (const key of keys) {
       const raw = localStorage.getItem(key);
@@ -345,12 +360,12 @@ function buildSavePayload() {
   return {
     v: 69,
     savedAt: Date.now(),
-    userName: playerName || 'ハンター',
-    gold: Number(gold) || 0,
-    gem: Number(gem) || 0,
-    stamina: Number(stamina) || 0,
+    userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
+    gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
+    gem: Number(typeof gem !== 'undefined' ? gem : 0) || 0,
+    stamina: Number(typeof stamina !== 'undefined' ? stamina : 0) || 0,
     maxStamina: curMaxStamina || 30,
-    staminaUpdatedAt: Number(staminaUpdatedAt) || Date.now(),
+    staminaUpdatedAt: Number(typeof staminaUpdatedAt !== 'undefined' ? staminaUpdatedAt : Date.now()) || Date.now(),
     stage: Number(state?.stage) || 1,
     floor: Number(state?.floor) || 1,
     maxStage: Number(state?.maxStage) || 1,
@@ -381,18 +396,17 @@ function buildSavePayload() {
     claimedOfficialAssets: (typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
     aiBackgrounds: Array.isArray(aiBackgrounds) ? aiBackgrounds : [],
     aiStamps: Array.isArray(aiStamps) ? aiStamps : [],
-    iconConfig: iconConfig || { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 }
+    iconConfig: (typeof iconConfig !== 'undefined' && iconConfig) ? iconConfig : { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 }
   };
 }
 
 function saveToLocalOnly(payload) {
+  if (!isSaveReady || isGameTabBlocked()) return;
   try {
     const data = payload || buildSavePayload();
     const str = JSON.stringify(data);
     localStorage.setItem(getLocalSaveKey(), str);
-    if (typeof userId !== 'undefined' && userId) {
-      localStorage.setItem('ff_save_default', str);
-    }
+    localStorage.setItem('ff_save_default', str);
   } catch (e) {}
 }
 
@@ -405,12 +419,12 @@ function setSaveBadgeStatus(text, isOk = true) {
 }
 
 async function syncSaveToCloud(force = false) {
-  if (isGameTabBlocked()) return;
-  if (!userId) return;
+  if (!isSaveReady || isGameTabBlocked()) return;
+  const uid = getEffectiveUserId();
+  if (!uid) return;
   const now = Date.now();
-  if (!force && now - lastCloudSaveAt < 2000) return;
+  if (!force && now - lastCloudSaveAt < 1500) return;
   lastCloudSaveAt = now;
-
 
   const payload = buildSavePayload();
   saveToLocalOnly(payload);
@@ -422,7 +436,7 @@ async function syncSaveToCloud(force = false) {
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
       body: JSON.stringify({
-        user_id: userId,
+        user_id: uid,
         user_name: payload.userName,
         max_stage: payload.maxStage,
         max_floor: payload.maxFloor,
@@ -437,13 +451,13 @@ async function syncSaveToCloud(force = false) {
 }
 
 function triggerAutoSave(immediateCloud = true) {
+  if (!isSaveReady || isGameTabBlocked()) return;
   saveToLocalOnly();
-  if (isGameTabBlocked()) return;
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
   if (immediateCloud) {
     syncSaveToCloud(true);
   } else {
-    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 500);
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 300);
   }
 }
 
@@ -595,7 +609,6 @@ function applySaveData(d) {
       }
     }
     d.savedAt = now;
-    if (typeof saveToLocalOnly === 'function') saveToLocalOnly();
   }
 
   const nameInp = document.getElementById('player-name');
@@ -671,11 +684,19 @@ async function initCloudLoad() {
 
   let localData = getLatestLocalSaveData();
 
-  if (localData) applySaveData(localData);
+  if (localData) {
+    applySaveData(localData);
+  }
 
-  if (!userId) return;
+  const uid = getEffectiveUserId();
+  if (!uid) {
+    isSaveReady = true;
+    saveToLocalOnly();
+    return;
+  }
+
   try {
-    const res = await fetch('/api/save?user_id=' + encodeURIComponent(userId));
+    const res = await fetch('/api/save?user_id=' + encodeURIComponent(uid));
     if (!res.ok) throw new Error();
     const row = await res.json();
     if (row && row.save_json) {
@@ -684,12 +705,15 @@ async function initCloudLoad() {
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
       if (!localData || cloudTime > localTime) {
         applySaveData(cloudData);
-      } else if (localTime >= cloudTime) {
-        syncSaveToCloud(true);
       }
     }
+    isSaveReady = true;
+    saveToLocalOnly();
     setSaveBadgeStatus('☁️同期済', true);
   } catch (e) {
+    if (localData) {
+      isSaveReady = true;
+    }
     setSaveBadgeStatus('端末保存', false);
   }
 }
@@ -712,6 +736,8 @@ async function loadFromCloudById() {
     localStorage.setItem('treasure_uid', userId);
     const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
     applySaveData(cloudData);
+    isSaveReady = true;
+    saveToLocalOnly();
     const uidEl = document.getElementById('my-user-id');
     if (uidEl) uidEl.textContent = userId;
     showToast('セーブデータを正常に復元しました！');
@@ -721,11 +747,13 @@ async function loadFromCloudById() {
 }
 
 function sendBeaconSave(payload) {
-  if (!userId) return;
+  if (!isSaveReady || isGameTabBlocked()) return;
+  const uid = getEffectiveUserId();
+  if (!uid) return;
   try {
     const data = payload || buildSavePayload();
     const bodyStr = JSON.stringify({
-      user_id: userId,
+      user_id: uid,
       user_name: data.userName,
       max_stage: data.maxStage,
       max_floor: data.maxFloor,
@@ -739,40 +767,41 @@ function sendBeaconSave(payload) {
 }
 
 window.addEventListener('pagehide', () => {
-  saveToLocalOnly();
-  sendBeaconSave();
-  if (!isGameTabBlocked()) {
+  if (isSaveReady && !isGameTabBlocked()) {
+    saveToLocalOnly();
+    sendBeaconSave();
     releaseTabLock();
   }
 });
 
 window.addEventListener('beforeunload', () => {
-  saveToLocalOnly();
-  sendBeaconSave();
-  if (!isGameTabBlocked()) {
+  if (isSaveReady && !isGameTabBlocked()) {
+    saveToLocalOnly();
+    sendBeaconSave();
     releaseTabLock();
   }
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') {
+  if (document.visibilityState === 'hidden' && isSaveReady && !isGameTabBlocked()) {
     saveToLocalOnly();
     sendBeaconSave();
   }
 });
 
-// 定期的な即時ローカル＆クラウドオートセーブタイマー（3秒毎）
+// 定期的な即時ローカル＆クラウドオートセーブタイマー（2秒毎・ロード完了後のみ動作）
 if (!window._autoSaveIntervalTimer) {
   window._autoSaveIntervalTimer = setInterval(() => {
-    if (!isGameTabBlocked()) {
+    if (isSaveReady && !isGameTabBlocked()) {
       triggerAutoSave(true);
     }
-  }, 3000);
+  }, 2000);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
   const uidEl = document.getElementById('my-user-id');
-  if (uidEl) uidEl.textContent = userId;
+  const uid = getEffectiveUserId();
+  if (uidEl && uid) uidEl.textContent = uid;
   initTabSyncChannel();
   initCloudLoad();
 });
