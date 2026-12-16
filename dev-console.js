@@ -1,13 +1,14 @@
 // ゲーム内AI一括開発コンソール（ファイル指定読み込み＋503自動リトライ＋日本語エラー解説版）(dev-console.js)
-let devBatchFiles = [];
-let devChatHistory = [];
-let devAttachments = [];
-let devRepoFileList = [];
+let devBatchFiles = new Array();
+let devChatHistory = new Array();
+let devAttachments = new Array();
+let devRepoFileList = new Array();
 let devSelectedFileKeys = new Set();
-let devCachedFiles = [];
+let devCachedFiles = new Array();
 let devCacheLoadedAt = 0;
 let devAutoSelectSuggested = true;
 let devLastRunState = null;
+let devLastCommitHistory = new Array();
 const DEV_ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 function isDevAdminUser() {
@@ -100,9 +101,48 @@ async function fetchDevAgentStream(payload, statusEl) {
       data = JSON.parse(rawResp);
       isJson = true;
     } catch (_) {}
-    if (res.ok && isJson && data.ok) return data;
-    const errDetail = (isJson && data.error) ? data.error : rawResp;
-    throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
+    if (!res.ok || !isJson || !data.ok) {
+      const errDetail = (isJson && data.error) ? data.error : rawResp;
+      throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
+    }
+
+    // 非同期KVジョブが開始された場合は3秒ごとに結果を確認（100秒タイムアウト完全回避）
+    if (data.asyncStarted && data.jobId) {
+      const startTime = Date.now();
+      const maxWaitMs = 300000;
+      while (Date.now() - startTime < maxWaitMs) {
+        await new Promise(r => setTimeout(r, 3000));
+        const sec = Math.floor((Date.now() - startTime) / 1000);
+        const pollRes = await fetch('/api/dev-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'check_job',
+            jobId: data.jobId,
+            userId: payload.userId
+          })
+        });
+        const pollData = await pollRes.json().catch(() => ({}));
+        if (!pollRes.ok) {
+          throw new Error(formatDevErrorWithJapaneseHelp(pollRes.status, pollData.error || 'ジョブ確認失敗'));
+        }
+        if (pollData.status === 'running') {
+          if (statusEl) {
+            statusEl.textContent = `${pollData.progress || 'バックグラウンド生成中...'}（経過 ${sec}秒）`;
+          }
+          continue;
+        }
+        if (pollData.status === 'done') {
+          return pollData;
+        }
+        if (pollData.status === 'error') {
+          throw new Error(formatDevErrorWithJapaneseHelp(pollData.httpStatus || 500, pollData.error));
+        }
+      }
+      throw new Error(formatDevErrorWithJapaneseHelp(504, 'バックグラウンド生成が5分を超えたためタイムアウトしました。'));
+    }
+
+    return data;
   }
 
   const reader = res.body.getReader();
@@ -147,7 +187,6 @@ async function fetchDevAgentStream(payload, statusEl) {
 
   return finalData;
 }
-
 function copyDevText(text, btn) {
   if (!text) return;
   const finish = () => {
@@ -249,6 +288,7 @@ function setDevPresetInstruction(text) {
     ta.focus();
   }
 }
+
 async function loadDevRepoFileList(forceReload = false) {
   const box = document.getElementById('dev-target-files-box');
   const countBadge = document.getElementById('dev-target-count');
@@ -261,7 +301,7 @@ async function loadDevRepoFileList(forceReload = false) {
   try {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
     const data = await fetchDevAgentWithRetry({ action: 'list_files', userId: currentUid }, null, null);
-    devRepoFileList = Array.isArray(data.files) ? data.files : [];
+    devRepoFileList = Array.isArray(data.files) ? data.files : new Array();
     renderDevRepoFileChips();
     if (countBadge && devSelectedFileKeys.size === 0) {
       countBadge.textContent = `未指定（全${devRepoFileList.length}ファイル対象）`;
@@ -349,7 +389,7 @@ function mergeIntoDevCache(files) {
 }
 
 function clearDevRepoCache() {
-  devCachedFiles = [];
+  devCachedFiles = new Array();
   devCacheLoadedAt = 0;
   renderDevRepoFileChips();
   const statusEl = document.getElementById('dev-status-box');
@@ -379,10 +419,10 @@ async function preloadDevRepoCache() {
       if (statusEl) statusEl.textContent = loadingText;
       const data = await fetchDevAgentWithRetry({
         action: 'fetch_cache',
-        targetFiles: [],
+        targetFiles: new Array(),
         userId: currentUid
       }, statusEl, loadingText);
-      const loaded = Array.isArray(data.files) ? data.files : [];
+      const loaded = Array.isArray(data.files) ? data.files : new Array();
       if (loaded.length > 0) mergeIntoDevCache(loaded);
       if (statusEl) {
         statusEl.textContent = `✅ ${loaded.length}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
@@ -468,32 +508,38 @@ function openDevConsoleModal() {
           </label>
         </div>
 
-        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 モデル:</label>
-            <select id="dev-model-select" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
-              <option value="">自動（優先順4段階）</option>
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
-              <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash (3rd)</option>
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (4th)</option>
-            </select>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 モデル:</label>
+              <select id="dev-model-select" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
+                <option value="">自動（優先順5段階）</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
+                <option value="gemini-3.6-flash">gemini-3.6-flash (3rd)</option>
+                <option value="gemini-3-flash">gemini-3-flash (4th)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (5th)</option>
+              </select>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <label for="dev-thinking-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">思考:</label>
+              <select id="dev-thinking-select" style="padding:4px 5px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:10.5px;">
+                <option value="medium" selected>medium (高速・推奨)</option>
+                <option value="high">high (精密・低速)</option>
+                <option value="low">low (最速)</option>
+              </select>
+            </div>
           </div>
-          <div style="display:flex;align-items:center;gap:4px;">
-            <label for="dev-thinking-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">思考:</label>
-            <select id="dev-thinking-select" style="padding:4px 5px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:10.5px;">
-              <option value="medium" selected>medium (高速・推奨)</option>
-              <option value="high">high (精密・低速)</option>
-              <option value="low">low (最速)</option>
-            </select>
-          </div>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#cbd5e1;cursor:pointer;">
+            <input type="checkbox" id="dev-use-search" style="accent-color:#38bdf8;">
+            <span>🔍 Google検索を併用する（Tier 1有料枠向け・初期OFF）</span>
+          </label>
         </div>
-
         <div id="dev-chat-log" style="background:#020617;border:1px solid #334155;border-radius:10px;padding:10px;max-height:200px;min-height:85px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;font-size:11.5px;line-height:1.45;">
           <div style="color:#64748b;font-style:italic;text-align:center;">💡 対象ファイルをタップで絞ると503/429エラーを防いで高速生成できます。</div>
         </div>
 
-        <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;background:#1e293b;padding:6px;border-radius:8px;border:1px solid #334155;"></div>
+        <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;padding:4px;"></div>
 
         <div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -504,13 +550,13 @@ function openDevConsoleModal() {
           <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;line-height:1.4;"></textarea>
         </div>
 
+        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;min-height:16px;white-space:pre-line;"></div>
+
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
           <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">差分パッチを一括生成</button>
         </div>
         <button id="dev-resume-btn" onclick="runDevResume()" style="display:none;width:100%;padding:8px;border-radius:8px;border:1px solid #f59e0b;background:#78350f;color:#fef3c7;font-size:11.5px;font-weight:bold;cursor:pointer;">▶ 続きから再開（全コンテキストを引き継いで生成）</button>
-
-        <div id="dev-status-box" style="font-size:11px;color:#fbbf24;white-space:pre-wrap;line-height:1.45;"></div>
 
         <div id="dev-preview-area" style="display:none;border-top:1px solid #334155;padding-top:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
@@ -524,21 +570,34 @@ function openDevConsoleModal() {
           
           <div id="dev-iframe-container" style="display:none;margin-bottom:10px;text-align:center;">
             <div style="font-size:11px;color:#94a3b8;margin-bottom:4px;">📱 スマホ画面プレビュー枠（375px × 600px相当）</div>
-            <div style="width:375px;height:600px;max-width:100%;margin:0 auto;border:2px solid #475569;border-radius:16px;overflow:hidden;background:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.5);">
-              <iframe id="dev-preview-iframe" sandbox="allow-scripts allow-same-origin" style="width:100%;height:100%;border:none;background:#ffffff;"></iframe>
-            </div>
+            <div id="dev-iframe-wrapper" style="width:375px;height:600px;max-width:100%;margin:0 auto;border:2px solid #475569;border-radius:16px;overflow:hidden;background:#ffffff;box-shadow:0 4px 14px rgba(0,0,0,0.5);"></div>
           </div>
 
-          <button id="dev-commit-btn" onclick="runDevBatchCommit()" style="width:100%;padding:10px;border-radius:8px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:bold;cursor:pointer;">🚀 修正ファイルをGitHubへ一括保存する</button>
+          <div style="display:flex;gap:6px;align-items:stretch;">
+            <button id="dev-commit-btn" onclick="runDevBatchCommit()" style="flex:1;padding:10px;border-radius:8px;border:none;background:#16a34a;color:#fff;font-size:12.5px;font-weight:bold;cursor:pointer;">🚀 修正ファイルをGitHubへ一括保存する</button>
+            <button id="dev-revert-btn" onclick="runDevRevertCommit()" style="display:none;padding:10px;border-radius:8px;border:1px solid #f87171;background:#991b1b;color:#fef2f2;font-size:11.5px;font-weight:bold;cursor:pointer;white-space:nowrap;">↩ 直前の保存を元に戻す</button>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(modal);
+    const wrap = document.getElementById('dev-iframe-wrapper');
+    if (wrap && !document.getElementById('dev-preview-iframe')) {
+      const ifr = document.createElement('iframe');
+      ifr.id = 'dev-preview-iframe';
+      ifr.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      ifr.style.cssText = 'width:100%;height:100%;border:none;background:#ffffff;';
+      wrap.appendChild(ifr);
+    }
   }
   modal.style.display = 'flex';
   renderDevChatLog();
   loadDevRepoFileList(false);
   updateDevCacheBadge();
+  const revertBtn = document.getElementById('dev-revert-btn');
+  if (revertBtn) {
+    revertBtn.style.display = (Array.isArray(devLastCommitHistory) && devLastCommitHistory.length > 0) ? 'block' : 'none';
+  }
 }
 
 function closeDevConsoleModal() {
@@ -546,7 +605,7 @@ function closeDevConsoleModal() {
   if (modal) modal.style.display = 'none';
 }
 async function handleDevFileSelect(event) {
-  const files = Array.from(event.target.files || []);
+  const files = Array.from(event.target.files || new Array());
   for (const file of files) {
     if (file.type.startsWith('image/')) {
       const resized = await resizeImageFile(file, 1024);
@@ -634,10 +693,9 @@ function removeDevAttachment(idx) {
   devAttachments.splice(idx, 1);
   renderDevAttachments();
 }
-
 function formatChatMessageHtml(text, msgIdx) {
   let codeCounter = 0;
-  const parts = String(text || '').split(/(```[\s\S]*?```)/g);
+  const parts = String(text || '').split(/(```[\s\(\S\)]*?```)/g);
   return parts.map(part => {
     if (part.startsWith('```') && part.endsWith('```')) {
       const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]*\r?\n/, '');
@@ -684,6 +742,7 @@ function renderDevChatLog() {
   }).join('');
   logEl.scrollTop = logEl.scrollHeight;
 }
+
 async function runDevResume() {
   if (!devLastRunState) return alert('再開可能なタスクがありません。');
   const resumeBtn = document.getElementById('dev-resume-btn');
@@ -712,8 +771,9 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
   const targetFiles = isResume && resumeState?.targetFiles ? resumeState.targetFiles : Array.from(devSelectedFileKeys);
   const selectedModel = isResume && resumeState?.selectedModel !== undefined ? resumeState.selectedModel : (document.getElementById('dev-model-select')?.value || '');
   const thinkingLevel = isResume && resumeState?.thinkingLevel ? resumeState.thinkingLevel : (document.getElementById('dev-thinking-select')?.value || 'medium');
+  const useSearch = isResume && resumeState?.useSearch !== undefined ? resumeState.useSearch : Boolean(document.getElementById('dev-use-search')?.checked);
 
-  let cachedPayloadFiles = [];
+  let cachedPayloadFiles = new Array();
   if (devCachedFiles.length > 0) {
     if (targetFiles.length > 0) {
       const selSet = new Set(targetFiles);
@@ -732,8 +792,9 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
 
   const scopeTag = targetFiles.length > 0 ? `\n[対象指定: ${targetFiles.map(k => k.split(':').pop()).join(', ')}]` : '';
   const modelTag = selectedModel ? `\n[モデル指定: ${selectedModel}]` : '';
+  const searchTag = useSearch ? '\n[Google検索: ON]' : '';
   const resumeTag = isResume ? '\n[▶ 続きから再開実行]' : '';
-  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + modelTag + resumeTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
+  const userDisplay = (instruction || '（添付ファイル送信）') + scopeTag + modelTag + searchTag + resumeTag + (devAttachments.length > 0 ? `\n[添付: ${devAttachments.map(a => a.name).join(', ')}]` : '');
   if (!isResume) {
     devChatHistory.push({ role: 'user', text: userDisplay });
     renderDevChatLog();
@@ -750,7 +811,6 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
     ? (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}${resumeHint}...` : `全リポジトリを参照して回答を作成中${cacheHint}${resumeHint}...`)
     : (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}${resumeHint}...` : `全リポジトリを解析して差分パッチを生成中${cacheHint}${resumeHint}...`);
   statusEl.textContent = loadingBaseText;
-
   if (!isConsult && !isResume) {
     previewArea.style.display = 'none';
     const iframeContainer = document.getElementById('dev-iframe-container');
@@ -776,6 +836,8 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       targetFiles,
       selectedModel,
       thinkingLevel,
+      useSearch,
+      asyncJob: true,
       cachedFiles: usingCache ? cachedPayloadFiles : undefined,
       chatHistory: devChatHistory.slice(-6),
       images,
@@ -784,7 +846,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       userId: currentUid
     }, statusEl);
 
-    devAttachments = [];
+    devAttachments = new Array();
     renderDevAttachments();
 
     if (Array.isArray(data.fetchedFiles) && data.fetchedFiles.length > 0) {
@@ -801,7 +863,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
         if (devRepoFileList.length === 0) {
           await loadDevRepoFileList(false);
         }
-        const resolvedKeys = [];
+        const resolvedKeys = new Array();
         data.suggestedFiles.forEach(sf => {
           const s = String(sf || '').trim();
           if (!s) return;
@@ -817,7 +879,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       }
       statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`;
     } else {
-      const newFiles = data.files || [];
+      const newFiles = data.files || new Array();
       if (isResume && Array.isArray(resumeState?.existingBatchFiles) && resumeState.existingBatchFiles.length > 0) {
         const mergedMap = new Map();
         resumeState.existingBatchFiles.forEach(f => mergedMap.set((f.repo ? f.repo + ':' : '') + f.path, f));
@@ -862,6 +924,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       targetFiles,
       selectedModel,
       thinkingLevel,
+      useSearch,
       images,
       attachments,
       existingBatchFiles: [...devBatchFiles]
@@ -1036,6 +1099,12 @@ async function runDevBatchCommit() {
       updateDevCacheBadge();
     }
 
+    devLastCommitHistory = Array.isArray(data.commitHistory) ? data.commitHistory : new Array();
+    const revertBtn = document.getElementById('dev-revert-btn');
+    if (revertBtn) {
+      revertBtn.style.display = devLastCommitHistory.length > 0 ? 'block' : 'none';
+    }
+
     statusEl.textContent = '🎉 ' + data.message;
     alert(data.message);
   } catch (e) {
@@ -1043,6 +1112,47 @@ async function runDevBatchCommit() {
   } finally {
     commitBtn.disabled = false;
     commitBtn.textContent = '🚀 修正ファイルをGitHubへ一括保存する';
+  }
+}
+
+async function runDevRevertCommit() {
+  if (!isDevAdminUser()) return alert('管理者権限がありません。');
+  if (!Array.isArray(devLastCommitHistory) || devLastCommitHistory.length === 0) {
+    return alert('元に戻せる直前の保存履歴がありません。');
+  }
+
+  if (!confirm('直前にGitHubへ保存したコミットを取り消し、保存前の状態へ元に戻しますか？')) return;
+
+  const statusEl = document.getElementById('dev-status-box');
+  const revertBtn = document.getElementById('dev-revert-btn');
+  if (revertBtn) {
+    revertBtn.disabled = true;
+    revertBtn.textContent = '⏳ 元に戻しています...';
+  }
+
+  try {
+    const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
+    const data = await fetchDevAgentWithRetry({
+      action: 'revert_commit',
+      revertTargets: devLastCommitHistory,
+      userId: currentUid
+    }, statusEl, '⏳ 直前の保存を元に戻しています...');
+
+    devLastCommitHistory = new Array();
+    devCachedFiles = new Array();
+    devCacheLoadedAt = 0;
+    updateDevCacheBadge();
+    if (revertBtn) revertBtn.style.display = 'none';
+
+    statusEl.textContent = '↩ ' + (data.message || '直前の保存を元に戻しました。');
+    alert(data.message || '直前の保存を元に戻しました。');
+  } catch (e) {
+    statusEl.textContent = '❌ ロールバックエラー: ' + e.message;
+  } finally {
+    if (revertBtn) {
+      revertBtn.disabled = false;
+      revertBtn.textContent = '↩ 直前の保存を元に戻す';
+    }
   }
 }
 
