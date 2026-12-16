@@ -1,4 +1,4 @@
-// ゲーム内AI開発コンソール API（シンプル一括JSON応答・安定版）
+// ゲーム内AI開発コンソール API（非同期KVジョブ＋一括JSON応答・安定版）
 const ADMIN_USER_IDS = ['H-ORM8PM4M'];
 
 export async function onRequestPost(context) {
@@ -22,12 +22,28 @@ export async function onRequestPost(context) {
       userId,
       user_id,
       resumeContext,
-      useSearch
+      useSearch,
+      asyncJob,
+      jobId,
+      revertTargets
     } = body;
 
     const reqUserId = String(userId || user_id || '').trim();
     if (!ADMIN_USER_IDS.includes(reqUserId)) {
       return jsonRes({ error: 'アクセスが拒否されました（管理者権限が必要です）' }, 403);
+    }
+
+    // 非同期KVジョブの結果確認（ポーリング用）
+    if (action === 'check_job') {
+      if (!env.USER_DATA) {
+        return jsonRes({ error: 'Cloudflareに USER_DATA (KV) がバインドされていません' }, 500);
+      }
+      const key = `dev_job:${reqUserId}:${String(jobId || '').trim()}`;
+      const raw = await env.USER_DATA.get(key);
+      if (!raw) {
+        return jsonRes({ error: '指定されたジョブが見つからないか期限切れです' }, 404);
+      }
+      return jsonRes(JSON.parse(raw), 200);
     }
 
     if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) {
@@ -155,40 +171,58 @@ export async function onRequestPost(context) {
       }
       return jsonRes({ ok: true, files: loaded.files });
     }
-
     if (action === 'generate_batch' || action === 'chat') {
       if (!env.GEMINI_API_KEY) return jsonRes({ error: 'GEMINI_API_KEY が未設定です' }, 500);
 
-      const selectedList = Array.isArray(targetFiles) && targetFiles.length > 0
-        ? targetFiles.map(s => String(s || '').trim()).filter(Boolean)
-        : [];
-      const selectedSet = selectedList.length > 0 ? new Set(selectedList) : null;
+      const executeAiTask = async (progressCallback) => {
+        const sendInner = (data, status = 200) => ({ data, status });
 
-      const validFiles = [];
-      const fetchedFiles = [];
-      const seenKeys = new Set();
+        const selectedList = Array.isArray(targetFiles) && targetFiles.length > 0
+          ? targetFiles.map(s => String(s || '').trim()).filter(Boolean)
+          : [];
+        const selectedSet = selectedList.length > 0 ? new Set(selectedList) : null;
 
-      if (Array.isArray(cachedFiles) && cachedFiles.length > 0) {
-        for (const cf of cachedFiles) {
-          if (!cf || typeof cf.path !== 'string' || typeof cf.content !== 'string') continue;
-          const repo = cleanRepo(cf.repo) || mainRepo;
-          const fullKey = repo + ':' + cf.path;
-          if (selectedSet && !selectedSet.has(fullKey) && !selectedSet.has(cf.path)) continue;
-          if (!seenKeys.has(fullKey)) {
-            seenKeys.add(fullKey);
-            validFiles.push({ repo, path: cf.path, content: cf.content });
+        const validFiles = [];
+        const fetchedFiles = [];
+        const seenKeys = new Set();
+
+        if (Array.isArray(cachedFiles) && cachedFiles.length > 0) {
+          for (const cf of cachedFiles) {
+            if (!cf || typeof cf.path !== 'string' || typeof cf.content !== 'string') continue;
+            const repo = cleanRepo(cf.repo) || mainRepo;
+            const fullKey = repo + ':' + cf.path;
+            if (selectedSet && !selectedSet.has(fullKey) && !selectedSet.has(cf.path)) continue;
+            if (!seenKeys.has(fullKey)) {
+              seenKeys.add(fullKey);
+              validFiles.push({ repo, path: cf.path, content: cf.content });
+            }
           }
         }
-      }
 
-      if (selectedSet) {
-        const missingTargets = selectedList.filter(key => {
-          return !validFiles.some(f => (f.repo + ':' + f.path) === key || f.path === key);
-        });
-        if (missingTargets.length > 0) {
-          const loaded = await loadFilesFromGitHub(missingTargets);
+        if (selectedSet) {
+          const missingTargets = selectedList.filter(key => {
+            return !validFiles.some(f => (f.repo + ':' + f.path) === key || f.path === key);
+          });
+          if (missingTargets.length > 0) {
+            if (progressCallback) await progressCallback('GitHubから不足ファイルを取得中...');
+            const loaded = await loadFilesFromGitHub(missingTargets);
+            if (loaded.error) {
+              return sendInner({ error: loaded.error }, loaded.status);
+            }
+            for (const f of loaded.files) {
+              const fullKey = f.repo + ':' + f.path;
+              if (!seenKeys.has(fullKey)) {
+                seenKeys.add(fullKey);
+                validFiles.push(f);
+                fetchedFiles.push(f);
+              }
+            }
+          }
+        } else if (validFiles.length === 0) {
+          if (progressCallback) await progressCallback('全リポジトリのファイルを取得中...');
+          const loaded = await loadFilesFromGitHub(null);
           if (loaded.error) {
-            return jsonRes({ error: loaded.error }, loaded.status);
+            return sendInner({ error: loaded.error }, loaded.status);
           }
           for (const f of loaded.files) {
             const fullKey = f.repo + ':' + f.path;
@@ -199,267 +233,302 @@ export async function onRequestPost(context) {
             }
           }
         }
-      } else if (validFiles.length === 0) {
-        const loaded = await loadFilesFromGitHub(null);
-        if (loaded.error) {
-          return jsonRes({ error: loaded.error }, loaded.status);
+
+        if (validFiles.length === 0) {
+          return sendInner({ error: '指定されたファイルが見つかりませんでした。ファイル選択を確認してください。' }, 400);
         }
-        for (const f of loaded.files) {
-          const fullKey = f.repo + ':' + f.path;
-          if (!seenKeys.has(fullKey)) {
-            seenKeys.add(fullKey);
-            validFiles.push(f);
-            fetchedFiles.push(f);
-          }
-        }
-      }
 
-      if (validFiles.length === 0) {
-        return jsonRes({ error: '指定されたファイルが見つかりませんでした。ファイル選択を確認してください。' }, 400);
-      }
+        const repoSummary = allRepos.map(r => (r === mainRepo ? `${r} (メイン)` : `${r} (外部/サーバー)`)).join(', ');
+        const contextText = validFiles
+          .map(f => `=== REPO: ${f.repo} | FILE: ${f.path} ===\n${f.content}`)
+          .join('\n\n');
 
-      const repoSummary = allRepos.map(r => (r === mainRepo ? `${r} (メイン)` : `${r} (外部/サーバー)`)).join(', ');
-      const contextText = validFiles
-        .map(f => `=== REPO: ${f.repo} | FILE: ${f.path} ===\n${f.content}`)
-        .join('\n\n');
+        const attachText = Array.isArray(attachments) && attachments.length > 0
+          ? '\n\n【添付テキスト資料】\n' + attachments.map(a => `--- ${a.name} ---\n${String(a.content || '').slice(0, 15000)}`).join('\n\n')
+          : '';
 
-      const attachText = Array.isArray(attachments) && attachments.length > 0
-        ? '\n\n【添付テキスト資料】\n' + attachments.map(a => `--- ${a.name} ---\n${String(a.content || '').slice(0, 15000)}`).join('\n\n')
-        : '';
+        const historyText = Array.isArray(chatHistory) && chatHistory.length > 0
+          ? '\n\n【直近の会話履歴】\n' + chatHistory.slice(-6).map(m => `${m.role === 'user' ? 'ユーザー' : 'AI'}: ${String(m.text || '').slice(0, 1500)}`).join('\n')
+          : '';
 
-      const historyText = Array.isArray(chatHistory) && chatHistory.length > 0
-        ? '\n\n【直近の会話履歴】\n' + chatHistory.slice(-6).map(m => `${m.role === 'user' ? 'ユーザー' : 'AI'}: ${String(m.text || '').slice(0, 1500)}`).join('\n')
-        : '';
+        const isConsult = action === 'chat' || mode === 'consult';
+        const sysPrompt = isConsult
+          ? [
+              'あなたはWebゲーム開発のシニアエンジニア兼設計パートナーです。',
+              `対象リポジトリ: ${repoSummary}`,
+              `現在読み込まれているファイル数: ${validFiles.length}件`,
+              '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
+              'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。',
+              '次の差分パッチ生成で修正・確認対象とすべきファイルがある場合は、回答の最後に必ず以下の形式で1行1ファイル（REPO名:ファイルパス）列挙してください（該当なしなら省略可）。',
+              '<<<SUGGESTED_FILES>>>',
+              mainRepo + ':index.html',
+              '<<<END_SUGGESTED_FILES>>>'
+            ].join('\n')
+          : [
+              'あなたはWebゲーム開発のシニアエンジニアです。',
+              `対象リポジトリ: ${repoSummary}`,
+              `現在読み込まれているファイル数: ${validFiles.length}件`,
+              '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
+              '【重要ルール】',
+              '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みや検索結果の解説文は絶対に使わないこと）。',
+              '2. 1回の応答につき、同じファイル（同じREPOとPATH）に対する <<<FILE>>> ブロックは必ず1つだけに厳守すること。同一ファイルに複数箇所の修正が必要な場合は、1つの <<<FILE>>> ブロック内に複数の <<<PATCH>>> を順番に並べるか、1つの <<<PATCH>>> にまとめて出力し、同じファイルを2回出力しないこと。',
+              '3. 既存機能やセーブデータ互換性は絶対に壊さないこと。既存変数（var/let/const）の二重宣言や括弧の閉じ忘れなどの構文エラーを絶対に出さないこと。',
+              '4. <<<SEARCH>>> ブロックには、対象ファイル内に現在存在する行を前後2〜3行含めて1文字も違わず正確にコピーすること。',
+              '5. <<<REPLACE>>> ブロックには、置換後の新しいコードのみを記述すること。',
+              '6. <<<REASON>>> ブロックには、変更理由を1行の日本語で記述すること（<<<REASON>>> 閉じタグは書かず、次の <<<PATCH>>> または <<<END_FILE>>> で区切ること）。',
+              '',
+              '【出力フォーマット】',
+              '<<<SUMMARY>>>',
+              '変更内容の全体要約',
+              '<<<FILE>>>',
+              'REPO: 対象リポジトリ名（例: ' + mainRepo + '）',
+              'PATH: 対象ファイルパス（例: index.html）',
+              '<<<PATCH>>>',
+              '<<<SEARCH>>>',
+              '元のコード（完全一致）',
+              '<<<REPLACE>>>',
+              '書き換え後のコード',
+              '<<<REASON>>>',
+              'この箇所の変更理由（1行）',
+              '<<<END_FILE>>>'
+            ].join('\n');
 
-      const isConsult = action === 'chat' || mode === 'consult';
+        const resumeNoteText = (resumeContext && Array.isArray(resumeContext.alreadyGenerated) && resumeContext.alreadyGenerated.length > 0)
+          ? '\n\n【続きから再開：すでに生成済みのファイル】\n' + resumeContext.alreadyGenerated.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記以外の未生成ファイル、または未完了の修正箇所を優先して生成してください。'
+          : '';
 
-      const sysPrompt = isConsult
-        ? [
-            'あなたはWebゲーム開発のシニアエンジニア兼設計パートナーです。',
-            `対象リポジトリ: ${repoSummary}`,
-            `現在読み込まれているファイル数: ${validFiles.length}件`,
-            '提供されたソースコードと添付資料（画像・テキスト）を正確に読み解き、日本語でわかりやすく回答・提案してください。',
-            'コード例を示す場合はMarkdownのコードブロック（```js など）を使ってください。',
-            '次の差分パッチ生成で修正・確認対象とすべきファイルがある場合は、回答の最後に必ず以下の形式で1行1ファイル（REPO名:ファイルパス）列挙してください（該当なしなら省略可）。',
-            '<<<SUGGESTED_FILES>>>',
-            mainRepo + ':index.html',
-            '<<<END_SUGGESTED_FILES>>>'
-          ].join('\n')
-        : [
-            'あなたはWebゲーム開発のシニアエンジニアです。',
-            `対象リポジトリ: ${repoSummary}`,
-            `現在読み込まれているファイル数: ${validFiles.length}件`,
-            '全リポジトリのコードと添付資料を把握した上で、ユーザーの要望を実現するための差分パッチを生成してください。',
-            '【重要ルール】',
-            '1. 出力は必ず下記の厳密なブロック形式のみを使用すること（Markdownの ``` 囲みや検索結果の解説文は絶対に使わないこと）。',
-            '2. 1回の応答につき、同じファイル（同じREPOとPATH）に対する <<<FILE>>> ブロックは必ず1つだけに厳守すること。同一ファイルに複数箇所の修正が必要な場合は、1つの <<<FILE>>> ブロック内に複数の <<<PATCH>>> を順番に並べるか、1つの <<<PATCH>>> にまとめて出力し、同じファイルを2回出力しないこと。',
-            '3. 既存機能やセーブデータ互換性は絶対に壊さないこと。既存変数（var/let/const）の二重宣言や括弧の閉じ忘れなどの構文エラーを絶対に出さないこと。',
-            '4. <<<SEARCH>>> ブロックには、対象ファイル内に現在存在する行を前後2〜3行含めて1文字も違わず正確にコピーすること。',
-            '5. <<<REPLACE>>> ブロックには、置換後の新しいコードのみを記述すること。',
-            '6. <<<REASON>>> ブロックには、変更理由を1行の日本語で記述すること（<<<REASON>>> 閉じタグは書かず、次の <<<PATCH>>> または <<<END_FILE>>> で区切ること）。',
-            '',
-            '【出力フォーマット】',
-            '<<<SUMMARY>>>',
-            '変更内容の全体要約',
-            '<<<FILE>>>',
-            'REPO: 対象リポジトリ名（例: ' + mainRepo + '）',
-            'PATH: 対象ファイルパス（例: index.html）',
-            '<<<PATCH>>>',
-            '<<<SEARCH>>>',
-            '元のコード（完全一致）',
-            '<<<REPLACE>>>',
-            '書き換え後のコード',
-            '<<<REASON>>>',
-            'この箇所の変更理由（1行）',
-            '<<<END_FILE>>>'
-          ].join('\n');
+        const parts = [
+          { text: `${sysPrompt}\n\n【対象ソースコード】\n${contextText}${attachText}${historyText}${resumeNoteText}\n\n【ユーザーの指示・質問】\n${instruction}` }
+        ];
 
-      const resumeNoteText = (resumeContext && Array.isArray(resumeContext.alreadyGenerated) && resumeContext.alreadyGenerated.length > 0)
-        ? '\n\n【続きから再開：すでに生成済みのファイル】\n' + resumeContext.alreadyGenerated.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記以外の未生成ファイル、または未完了の修正箇所を優先して生成してください。'
-        : '';
-
-      const parts = [
-        { text: `${sysPrompt}\n\n【対象ソースコード】\n${contextText}${attachText}${historyText}${resumeNoteText}\n\n【ユーザーの指示・質問】\n${instruction}` }
-      ];
-
-      if (Array.isArray(images)) {
-        images.slice(0, 3).forEach(img => {
-          if (img && img.data && img.mimeType) {
-            parts.push({
-              inlineData: {
-                mimeType: img.mimeType,
-                data: img.data
-              }
-            });
-          }
-        });
-      }
-
-      const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
-      const apiKey = env.GEMINI_API_KEY.trim();
-
-      const defaultModels = [
-        'gemini-4-hydrogen',
-        'gemini-3.8-flash',
-        'gemini-3.6-flash',
-        'gemini-3-flash',
-        'gemini-3.5-flash-lite'
-      ];
-      const reqModel = String(selectedModel || '').trim();
-      const isValidReqModel = reqModel && (defaultModels.includes(reqModel) || reqModel === 'gemini-3.5-flash');
-      const modelCandidates = isValidReqModel ? [reqModel] : defaultModels;
-      const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
-        ? String(thinkingLevel).toLowerCase()
-        : 'medium';
-
-      let aiText = '';
-      let usedModel = '';
-      const attemptErrors = [];
-
-      for (let i = 0; i < modelCandidates.length; i++) {
-        const targetModel = modelCandidates[i];
-        const maxTransientRetries = 2;
-
-        for (let attempt = 0; attempt <= maxTransientRetries; attempt++) {
-          const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          let geminiRes;
-          try {
-            geminiRes = await fetch(geminiUrl, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts }],
-                ...(useSearch === true ? { tools: [{ googleSearch: {} }] } : {}),
-                generationConfig: {
-                  maxOutputTokens: 32768,
-                  temperature: isConsult ? 0.35 : 0.1,
-                  thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+        if (Array.isArray(images)) {
+          images.slice(0, 3).forEach(img => {
+            if (img && img.data && img.mimeType) {
+              parts.push({
+                inlineData: {
+                  mimeType: img.mimeType,
+                  data: img.data
                 }
-              })
-            });
-          } catch (err) {
-            attemptErrors.push(`${targetModel}:通信エラー`);
-            break;
-          }
+              });
+            }
+          });
+        }
 
-          if (geminiRes.status === 503) {
-            if (attempt < maxTransientRetries) {
-              const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 800);
-              await new Promise(r => setTimeout(r, waitMs));
-              continue;
+        const geminiOrigin = ['https://', 'generativelanguage.', 'googleapis.com'].join('');
+        const apiKey = env.GEMINI_API_KEY.trim();
+
+        const defaultModels = [
+          'gemini-4-hydrogen',
+          'gemini-3.8-flash',
+          'gemini-3.6-flash',
+          'gemini-3-flash',
+          'gemini-3.5-flash-lite'
+        ];
+        const reqModel = String(selectedModel || '').trim();
+        const isValidReqModel = reqModel && (defaultModels.includes(reqModel) || reqModel === 'gemini-3.5-flash');
+        const modelCandidates = isValidReqModel ? [reqModel] : defaultModels;
+        const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
+          ? String(thinkingLevel).toLowerCase()
+          : 'medium';
+
+        let aiText = '';
+        let usedModel = '';
+        const attemptErrors = [];
+
+        for (let i = 0; i < modelCandidates.length; i++) {
+          const targetModel = modelCandidates[i];
+          const maxTransientRetries = 2;
+
+          for (let attempt = 0; attempt <= maxTransientRetries; attempt++) {
+            if (progressCallback) {
+              await progressCallback(`🤖 ${targetModel} で生成中...`);
+            }
+            const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            let geminiRes;
+            try {
+              geminiRes = await fetch(geminiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts }],
+                  ...(useSearch === true ? { tools: [{ googleSearch: {} }] } : {}),
+                  generationConfig: {
+                    maxOutputTokens: 32768,
+                    temperature: isConsult ? 0.35 : 0.1,
+                    thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+                  }
+                })
+              });
+            } catch (err) {
+              attemptErrors.push(`${targetModel}:通信エラー`);
+              break;
+            }
+
+            if (geminiRes.status === 503) {
+              if (attempt < maxTransientRetries) {
+                const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 800);
+                await new Promise(r => setTimeout(r, waitMs));
+                continue;
+              } else {
+                attemptErrors.push(`${targetModel}:HTTP 503`);
+                break;
+              }
+            }
+
+            if (geminiRes.status === 429) {
+              attemptErrors.push(`${targetModel}:HTTP 429`);
+              break;
+            }
+
+            if (!geminiRes.ok) {
+              attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+              break;
+            }
+
+            const geminiData = await geminiRes.json();
+            const cand0 = Array.isArray(geminiData.candidates) ? geminiData.candidates.at(0) : null;
+            const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
+            const collectedText = partList
+              .filter(p => p && !p.thought && typeof p.text === 'string')
+              .map(p => p.text)
+              .join('');
+
+            if (collectedText) {
+              aiText = collectedText;
+              usedModel = isValidReqModel
+                ? `${targetModel} (指定モデルで成功)`
+                : `${targetModel} (${i + 1}番目で成功)`;
+              break;
             } else {
-              attemptErrors.push(`${targetModel}:HTTP 503`);
+              attemptErrors.push(`${targetModel}:空応答`);
               break;
             }
           }
 
-          if (geminiRes.status === 429) {
-            attemptErrors.push(`${targetModel}:HTTP 429`);
-            break;
+          if (aiText) break;
+        }
+        if (!aiText) {
+          const has429 = attemptErrors.some(e => e.includes('429'));
+          const errMsg = isValidReqModel
+            ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順）に戻すか、別のモデルをお試しください。`
+            : `全モデルにリクエストしましたが、現在制限または混雑により失敗しました（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
+          return sendInner({ error: errMsg }, has429 ? 429 : 503);
+        }
+
+        if (isConsult) {
+          const { cleanReply, suggestedFiles } = extractConsultSuggestions(aiText, validFiles);
+          return sendInner({
+            ok: true,
+            reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
+            suggestedFiles,
+            scannedCount: validFiles.length,
+            usedModel,
+            fetchedFiles
+          }, 200);
+        }
+
+        const parsed = parsePatchResponse(aiText, mainRepo);
+        const updatedFiles = new Array();
+        const skippedFiles = new Array();
+
+        for (const fileEdit of parsed.files) {
+          const targetRepo = fileEdit.repo || mainRepo;
+          const orig = validFiles.find(f => f.repo === targetRepo && f.path === fileEdit.path)
+            || validFiles.find(f => f.path === fileEdit.path);
+
+          if (!orig) {
+            skippedFiles.push(`${targetRepo}/${fileEdit.path} (対象ファイル未検出)`);
+            continue;
           }
 
-          if (!geminiRes.ok) {
-            attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
-            break;
+          let newContent = orig.content;
+          let appliedCount = 0;
+
+          for (const patch of fileEdit.patches) {
+            const result = applyFuzzyPatch(newContent, patch.search, patch.replace);
+            if (result.ok) {
+              newContent = result.content;
+              appliedCount++;
+            }
           }
 
-          const geminiData = await geminiRes.json();
-          const cand0 = Array.isArray(geminiData.candidates) ? geminiData.candidates.at(0) : null;
-          const partList = (cand0 && cand0.content && Array.isArray(cand0.content.parts)) ? cand0.content.parts : [];
-          const collectedText = partList
-            .filter(p => p && !p.thought && typeof p.text === 'string')
-            .map(p => p.text)
-            .join('');
-
-          if (collectedText) {
-            aiText = collectedText;
-            usedModel = isValidReqModel
-              ? `${targetModel} (指定モデルで成功)`
-              : `${targetModel} (${i + 1}番目で成功)`;
-            break;
+          if (appliedCount > 0 && newContent !== orig.content) {
+            updatedFiles.push({
+              repo: orig.repo,
+              path: orig.path,
+              reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
+              code: newContent
+            });
           } else {
-            attemptErrors.push(`${targetModel}:空応答`);
-            break;
+            skippedFiles.push(`${orig.repo}/${orig.path}`);
           }
         }
 
-        if (aiText) break;
-      }
+        if (parsed.files.length > 0 && updatedFiles.length === 0) {
+          return sendInner({
+            error: `差分パッチの照合で弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
+          }, 422);
+        }
 
-      if (!aiText) {
-        const has429 = attemptErrors.some(e => e.includes('429'));
-        const errMsg = isValidReqModel
-          ? `指定モデルでの生成に失敗しました（${attemptErrors.join(', ')}）。自動（優先順）に戻すか、別のモデルをお試しください。`
-          : `全モデルにリクエストしましたが、現在制限または混雑により失敗しました（${attemptErrors.join(' → ')}）。少し待ってからもう一度お試しください。`;
-        return jsonRes({ error: errMsg }, has429 ? 429 : 503);
-      }
-
-      if (isConsult) {
-        const { cleanReply, suggestedFiles } = extractConsultSuggestions(aiText, validFiles);
-        return jsonRes({
+        const skipNote = skippedFiles.length > 0 ? `（※照合不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
+        return sendInner({
           ok: true,
-          reply: `${cleanReply}\n\n---\n🤖 使用モデル: ${usedModel}（参照: ${validFiles.length}ファイル）`,
-          suggestedFiles,
+          summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
+          files: updatedFiles,
           scannedCount: validFiles.length,
           usedModel,
           fetchedFiles
-        });
-      }
+        }, 200);
+      };
 
-      const parsed = parsePatchResponse(aiText, mainRepo);
-      const updatedFiles = [];
-      const skippedFiles = [];
+      // 非同期KVジョブモード（Cloudflare 100秒タイムアウト回避）
+      if (asyncJob === true && env.USER_DATA && typeof context.waitUntil === 'function') {
+        const newJobId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const kvKey = `dev_job:${reqUserId}:${newJobId}`;
+        await env.USER_DATA.put(kvKey, JSON.stringify({
+          ok: true,
+          status: 'running',
+          progress: 'ジョブを受け付けました。バックグラウンドでAI生成を開始しています...'
+        }), { expirationTtl: 3600 });
 
-      for (const fileEdit of parsed.files) {
-        const targetRepo = fileEdit.repo || mainRepo;
-        const orig = validFiles.find(f => f.repo === targetRepo && f.path === fileEdit.path)
-          || validFiles.find(f => f.path === fileEdit.path);
-
-        if (!orig) {
-          skippedFiles.push(`${targetRepo}/${fileEdit.path} (対象ファイル未検出)`);
-          continue;
-        }
-
-        let newContent = orig.content;
-        let appliedCount = 0;
-
-        for (const patch of fileEdit.patches) {
-          const result = applyFuzzyPatch(newContent, patch.search, patch.replace);
-          if (result.ok) {
-            newContent = result.content;
-            appliedCount++;
+        context.waitUntil((async () => {
+          try {
+            const res = await executeAiTask(async (msg) => {
+              await env.USER_DATA.put(kvKey, JSON.stringify({
+                ok: true,
+                status: 'running',
+                progress: msg
+              }), { expirationTtl: 3600 });
+            });
+            if (res.status === 200 && res.data && res.data.ok) {
+              await env.USER_DATA.put(kvKey, JSON.stringify({
+                ...res.data,
+                status: 'done'
+              }), { expirationTtl: 3600 });
+            } else {
+              await env.USER_DATA.put(kvKey, JSON.stringify({
+                ok: false,
+                status: 'error',
+                httpStatus: res.status || 500,
+                error: (res.data && res.data.error) || '生成に失敗しました'
+              }), { expirationTtl: 3600 });
+            }
+          } catch (bgErr) {
+            await env.USER_DATA.put(kvKey, JSON.stringify({
+              ok: false,
+              status: 'error',
+              httpStatus: 500,
+              error: 'バックグラウンド処理エラー: ' + (bgErr && bgErr.message ? bgErr.message : String(bgErr))
+            }), { expirationTtl: 3600 });
           }
-        }
+        })());
 
-        if (appliedCount > 0 && newContent !== orig.content) {
-          updatedFiles.push({
-            repo: orig.repo,
-            path: orig.path,
-            reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
-            code: newContent
-          });
-        } else {
-          skippedFiles.push(`${orig.repo}/${orig.path}`);
-        }
+        return jsonRes({ ok: true, asyncStarted: true, jobId: newJobId }, 202);
       }
 
-      if (parsed.files.length > 0 && updatedFiles.length === 0) {
-        return jsonRes({
-          error: `差分パッチの照合で弾かれたため反映を中止しました（対象: ${skippedFiles.join(', ')} 【使用モデル: ${usedModel}】）。もう一度生成するか、対象を絞って再試行してください。`
-        }, 422);
-      }
-
-      const skipNote = skippedFiles.length > 0 ? `（※照合不一致のためスキップ: ${skippedFiles.join(', ')}）` : '';
-      return jsonRes({
-        ok: true,
-        summary: `${parsed.summary}【使用モデル: ${usedModel}】${skipNote}`,
-        files: updatedFiles,
-        scannedCount: validFiles.length,
-        usedModel,
-        fetchedFiles
-      });
+      const syncOut = await executeAiTask(null);
+      return jsonRes(syncOut.data, syncOut.status);
     }
-
     if (action === 'commit_batch') {
       if (!Array.isArray(changes) || changes.length === 0) {
         return jsonRes({ error: '保存する変更ファイルがありません' }, 400);
@@ -468,11 +537,12 @@ export async function onRequestPost(context) {
       const byRepo = {};
       changes.forEach(c => {
         const r = cleanRepo(c.repo) || mainRepo;
-        if (!byRepo[r]) byRepo[r] = [];
+        if (!byRepo[r]) byRepo[r] = new Array();
         byRepo[r].push(c);
       });
 
-      const results = [];
+      const results = new Array();
+      const commitHistory = new Array();
 
       for (const [repo, repoChanges] of Object.entries(byRepo)) {
         const repoUrl = ghApi('/repos/' + repo);
@@ -493,7 +563,7 @@ export async function onRequestPost(context) {
         const commitData = await commitRes.json();
         const baseTreeSha = commitData.tree.sha;
 
-        const treeItems = [];
+        const treeItems = new Array();
         for (const item of repoChanges) {
           const blobRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/blobs'), {
             method: 'POST',
@@ -550,12 +620,52 @@ export async function onRequestPost(context) {
           return jsonRes({ error: repo + ' への反映失敗: HTTP ' + updateRefRes.status }, updateRefRes.status);
         }
 
+        commitHistory.push({
+          repo,
+          branch,
+          prevSha: latestCommitSha,
+          newSha: newCommitData.sha
+        });
         results.push(`${repo} (${repoChanges.length}ファイル)`);
       }
 
       return jsonRes({
         ok: true,
+        commitHistory,
         message: `✅ ${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`
+      });
+    }
+
+    if (action === 'revert_commit') {
+      if (!Array.isArray(revertTargets) || revertTargets.length === 0) {
+        return jsonRes({ error: '元に戻す対象コミット情報がありません' }, 400);
+      }
+
+      const revertedRepos = new Array();
+      for (const target of revertTargets) {
+        const repo = cleanRepo(target.repo);
+        const branch = String(target.branch || 'main').trim();
+        const prevSha = String(target.prevSha || '').trim();
+        if (!repo || !prevSha) continue;
+
+        const updateRefRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
+          method: 'PATCH',
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sha: prevSha,
+            force: true
+          })
+        });
+
+        if (!updateRefRes.ok) {
+          return jsonRes({ error: repo + ' の巻き戻しに失敗しました: HTTP ' + updateRefRes.status }, updateRefRes.status);
+        }
+        revertedRepos.push(repo);
+      }
+
+      return jsonRes({
+        ok: true,
+        message: `↩ ${revertedRepos.join(' / ')} を直前の保存前の状態へ元に戻しました！約30秒後に反映されます。`
       });
     }
 
@@ -584,10 +694,9 @@ async function fetchWithRetry(url, options, maxRetries = 2) {
   }
   return lastRes;
 }
-
 function parsePatchResponse(text, defaultRepo) {
   let cleanText = String(text || '').trim();
-  cleanText = cleanText.replace(/^```[a-zA-Z]*\r?\n/, '').replace(/\r?\n```$/, '').trim();
+  cleanText = cleanText.replace(/^```[a-zA-Z]*\(\r?\n/, '').replace(/\r\)?\n```$/, '').trim();
 
   let summary = '一括差分パッチを作成しました';
   const sumMatch = cleanText.match(/<<<SUMMARY>>>([\s\S]*?)(?=<<<FILE>>>|$)/);
@@ -607,8 +716,8 @@ function parsePatchResponse(text, defaultRepo) {
     const repo = repoMatch && repoMatch.at(1) ? repoMatch.at(1).trim() : defaultRepo;
     const path = pathMatch.at(1).trim();
 
-    const patches = [];
-    const reasons = [];
+    const patches = new Array();
+    const reasons = new Array();
     const patchBlocks = body.split('<<<PATCH>>>').slice(1);
 
     for (const pb of patchBlocks) {
@@ -694,14 +803,6 @@ function applyFuzzyPatch(source, search, replace) {
   return { ok: false, content: source };
 }
 
-function decodeBase64Utf8(b64) {
-  const clean = String(b64 || '').replace(/\s+/g, '');
-  const bin = atob(clean);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder('utf-8').decode(bytes);
-}
-
 function encodeBase64Utf8(str) {
   const bytes = new TextEncoder().encode(String(str || ''));
   let bin = '';
@@ -714,7 +815,7 @@ function encodeBase64Utf8(str) {
 
 function extractConsultSuggestions(aiText, validFiles) {
   let cleanReply = String(aiText || '').trim();
-  const rawSuggested = [];
+  const rawSuggested = new Array();
 
   const tagMatch = cleanReply.match(/<<<SUGGESTED_FILES>>>([\s\S]*?)(?:<<<END_SUGGESTED_FILES>>>|$)/);
   if (tagMatch) {
@@ -730,7 +831,7 @@ function extractConsultSuggestions(aiText, validFiles) {
   const findFileKey = (token) => {
     const t = String(token || '').trim();
     if (!t) return null;
-    const hit = (validFiles || []).find(f =>
+    const hit = (validFiles || new Array()).find(f =>
       (f.repo + ':' + f.path) === t ||
       (f.repo + '/' + f.path) === t ||
       f.path === t ||
@@ -751,7 +852,7 @@ function extractConsultSuggestions(aiText, validFiles) {
       const fileName = f.path.split('/').pop();
       const escPath = f.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const escName = fileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const pat = new RegExp(`(?:^|[^a-zA-Z0-9_./-])(?:${escPath}|${escName})(?=$|[^a-zA-Z0-9_.-])`);
+      const pat = new RegExp('(?:^|[^a-zA-Z0-9_./-])(?:' + escPath + '|' + escName + ')(?=$|[^a-zA-Z0-9_.-])');
       if (pat.test(cleanReply)) {
         resolvedSet.add(f.repo + ':' + f.path);
       }
