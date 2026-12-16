@@ -361,7 +361,6 @@ function buildSavePayload() {
 }
 
 function saveToLocalOnly(payload) {
-  if (isGameTabBlocked()) return;
   try {
     const data = payload || buildSavePayload();
     localStorage.setItem(getLocalSaveKey(), JSON.stringify(data));
@@ -696,28 +695,44 @@ async function loadFromCloudById() {
   }
 }
 
+function sendBeaconSave(payload) {
+  if (!userId) return;
+  try {
+    const data = payload || buildSavePayload();
+    const bodyStr = JSON.stringify({
+      user_id: userId,
+      user_name: data.userName,
+      max_stage: data.maxStage,
+      max_floor: data.maxFloor,
+      save_json: JSON.stringify(data)
+    });
+    if (navigator && typeof navigator.sendBeacon === 'function') {
+      const blob = new Blob([bodyStr], { type: 'application/json' });
+      navigator.sendBeacon('/api/save', blob);
+    }
+  } catch (e) {}
+}
+
 window.addEventListener('pagehide', () => {
+  saveToLocalOnly();
+  sendBeaconSave();
   if (!isGameTabBlocked()) {
-    saveToLocalOnly();
-    syncSaveToCloud(true);
     releaseTabLock();
   }
 });
 
 window.addEventListener('beforeunload', () => {
+  saveToLocalOnly();
+  sendBeaconSave();
   if (!isGameTabBlocked()) {
-    saveToLocalOnly();
-    syncSaveToCloud(true);
     releaseTabLock();
   }
 });
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    if (!isGameTabBlocked()) {
-      saveToLocalOnly();
-      syncSaveToCloud(true);
-    }
+    saveToLocalOnly();
+    sendBeaconSave();
   }
 });
 
