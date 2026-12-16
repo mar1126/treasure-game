@@ -361,7 +361,7 @@ function buildSavePayload() {
 }
 
 function saveToLocalOnly(payload) {
-  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
+  if (isGameTabBlocked()) return;
   try {
     const data = payload || buildSavePayload();
     localStorage.setItem(getLocalSaveKey(), JSON.stringify(data));
@@ -377,7 +377,7 @@ function setSaveBadgeStatus(text, isOk = true) {
 }
 
 async function syncSaveToCloud(force = false) {
-  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
+  if (isGameTabBlocked()) return;
   if (!userId) return;
   const now = Date.now();
   if (!force && now - lastCloudSaveAt < 2000) return;
@@ -409,7 +409,7 @@ async function syncSaveToCloud(force = false) {
 }
 
 function triggerAutoSave(immediateCloud = false) {
-  if (isGameTabBlocked() || (window.self === window.top && !hasTabLock)) return;
+  if (isGameTabBlocked()) return;
   saveToLocalOnly();
   if (immediateCloud) {
     if (autoSaveTimer) clearTimeout(autoSaveTimer);
@@ -657,8 +657,12 @@ async function initCloudLoad() {
     const row = await res.json();
     if (row && row.save_json) {
       const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
-      if (!localData || (Number(cloudData.savedAt) || 0) >= (Number(localData.savedAt) || 0)) {
+      const cloudTime = Number(cloudData.savedAt) || 0;
+      const localTime = Number(localData ? localData.savedAt : 0) || 0;
+      if (!localData || cloudTime > localTime) {
         applySaveData(cloudData);
+      } else if (localTime > cloudTime) {
+        syncSaveToCloud(true);
       }
     }
     setSaveBadgeStatus('☁️同期済', true);
@@ -694,14 +698,14 @@ async function loadFromCloudById() {
 }
 
 window.addEventListener('pagehide', () => {
-  if (hasTabLock && !isGameTabBlocked()) {
+  if (!isGameTabBlocked()) {
     triggerAutoSave(true);
     releaseTabLock();
   }
 });
 
 window.addEventListener('beforeunload', () => {
-  if (hasTabLock && !isGameTabBlocked()) {
+  if (!isGameTabBlocked()) {
     triggerAutoSave(true);
     releaseTabLock();
   }
@@ -709,7 +713,7 @@ window.addEventListener('beforeunload', () => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
-    if (hasTabLock && !isGameTabBlocked()) {
+    if (!isGameTabBlocked()) {
       triggerAutoSave(true);
     }
   }
@@ -718,7 +722,7 @@ document.addEventListener('visibilitychange', () => {
 // 15秒ごとの定期オートセーブタイマー
 if (!window._autoSaveIntervalTimer) {
   window._autoSaveIntervalTimer = setInterval(() => {
-    if (hasTabLock && !isGameTabBlocked()) {
+    if (!isGameTabBlocked()) {
       triggerAutoSave(false);
     }
   }, 15000);

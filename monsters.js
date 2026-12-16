@@ -435,26 +435,28 @@ function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSk
     } catch (e) {}
 
     // 7. アトリエ種族セレクトの整合
-    if (typeof refreshAiSpeciesSelects === 'function') refreshAiSpeciesSelects();
-    if (typeof renderSpeciesGallery === 'function') renderSpeciesGallery();
-  }
+  if (typeof refreshAiSpeciesSelects === 'function') refreshAiSpeciesSelects();
+  if (typeof renderSpeciesGallery === 'function') renderSpeciesGallery();
+}
 
-  if (newElem) {
-    sp.elem = newElem;
-  }
-  if (newSkillId) {
-    sp.innateSkill = newSkillId;
-  }
-  if (newTraitId) {
-    sp.innateTrait = newTraitId;
-  }
+if (newElem) {
+  sp.elem = newElem;
+}
+if (newSkillId) {
+  sp.innateSkill = newSkillId;
+}
+if (newTraitId) {
+  sp.innateTrait = newTraitId;
+}
 
-  const recordKey = originalSpeciesName;
-  if (!speciesOverrides[recordKey]) speciesOverrides[recordKey] = {};
-  if (finalName) speciesOverrides[recordKey].name = finalName;
-  if (newElem) speciesOverrides[recordKey].elem = newElem;
-  if (newSkillId) speciesOverrides[recordKey].innateSkill = newSkillId;
-  if (newTraitId) speciesOverrides[recordKey].innateTrait = newTraitId;
+const recordKey = originalSpeciesName;
+if (!speciesOverrides[recordKey]) speciesOverrides[recordKey] = {};
+if (finalName) speciesOverrides[recordKey].name = finalName;
+if (newElem) speciesOverrides[recordKey].elem = newElem;
+if (newSkillId) speciesOverrides[recordKey].innateSkill = newSkillId;
+if (newTraitId) speciesOverrides[recordKey].innateTrait = newTraitId;
+
+if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
 
 window.applySpeciesMasterOverride = applySpeciesMasterOverride;
