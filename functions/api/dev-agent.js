@@ -13,6 +13,7 @@ export async function onRequestPost(context) {
       targetFiles,
       selectedModel,
       thinkingLevel,
+      useSearch,
       cachedFiles,
       chatHistory,
       images,
@@ -273,8 +274,11 @@ export async function onRequestPost(context) {
             '<<<END_FILE>>>'
           ].join('\n');
 
-      const resumeNoteText = (resumeContext && Array.isArray(resumeContext.alreadyGenerated) && resumeContext.alreadyGenerated.length > 0)
-        ? '\n\n【続きから再開：すでに生成済みのファイル】\n' + resumeContext.alreadyGenerated.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記以外の未生成ファイル、または未完了の修正箇所を優先して生成してください。'
+      const alreadyList = (resumeContext && Array.isArray(resumeContext.alreadyGenerated))
+        ? resumeContext.alreadyGenerated
+        : [];
+      const resumeNoteText = alreadyList.length > 0
+        ? '\n\n【続きから再開：すでにパッチ生成・書き換え完了済みのファイル】\n' + alreadyList.map(f => `- ${f.repo}:${f.path} (${f.reason || ''})`).join('\n') + '\n※上記ファイルはすでにブラウザにキャッシュ済みで完了しています。上記以外の未完了ファイルのみ差分パッチを生成してください。'
         : '';
 
       const parts = [
@@ -310,6 +314,7 @@ export async function onRequestPost(context) {
       const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(String(thinkingLevel || '').toLowerCase())
         ? String(thinkingLevel).toLowerCase()
         : 'medium';
+      const enableGoogleSearch = useSearch === true;
 
       const encoder = new TextEncoder();
       const { readable, writable } = new TransformStream();
@@ -340,23 +345,28 @@ export async function onRequestPost(context) {
               const retryLabel = attempt > 0 ? `（混雑再試行 ${attempt}/${maxTransientRetries}）` : '';
               await sendSse({
                 type: 'status',
-                text: `${targetModel} (${resolvedThinkingLevel}) に接続中...${retryLabel}`
+                text: `${targetModel} (${resolvedThinkingLevel}${enableGoogleSearch ? '・検索ON' : ''}) に接続中...${retryLabel}`
               });
 
               const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+              const geminiPayload = {
+                contents: [{ parts }],
+                generationConfig: {
+                  maxOutputTokens: 32768,
+                  temperature: isConsult ? 0.35 : 0.1,
+                  thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
+                }
+              };
+              if (enableGoogleSearch) {
+                geminiPayload.tools = [{ googleSearch: {} }];
+              }
+
               let geminiRes;
               try {
                 geminiRes = await fetch(geminiUrl, {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    contents: [{ parts }],
-                    generationConfig: {
-                      maxOutputTokens: 32768,
-                      temperature: isConsult ? 0.35 : 0.1,
-                      thinkingConfig: { thinkingLevel: resolvedThinkingLevel }
-                    }
-                  })
+                  body: JSON.stringify(geminiPayload)
                 });
               } catch (err) {
                 attemptErrors.push(`${targetModel}:通信エラー`);
@@ -504,12 +514,14 @@ export async function onRequestPost(context) {
             }
 
             if (appliedCount > 0 && newContent !== orig.content) {
-              updatedFiles.push({
+              const fileObj = {
                 repo: orig.repo,
                 path: orig.path,
                 reason: fileEdit.reasons.join(' / ') || '指定箇所の修正',
                 code: newContent
-              });
+              };
+              updatedFiles.push(fileObj);
+              await sendSse({ type: 'partial_file', file: fileObj });
             } else {
               skippedFiles.push(`${orig.repo}/${orig.path}`);
             }
@@ -571,6 +583,7 @@ export async function onRequestPost(context) {
       });
 
       const results = [];
+      const commitHistory = [];
 
       for (const [repo, repoChanges] of Object.entries(byRepo)) {
         const repoUrl = ghApi('/repos/' + repo);
@@ -649,11 +662,68 @@ export async function onRequestPost(context) {
         }
 
         results.push(`${repo} (${repoChanges.length}ファイル)`);
+        commitHistory.push({
+          repo,
+          branch,
+          prevSha: latestCommitSha,
+          newSha: newCommitData.sha
+        });
       }
 
       return jsonRes({
         ok: true,
-        message: `${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`
+        message: `${results.join(' / ')} をGitHubへ一括保存しました！約30秒後に自動反映されます。`,
+        commitHistory
+      });
+    }
+
+    if (action === 'revert_commit') {
+      const revertTargets = Array.isArray(body.revertTargets) ? body.revertTargets : [];
+      if (revertTargets.length === 0) {
+        return jsonRes({ error: '元に戻すコミット履歴がありません' }, 400);
+      }
+
+      const reverted = [];
+      for (const item of revertTargets) {
+        const repo = cleanRepo(item.repo) || mainRepo;
+        const branch = String(item.branch || 'main').trim();
+        const prevSha = String(item.prevSha || '').trim();
+        const newSha = String(item.newSha || '').trim();
+        if (!prevSha || !newSha) continue;
+
+        const refUrl = ghApi('/repos/' + repo + '/git/ref/heads/' + encodeURIComponent(branch));
+        const refRes = await fetchWithRetry(refUrl, { headers: ghHeaders });
+        if (!refRes.ok) {
+          return jsonRes({ error: repo + ' のブランチ確認に失敗しました (HTTP ' + refRes.status + ')' }, refRes.status);
+        }
+        const refData = await refRes.json();
+        const currentSha = refData && refData.object ? refData.object.sha : '';
+
+        if (currentSha !== newSha) {
+          return jsonRes({
+            error: `${repo} (${branch}) は一括保存後に別のコミットが追加されているため、安全のため自動ロールバックを中止しました。`
+          }, 409);
+        }
+
+        const patchRes = await fetchWithRetry(ghApi('/repos/' + repo + '/git/refs/heads/' + encodeURIComponent(branch)), {
+          method: 'PATCH',
+          headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sha: prevSha,
+            force: true
+          })
+        });
+
+        if (!patchRes.ok) {
+          return jsonRes({ error: repo + ' のロールバックに失敗しました (HTTP ' + patchRes.status + ')' }, patchRes.status);
+        }
+
+        reverted.push(`${repo} (${branch})`);
+      }
+
+      return jsonRes({
+        ok: true,
+        message: `直前のGitHub一括保存を取り消し、保存前の状態に元に戻しました（${reverted.join(' / ')}）。`
       });
     }
 
