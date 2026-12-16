@@ -315,6 +315,31 @@ function getLocalSaveKey() {
   return 'ff_save_' + (userId || 'default');
 }
 
+function getLatestLocalSaveData() {
+  let bestData = null;
+  let maxTime = -1;
+  try {
+    const keys = [getLocalSaveKey(), 'ff_save_default'];
+    if (typeof userId !== 'undefined' && userId) {
+      keys.push('ff_save_' + userId);
+    }
+    for (const key of keys) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const t = Number(parsed.savedAt) || 0;
+          if (t >= maxTime) {
+            maxTime = t;
+            bestData = parsed;
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  return bestData;
+}
+
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   return {
@@ -363,7 +388,11 @@ function buildSavePayload() {
 function saveToLocalOnly(payload) {
   try {
     const data = payload || buildSavePayload();
-    localStorage.setItem(getLocalSaveKey(), JSON.stringify(data));
+    const str = JSON.stringify(data);
+    localStorage.setItem(getLocalSaveKey(), str);
+    if (typeof userId !== 'undefined' && userId) {
+      localStorage.setItem('ff_save_default', str);
+    }
   } catch (e) {}
 }
 
@@ -408,8 +437,8 @@ async function syncSaveToCloud(force = false) {
 }
 
 function triggerAutoSave(immediateCloud = true) {
-  if (isGameTabBlocked()) return;
   saveToLocalOnly();
+  if (isGameTabBlocked()) return;
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
   if (immediateCloud) {
     syncSaveToCloud(true);
@@ -640,11 +669,7 @@ async function initCloudLoad() {
   const lockOk = await ensureSingleTabLock();
   if (!lockOk || isGameTabBlocked()) return;
 
-  let localData = null;
-  try {
-    const raw = localStorage.getItem(getLocalSaveKey());
-    if (raw) localData = JSON.parse(raw);
-  } catch (e) {}
+  let localData = getLatestLocalSaveData();
 
   if (localData) applySaveData(localData);
 
@@ -659,7 +684,7 @@ async function initCloudLoad() {
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
       if (!localData || cloudTime > localTime) {
         applySaveData(cloudData);
-      } else if (localTime > cloudTime) {
+      } else if (localTime >= cloudTime) {
         syncSaveToCloud(true);
       }
     }
