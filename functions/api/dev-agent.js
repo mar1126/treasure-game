@@ -1,192 +1,201 @@
 // functions/api/dev-agent.js
-export async function onRequestPost({ request, env }) {
-  const encoder = new TextEncoder();
+export async function onRequestPost(context) {
+  const { request, env } = context;
 
-  function createSseStream() {
-    let controllerRef = null;
-    const stream = new ReadableStream({
-      start(controller) {
-        controllerRef = controller;
-      }
-    });
-    const send = async (obj) => {
-      if (!controllerRef) return;
-      try {
-        controllerRef.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
-      } catch (_) {}
-    };
-    const close = () => {
-      if (!controllerRef) return;
-      try {
-        controllerRef.close();
-      } catch (_) {}
-      controllerRef = null;
-    };
-    return { stream, send, close };
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch (e) {
-    return new Response(JSON.stringify({ ok: false, error: 'Invalid JSON' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-
-  const { action, adminSecret } = body || {};
-  const expectedSecret = env.ADMIN_SECRET || env.DEV_SECRET || 'treasure_admin_2025';
-  if (!adminSecret || adminSecret !== expectedSecret) {
-    return new Response(JSON.stringify({ ok: false, error: '認証エラー: 管理者シークレットが一致しません' }), {
-      status: 401,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-
-  const ghToken = env.GITHUB_TOKEN || env.GH_TOKEN;
-  const ghOwner = env.GITHUB_OWNER || env.GH_OWNER;
-  const ghRepo = env.GITHUB_REPO || env.GH_REPO;
-  const geminiKey = env.GEMINI_API_KEY;
-
-  if (!ghToken || !ghOwner || !ghRepo) {
-    return new Response(JSON.stringify({ ok: false, error: 'GitHub環境変数 (GITHUB_TOKEN, GITHUB_OWNER, GITHUB_REPO) が未設定です' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' }
-    });
-  }
-
-  const ghHeaders = {
-    'Authorization': `Bearer ${ghToken}`,
-    'Accept': 'application/vnd.github.v3+json',
-    'User-Agent': 'TreasureGame-DevConsole'
+  const corsHeaders = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization'
   };
 
-  async function fetchRepoFiles() {
-    const repoRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}`, { headers: ghHeaders });
-    if (!repoRes.ok) throw new Error(`GitHubリポジトリ取得失敗: HTTP ${repoRes.status}`);
+  try {
+    const body = await request.json();
+    const {
+      action,
+      userId,
+      prompt,
+      mode = 'patch',
+      model = 'auto',
+      thinkingLevel = 'medium',
+      useSearch = false,
+      targetFiles = [],
+      filesToCommit = [],
+      commitMessage = 'AI Dev Console Update',
+      revertTargets = [],
+      resumeContext = null,
+      attachments = []
+    } = body;
+
+    if (!env.GEMINI_API_KEY) {
+      return new Response(JSON.stringify({ error: 'GEMINI_API_KEY が設定されていません' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      });
+    }
+
+    if (!env.GITHUB_TOKEN || !env.GITHUB_OWNER || !env.GITHUB_REPO) {
+      return new Response(JSON.stringify({ error: 'GitHub環境変数 (GITHUB_TOKEN / GITHUB_OWNER / GITHUB_REPO) が不足しています' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      });
+    }
+
+    // 管理者認証（ADMIN_SECRET または KV の userId チェック）
+    const authHeader = request.headers.get('Authorization') || '';
+    const adminSecret = env.ADMIN_SECRET || '';
+    let isAuthorized = false;
+
+    if (adminSecret && authHeader === `Bearer ${adminSecret}`) {
+      isAuthorized = true;
+    } else if (userId && env.USER_DATA) {
+      const userRaw = await env.USER_DATA.get(`user:${userId}`);
+      if (userRaw) {
+        const userObj = JSON.parse(userRaw);
+        if (userObj && (userObj.isAdmin || userObj.role === 'admin')) {
+          isAuthorized = true;
+        }
+      }
+    }
+
+    if (!isAuthorized) {
+      return new Response(JSON.stringify({ error: '管理者権限がありません' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      });
+    }
+
+    const ghHeaders = {
+      'Authorization': `token ${env.GITHUB_TOKEN}`,
+      'Accept': 'application/vnd.github.v3+json',
+      'User-Agent': 'Cloudflare-Pages-Dev-Agent'
+    };
+    const repoBase = `https://api.github.com/repos/${env.GITHUB_OWNER}/${env.GITHUB_REPO}`;
+
+    const repoRes = await fetch(repoBase, { headers: ghHeaders });
+    if (!repoRes.ok) {
+      const errText = await repoRes.text();
+      return new Response(JSON.stringify({ error: `GitHubリポジトリ取得失敗: ${repoRes.status} ${errText}` }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      });
+    }
     const repoInfo = await repoRes.json();
     const defaultBranch = repoInfo.default_branch || 'main';
 
-    const treeRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/trees/${defaultBranch}?recursive=1`, { headers: ghHeaders });
-    if (!treeRes.ok) throw new Error(`GitHubファイル一覧取得失敗: HTTP ${treeRes.status}`);
-    const treeData = await treeRes.json();
+    const allowedExts = ['.js', '.html', '.css', '.json', '.md', '.txt', '.toml'];
+    const isAllowedFile = (path) => {
+      if (!path || path.startsWith('.git') || path.includes('node_modules/')) return false;
+      return allowedExts.some(ext => path.endsWith(ext));
+    };
 
-    const targetExtensions = ['.js', '.html', '.css', '.json', '.md'];
-    const validFiles = (treeData.tree || []).filter(item =>
-      item.type === 'blob' &&
-      targetExtensions.some(ext => item.path.endsWith(ext)) &&
-      !item.path.includes('node_modules/') &&
-      !item.path.includes('package-lock.json')
-    );
+    // 1. ファイル一覧取得
+    if (action === 'list_files') {
+      const refRes = await fetch(`${repoBase}/git/ref/heads/${defaultBranch}`, { headers: ghHeaders });
+      if (!refRes.ok) {
+        return new Response(JSON.stringify({ error: 'ブランチ参照の取得に失敗しました' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
+        });
+      }
+      const refData = await refRes.json();
+      const treeSha = refData.object.sha;
 
-    const fileContents = await Promise.all(
-      validFiles.map(async (f) => {
-        const blobRes = await fetch(f.url, { headers: ghHeaders });
-        if (!blobRes.ok) return { path: f.path, sha: f.sha, content: '' };
-        const blobData = await blobRes.json();
-        const binStr = atob((blobData.content || '').replace(/\n/g, ''));
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        const content = new TextDecoder('utf-8').decode(bytes);
-        return { path: f.path, sha: f.sha, content };
-      })
-    );
+      const treeRes = await fetch(`${repoBase}/git/trees/${treeSha}?recursive=1`, { headers: ghHeaders });
+      if (!treeRes.ok) {
+        return new Response(JSON.stringify({ error: 'ファイルツリーの取得に失敗しました' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
+        });
+      }
+      const treeData = await treeRes.json();
+      const files = (treeData.tree || [])
+        .filter(item => item.type === 'blob' && isAllowedFile(item.path))
+        .map(item => item.path)
+        .sort();
 
-    return { defaultBranch, files: fileContents };
-  }
-
-  // Action: list_files
-  if (action === 'list_files') {
-    try {
-      const { files } = await fetchRepoFiles();
-      return new Response(JSON.stringify({ ok: true, files }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
-    } catch (e) {
-      return new Response(JSON.stringify({ ok: false, error: e.message }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
+      return new Response(JSON.stringify({ files, branch: defaultBranch }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
       });
     }
-  }
 
-  // Action: commit_batch
-  if (action === 'commit_batch') {
-    try {
-      const { filesToCommit, commitMessage } = body;
+    // 2. 一括コミット保存（commitHistory を返却）
+    if (action === 'commit_batch') {
       if (!Array.isArray(filesToCommit) || filesToCommit.length === 0) {
-        return new Response(JSON.stringify({ ok: false, error: 'コミット対象ファイルが空です' }), {
+        return new Response(JSON.stringify({ error: '保存対象のファイルがありません' }), {
           status: 400,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
         });
       }
 
-      const repoRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}`, { headers: ghHeaders });
-      const repoInfo = await repoRes.json();
-      const defaultBranch = repoInfo.default_branch || 'main';
-
-      const refRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/ref/heads/${defaultBranch}`, { headers: ghHeaders });
-      if (!refRes.ok) throw new Error(`ブランチ参照取得失敗: HTTP ${refRes.status}`);
+      const refRes = await fetch(`${repoBase}/git/ref/heads/${defaultBranch}`, { headers: ghHeaders });
       const refData = await refRes.json();
-      const prevCommitSha = refData.object.sha;
+      const latestCommitSha = refData.object.sha;
 
-      const commitRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/commits/${prevCommitSha}`, { headers: ghHeaders });
+      const commitRes = await fetch(`${repoBase}/git/commits/${latestCommitSha}`, { headers: ghHeaders });
       const commitData = await commitRes.json();
       const baseTreeSha = commitData.tree.sha;
 
-      const treeItems = [];
-      for (const item of filesToCommit) {
-        const bytes = new TextEncoder().encode(item.content);
-        let binStr = '';
-        for (let i = 0; i < bytes.length; i++) binStr += String.fromCharCode(bytes[i]);
-        const base64Content = btoa(binStr);
-
-        const blobRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/blobs`, {
+      const treeEntries = [];
+      for (const f of filesToCommit) {
+        if (!f.path || typeof f.content !== 'string') continue;
+        const blobRes = await fetch(`${repoBase}/git/blobs`, {
           method: 'POST',
           headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: base64Content, encoding: 'base64' })
+          body: JSON.stringify({ content: f.content, encoding: 'utf-8' })
         });
-        if (!blobRes.ok) throw new Error(`Blob作成失敗 (${item.path}): HTTP ${blobRes.status}`);
+        if (!blobRes.ok) {
+          const bErr = await blobRes.text();
+          throw new Error(`Blob作成失敗 (${f.path}): ${bErr}`);
+        }
         const blobData = await blobRes.json();
-        treeItems.push({
-          path: item.path,
+        treeEntries.push({
+          path: f.path,
           mode: '100644',
           type: 'blob',
           sha: blobData.sha
         });
       }
 
-      const newTreeRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/trees`, {
+      const newTreeRes = await fetch(`${repoBase}/git/trees`, {
         method: 'POST',
         headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems })
+        body: JSON.stringify({ base_tree: baseTreeSha, tree: treeEntries })
       });
-      if (!newTreeRes.ok) throw new Error(`Tree作成失敗: HTTP ${newTreeRes.status}`);
+      if (!newTreeRes.ok) {
+        const tErr = await newTreeRes.text();
+        throw new Error(`Tree作成失敗: ${tErr}`);
+      }
       const newTreeData = await newTreeRes.json();
 
-      const newCommitRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/commits`, {
+      const newCommitRes = await fetch(`${repoBase}/git/commits`, {
         method: 'POST',
         headers: { ...ghHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          message: commitMessage || 'Update via AI Dev Console',
+          message: commitMessage || 'AI Dev Console Batch Update',
           tree: newTreeData.sha,
-          parents: [prevCommitSha]
+          parents: [latestCommitSha]
         })
       });
-      if (!newCommitRes.ok) throw new Error(`Commit作成失敗: HTTP ${newCommitRes.status}`);
+      if (!newCommitRes.ok) {
+        const cErr = await newCommitRes.text();
+        throw new Error(`Commit作成失敗: ${cErr}`);
+      }
       const newCommitData = await newCommitRes.json();
 
-      const updateRefRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/refs/heads/${defaultBranch}`, {
+      const updateRefRes = await fetch(`${repoBase}/git/refs/heads/${defaultBranch}`, {
         method: 'PATCH',
         headers: { ...ghHeaders, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sha: newCommitData.sha })
+        body: JSON.stringify({ sha: newCommitData.sha, force: false })
       });
-      if (!updateRefRes.ok) throw new Error(`ブランチ更新失敗: HTTP ${updateRefRes.status}`);
+      if (!updateRefRes.ok) {
+        const uErr = await updateRefRes.text();
+        throw new Error(`Ref更新失敗: ${uErr}`);
+      }
 
       const commitHistory = [{
         branch: defaultBranch,
-        prevSha: prevCommitSha,
+        prevSha: latestCommitSha,
         newSha: newCommitData.sha,
         files: filesToCommit.map(f => f.path),
         timestamp: Date.now()
@@ -197,191 +206,192 @@ export async function onRequestPost({ request, env }) {
         commitSha: newCommitData.sha,
         commitHistory
       }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
-    } catch (e) {
-      return new Response(JSON.stringify({ ok: false, error: e.message }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
       });
     }
-  }
 
-  // Action: revert_commit
-  if (action === 'revert_commit') {
-    try {
-      const { revertTargets } = body;
+    // 3. 直前コミットのロールバック（revert_commit）
+    if (action === 'revert_commit') {
       if (!Array.isArray(revertTargets) || revertTargets.length === 0) {
-        return new Response(JSON.stringify({ ok: false, error: '取り消し対象のコミット履歴がありません' }), {
+        return new Response(JSON.stringify({ error: 'ロールバック対象履歴がありません' }), {
           status: 400,
-          headers: { 'Content-Type': 'application/json' }
-        });
-      }
-      const target = revertTargets[revertTargets.length - 1];
-      const branch = target.branch || 'main';
-      if (!target.prevSha) {
-        return new Response(JSON.stringify({ ok: false, error: '復元先のコミットSHAが見つかりません' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' }
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
         });
       }
 
-      const updateRefRes = await fetch(`https://api.github.com/repos/${ghOwner}/${ghRepo}/git/refs/heads/${branch}`, {
+      const target = revertTargets[revertTargets.length - 1];
+      if (!target || !target.prevSha || !target.newSha) {
+        return new Response(JSON.stringify({ error: 'ロールバック情報が不完全です' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
+        });
+      }
+
+      const branchName = target.branch || defaultBranch;
+      const refRes = await fetch(`${repoBase}/git/ref/heads/${branchName}`, { headers: ghHeaders });
+      const refData = await refRes.json();
+      const currentHead = refData?.object?.sha;
+
+      if (currentHead && currentHead !== target.newSha) {
+        return new Response(JSON.stringify({
+          error: '最新コミットがすでに別の更新で進んでいるため自動ロールバックを中止しました'
+        }), {
+          status: 409,
+          headers: { 'Content-Type': 'application/json', ...corsHeaders }
+        });
+      }
+
+      const revertRes = await fetch(`${repoBase}/git/refs/heads/${branchName}`, {
         method: 'PATCH',
         headers: { ...ghHeaders, 'Content-Type': 'application/json' },
         body: JSON.stringify({ sha: target.prevSha, force: true })
       });
-      if (!updateRefRes.ok) {
-        throw new Error(`コミット取り消し失敗: HTTP ${updateRefRes.status}`);
+      if (!revertRes.ok) {
+        const rErr = await revertRes.text();
+        throw new Error(`ロールバック失敗: ${rErr}`);
       }
 
-      return new Response(JSON.stringify({ ok: true, revertedTo: target.prevSha }), {
-        headers: { 'Content-Type': 'application/json' }
-      });
-    } catch (e) {
-      return new Response(JSON.stringify({ ok: false, error: e.message }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
-  }
-
-  // Action: consult or generate (SSE Streaming)
-  if (action === 'consult' || action === 'generate') {
-    if (!geminiKey) {
-      return new Response(JSON.stringify({ ok: false, error: 'GEMINI_API_KEY が未設定です' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
+      return new Response(JSON.stringify({
+        ok: true,
+        revertedTo: target.prevSha
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
       });
     }
 
-    const { stream, send, close } = createSseStream();
+    // 4. AI相談・差分パッチ生成（SSEストリーミング）
+    if (!prompt || typeof prompt !== 'string') {
+      return new Response(JSON.stringify({ error: '指示文（prompt）が空です' }), {
+        status: 400,
+        headers: { 'Content-Type': 'application/json', ...corsHeaders }
+      });
+    }
 
-    const runPipeline = async () => {
-      const keepAliveTimer = setInterval(() => {
-        send({ type: 'keepalive', ts: Date.now() });
-      }, 4000);
+    const encoder = new TextEncoder();
+    const { readable, writable } = new TransformStream();
+    const writer = writable.getWriter();
+
+    const sendSse = async (obj) => {
+      try {
+        await writer.write(encoder.encode(`data: ${JSON.stringify(obj)}
+
+`));
+      } catch (_) {}
+    };
+
+    context.waitUntil((async () => {
+      const heartbeat = setInterval(() => {
+        sendSse({ type: 'ping', ts: Date.now() });
+      }, 8000);
 
       try {
-        const {
-          prompt,
-          selectedFiles,
-          cachedFiles,
-          history,
-          model,
-          thinkingLevel,
-          useSearch,
-          images,
-          resumeContext
-        } = body;
+        await sendSse({ type: 'status', text: '対象ファイルを取得しています...' });
 
-        await send({ type: 'status', text: 'リポジトリのソースコードを読み込んでいます...' });
+        const refRes = await fetch(`${repoBase}/git/ref/heads/${defaultBranch}`, { headers: ghHeaders });
+        const refData = await refRes.json();
+        const treeRes = await fetch(`${repoBase}/git/trees/${refData.object.sha}?recursive=1`, { headers: ghHeaders });
+        const treeData = await treeRes.json();
 
-        let allFiles = Array.isArray(cachedFiles) && cachedFiles.length > 0
-          ? cachedFiles
-          : (await fetchRepoFiles()).files;
+        const allPaths = (treeData.tree || [])
+          .filter(item => item.type === 'blob' && isAllowedFile(item.path))
+          .map(item => item.path);
 
-        let targetFiles = allFiles;
-        if (Array.isArray(selectedFiles) && selectedFiles.length > 0) {
-          targetFiles = allFiles.filter(f => selectedFiles.includes(f.path));
+        const selectedPaths = (Array.isArray(targetFiles) && targetFiles.length > 0)
+          ? allPaths.filter(p => targetFiles.includes(p))
+          : allPaths;
+
+        const alreadyGeneratedSet = new Set(
+          Array.isArray(resumeContext?.alreadyGenerated) ? resumeContext.alreadyGenerated : []
+        );
+
+        const loadedFiles = [];
+        for (const filePath of selectedPaths) {
+          const rawUrl = `https://raw.githubusercontent.com/${env.GITHUB_OWNER}/${env.GITHUB_REPO}/${defaultBranch}/${filePath}`;
+          const fRes = await fetch(rawUrl, { headers: ghHeaders });
+          if (fRes.ok) {
+            const content = await fRes.text();
+            loadedFiles.push({ path: filePath, content });
+          }
         }
 
-        const alreadyGenerated = Array.isArray(resumeContext?.alreadyGenerated)
-          ? resumeContext.alreadyGenerated
-          : [];
+        const isConsult = mode === 'consult';
+        const filesContextText = loadedFiles.map(f => {
+          const skipNote = alreadyGeneratedSet.has(f.path) ? ' (※生成済みのため変更不要)' : '';
+          return `=== FILE: ${f.path}${skipNote} ===
+${f.content}`;
+        }).join('
 
-        const isConsult = action === 'consult';
-        const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(thinkingLevel)
-          ? thinkingLevel
-          : 'medium';
+');
 
-        const fileContextText = targetFiles.map(f =>
-          `=== FILE: ${f.path} ===\n${f.content}\n=== END FILE ===`
-        ).join('\n\n');
+        const systemInstructionText = isConsult
+          ? [
+              'あなたは熟練のWebゲーム開発エンジニアです。',
+              '提示されたソースコードと質問を正確に読み解き、日本語で分かりやすく回答してください。',
+              '推測や存在しない仕様の作り話はせず、実際のコードに基づいた正確な原因と解決策を示してください。'
+            ].join('
+')
+          : [
+              'あなたは正確なコード差分パッチ生成器です。',
+              '指示された変更箇所のみを以下の厳密なブロック形式で出力してください。解説文は最小限にしてください。',
+              '',
+              '<<<FILE>>>',
+              '対象ファイルパス（例: dev-console.js）',
+              '<<<SEARCH>>>',
+              '既存コードと完全に一致する置換前コード（1文字・インデントも完全一致させること）',
+              '<<<REPLACE>>>',
+              '置換後の新しいコード',
+              '<<<END>>>',
+              '',
+              '制約:',
+              '- 指示されていない箇所の勝手なリファクタリング・変数名変更・UI文言変更は厳禁。',
+              '- ファイル全文を出力せず、必要な変更ブロックのみを出力すること。',
+              alreadyGeneratedSet.size > 0
+                ? `- 以下のファイルはすでに生成完了しているため絶対に出力しないこと: ${Array.from(alreadyGeneratedSet).join(', ')}`
+                : ''
+            ].filter(Boolean).join('
+');
 
-        let systemInstruction = '';
-        if (isConsult) {
-          systemInstruction = [
-            'あなたはWebゲーム開発のシニアエンジニア兼アーキテクトです。',
-            '提供されたソースコードを正確に読み取り、ユーザーの質問・相談・設計検討に対して具体的かつ簡潔に日本語で回答してください。',
-            '指示されていないコードの勝手な仕様変更は提案しないでください。',
-            '回答の最後に、修正や実装に関与するファイルパスがあれば、以下の形式で1行だけ列挙してください（該当なしの場合は不要）:',
-            'TARGET_FILES: file1.js, file2.js'
-          ].join('\n');
-        } else {
-          systemInstruction = [
-            'あなたは指示された箇所のみを正確に修正するシニアエンジニアです。',
-            '指示された箇所以外の既存ロジック・変数名・UI文言・スタイルは1文字も変更しないでください。勝手なリファクタリングや機能追加は厳禁です。',
-            '出力は必ず以下の差分パッチ形式のみで返してください（ファイル全文の出力は禁止。変更箇所の前後3〜5行を含めて一意に特定できるようにしてください）。',
-            '',
-            '<<<FILE: パス/ファイル名>>>',
-            '<<<SEARCH>>>',
-            '変更前の既存コード（インデント・改行を含め完全一致させること）',
-            '<<<REPLACE>>>',
-            '変更後のコード',
-            '<<<END>>>',
-            '',
-            alreadyGenerated.length > 0
-              ? `※以下のファイルはすでに生成完了しているため、絶対に出力しないでください: ${alreadyGenerated.join(', ')}`
-              : ''
-          ].filter(Boolean).join('\n');
-        }
+        const parts = [{ text: `${systemInstructionText}
 
-        const conversationText = Array.isArray(history) && history.length > 0
-          ? history.slice(-6).map(h => `[${h.role === 'user' ? 'ユーザー' : 'AI'}]: ${h.text}`).join('\n\n')
-          : '';
+【プロジェクトファイル】
+${filesContextText}
 
-        const userPromptBlock = [
-          systemInstruction,
-          '',
-          '【対象ソースコード】',
-          fileContextText,
-          conversationText ? `\n【直近の会話履歴】\n${conversationText}` : '',
-          `\n【今回の指示】\n${prompt || ''}`
-        ].join('\n');
+【ユーザー指示】
+${prompt}` }];
 
-        const parts = [{ text: userPromptBlock }];
-        if (Array.isArray(images)) {
-          for (const img of images) {
-            if (img && img.base64 && img.mimeType) {
+        if (Array.isArray(attachments)) {
+          for (const att of attachments) {
+            if (att && att.data && att.mimeType) {
+              const base64Data = att.data.includes(',') ? att.data.split(',')[1] : att.data;
               parts.push({
                 inlineData: {
-                  mimeType: img.mimeType,
-                  data: img.base64
+                  mimeType: att.mimeType,
+                  data: base64Data
                 }
               });
             }
           }
         }
 
-        const fallbackModels = [
-          'gemini-4-hydrogen',
-          'gemini-3.8-flash',
-          'gemini-3.6-flash',
-          'gemini-3-flash',
-          'gemini-3.5-flash-lite'
-        ];
+        const fallbackChain = model === 'auto'
+          ? ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3-flash', 'gemini-3.5-flash-lite']
+          : [model];
 
-        const modelsToTry = (model && model !== 'auto')
-          ? [model]
-          : fallbackModels;
-
-        let finalOutputText = '';
-        let usedModel = '';
+        const resolvedThinkingLevel = ['low', 'medium', 'high'].includes(thinkingLevel) ? thinkingLevel : 'medium';
         const attemptErrors = [];
-        const emittedPartialFiles = new Set(alreadyGenerated);
+        let fullOutputText = '';
+        let succeededModel = '';
 
-        for (const targetModel of modelsToTry) {
+        for (const targetModel of fallbackChain) {
           const maxTransientRetries = 2;
-          let succeeded = false;
+          let modelDone = false;
 
           for (let attempt = 0; attempt <= maxTransientRetries; attempt++) {
-            await send({
-              type: 'status',
-              text: `${targetModel} でストリーミング生成中... (試行 ${attempt + 1})`
-            });
+            await sendSse({ type: 'status', text: `${targetModel} で生成中...` });
 
-            const geminiPayload = {
+            const payload = {
               contents: [{ parts }],
               generationConfig: {
                 maxOutputTokens: 32768,
@@ -391,245 +401,228 @@ export async function onRequestPost({ request, env }) {
             };
 
             if (useSearch === true) {
-              geminiPayload.tools = [{ googleSearch: {} }];
+              payload.tools = [{ googleSearch: {} }];
             }
 
-            // streamGenerateContent?alt=sse を使用して100秒タイムアウト(524)を防止
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(geminiKey)}`;
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${targetModel}:streamGenerateContent?alt=sse&key=${env.GEMINI_API_KEY}`;
 
             let geminiRes;
             try {
-              geminiRes = await fetch(apiUrl, {
+              geminiRes = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(geminiPayload)
+                body: JSON.stringify(payload)
               });
-            } catch (fetchErr) {
-              attemptErrors.push(`${targetModel}:NetworkError(${fetchErr.message})`);
+            } catch (netErr) {
+              attemptErrors.push(`${targetModel}:NETWORK_ERROR`);
+              break;
+            }
+
+            if (geminiRes.status === 503) {
+              if (attempt < maxTransientRetries) {
+                const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 600);
+                await sendSse({
+                  type: 'status',
+                  text: `${targetModel} が混雑しています (HTTP 503)。${(waitMs / 1000).toFixed(1)}秒後に再試行します...`
+                });
+                await new Promise(r => setTimeout(r, waitMs));
+                continue;
+              } else {
+                attemptErrors.push(`${targetModel}:HTTP 503`);
+                break;
+              }
+            }
+
+            if (geminiRes.status === 429) {
+              attemptErrors.push(`${targetModel}:HTTP 429`);
               break;
             }
 
             if (!geminiRes.ok) {
-              const errText = await geminiRes.text().catch(() => '');
-              if (geminiRes.status === 503) {
-                if (attempt < maxTransientRetries) {
-                  const waitMs = Math.pow(2, attempt + 1) * 1000 + Math.floor(Math.random() * 600);
-                  await send({
-                    type: 'status',
-                    text: `${targetModel} が混雑しています (HTTP 503)。${(waitMs / 1000).toFixed(1)}秒後に自動再試行します...`
-                  });
-                  await new Promise(r => setTimeout(r, waitMs));
-                  continue;
-                }
-                attemptErrors.push(`${targetModel}:HTTP 503`);
-                break;
+              attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status}`);
+              if (geminiRes.status >= 500 && attempt < maxTransientRetries) {
+                await new Promise(r => setTimeout(r, 2000));
+                continue;
               }
-              if (geminiRes.status === 429) {
-                attemptErrors.push(`${targetModel}:HTTP 429`);
-                break;
-              }
-              attemptErrors.push(`${targetModel}:HTTP ${geminiRes.status} ${errText.slice(0, 120)}`);
               break;
             }
 
-            // SSEストリームを逐次読み取りながらクライアントへ進捗を流す
             const reader = geminiRes.body.getReader();
-            const decoder = new TextDecoder('utf-8');
+            const decoder = new TextDecoder();
             let sseBuffer = '';
-            let assembledText = '';
-            let chunkCount = 0;
+            let assembled = '';
+            let lastProgressNotify = Date.now();
 
-            try {
-              while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                sseBuffer += decoder.decode(value, { stream: true });
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              sseBuffer += decoder.decode(value, { stream: true });
 
-                const lines = sseBuffer.split('\n');
-                sseBuffer = lines.pop() || '';
+              const lines = sseBuffer.split('
+');
+              sseBuffer = lines.pop() || '';
 
-                for (const line of lines) {
-                  const trimmed = line.trim();
-                  if (!trimmed.startsWith('data:')) continue;
-                  const jsonStr = trimmed.slice(5).trim();
-                  if (!jsonStr || jsonStr === '[DONE]') continue;
+              for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed.startsWith('data:')) continue;
+                const jsonStr = trimmed.slice(5).trim();
+                if (!jsonStr || jsonStr === '[DONE]') continue;
 
-                  try {
-                    const parsed = JSON.parse(jsonStr);
-                    const candParts = parsed?.candidates?.[0]?.content?.parts || [];
-                    for (const p of candParts) {
-                      if (typeof p.text === 'string' && !p.thought) {
-                        assembledText += p.text;
-                        chunkCount++;
-                        if (chunkCount % 8 === 0) {
-                          await send({
-                            type: 'status',
-                            text: `${targetModel} 受信中... (${assembledText.length}文字)`
-                          });
-                        }
-                      }
+                try {
+                  const chunkObj = JSON.parse(jsonStr);
+                  const candParts = chunkObj?.candidates?.[0]?.content?.parts || [];
+                  for (const p of candParts) {
+                    if (typeof p.text === 'string' && !p.thought) {
+                      assembled += p.text;
                     }
-
-                    // パッチ生成時、完了した <<<END>>> ブロックがあれば逐次 partial_file を送信
-                    if (!isConsult) {
-                      const blockRegex = /<<<FILE:\s*([^>]+?)>>>\s*<<<SEARCH>>>([\s\S]*?)<<<REPLACE>>>([\s\S]*?)<<<END>>>/g;
-                      let m;
-                      while ((m = blockRegex.exec(assembledText)) !== null) {
-                        const fPath = m[1].trim();
-                        if (!emittedPartialFiles.has(fPath)) {
-                          const origObj = allFiles.find(f => f.path === fPath);
-                          if (origObj) {
-                            const sCode = m[2].replace(/^\n|\n$/g, '');
-                            const rCode = m[3].replace(/^\n|\n$/g, '');
-                            if (origObj.content.includes(sCode)) {
-                              const patchedContent = origObj.content.replace(sCode, rCode);
-                              emittedPartialFiles.add(fPath);
-                              await send({
-                                type: 'partial_file',
-                                file: fPath,
-                                content: patchedContent
-                              });
-                            }
-                          }
-                        }
-                      }
-                    }
-                  } catch (_) {}
-                }
+                  }
+                } catch (_) {}
               }
-            } catch (streamReadErr) {
-              attemptErrors.push(`${targetModel}:StreamReadError(${streamReadErr.message})`);
-              break;
+
+              if (Date.now() - lastProgressNotify > 2500) {
+                lastProgressNotify = Date.now();
+                await sendSse({
+                  type: 'status',
+                  text: `${targetModel} で生成中... (${assembled.length}文字受信済み)`
+                });
+              }
             }
 
-            if (assembledText.trim().length > 0) {
-              finalOutputText = assembledText;
-              usedModel = targetModel;
-              succeeded = true;
+            if (assembled.trim().length > 0) {
+              fullOutputText = assembled;
+              succeededModel = targetModel;
+              modelDone = true;
               break;
             } else {
-              attemptErrors.push(`${targetModel}:EmptyResponse`);
+              attemptErrors.push(`${targetModel}:EMPTY_RESPONSE`);
               break;
             }
           }
 
-          if (succeeded) break;
+          if (modelDone) break;
         }
 
-        if (!finalOutputText) {
+        if (!fullOutputText) {
           const has429 = attemptErrors.some(e => e.includes('429'));
-          const errMsg = `生成に失敗しました (${attemptErrors.join(', ')})`;
-          await send({ type: 'error', status: has429 ? 429 : 503, error: errMsg });
-          return;
-        }
-
-        if (isConsult) {
-          let suggestedFiles = [];
-          const targetMatch = finalOutputText.match(/TARGET_FILES:\s*(.+)/);
-          if (targetMatch) {
-            suggestedFiles = targetMatch[1]
-              .split(',')
-              .map(s => s.trim())
-              .filter(p => allFiles.some(f => f.path === p));
-          }
-          const cleanReply = finalOutputText.replace(/TARGET_FILES:\s*.+/g, '').trim();
-
-          await send({
-            type: 'done',
-            ok: true,
-            mode: 'consult',
-            model: usedModel,
-            reply: cleanReply,
-            suggestedFiles
+          await sendSse({
+            type: 'error',
+            status: has429 ? 429 : 503,
+            error: `生成に失敗しました (${attemptErrors.join(', ')})`
           });
           return;
         }
 
-        // パッチ適用処理
-        const blockRegex = /<<<FILE:\s*([^>]+?)>>>\s*<<<SEARCH>>>([\s\S]*?)<<<REPLACE>>>([\s\S]*?)<<<END>>>/g;
-        const fileBlocks = new Map();
+        if (isConsult) {
+          await sendSse({
+            type: 'done',
+            mode: 'consult',
+            model: succeededModel,
+            reply: fullOutputText
+          });
+          return;
+        }
+
+        const blockRegex = /<<<FILE>>>\s*([\s\S]*?)\s*<<<SEARCH>>>\s*([\s\S]*?)\s*<<<REPLACE>>>\s*([\s\S]*?)\s*<<<END>>>/g;
+        const fileMap = new Map(loadedFiles.map(f => [f.path, f.content]));
+        const modifiedSet = new Set();
+        const skippedFiles = [];
         let match;
-        while ((match = blockRegex.exec(finalOutputText)) !== null) {
-          const filePath = match[1].trim();
-          const searchBlock = match[2].replace(/^\n|\n$/g, '');
-          const replaceBlock = match[3].replace(/^\n|\n$/g, '');
-          if (!fileBlocks.has(filePath)) fileBlocks.set(filePath, []);
-          fileBlocks.get(filePath).push({ search: searchBlock, replace: replaceBlock });
+
+        while ((match = blockRegex.exec(fullOutputText)) !== null) {
+          const rawPath = match[1].trim();
+          const searchBlock = match[2];
+          const replaceBlock = match[3];
+
+          if (alreadyGeneratedSet.has(rawPath)) continue;
+
+          if (!fileMap.has(rawPath)) {
+            skippedFiles.push({ file: rawPath, reason: '対象ファイル未検出' });
+            continue;
+          }
+
+          const currentContent = fileMap.get(rawPath);
+          if (currentContent.includes(searchBlock)) {
+            fileMap.set(rawPath, currentContent.replace(searchBlock, replaceBlock));
+            modifiedSet.add(rawPath);
+          } else {
+            const normCurrent = currentContent.replace(/
+/g, '
+');
+            const normSearch = searchBlock.replace(/
+/g, '
+');
+            if (normCurrent.includes(normSearch)) {
+              fileMap.set(rawPath, normCurrent.replace(normSearch, replaceBlock.replace(/
+/g, '
+')));
+              modifiedSet.add(rawPath);
+            } else {
+              skippedFiles.push({ file: rawPath, reason: 'SEARCHブロック不一致' });
+            }
+          }
         }
 
         const updatedFiles = [];
-        const skippedFiles = [];
-
-        for (const [filePath, patches] of fileBlocks.entries()) {
-          const orig = allFiles.find(f => f.path === filePath);
-          if (!orig) {
-            skippedFiles.push(`${filePath} (対象ファイル未検出)`);
-            continue;
-          }
-          let currentContent = orig.content;
-          let appliedCount = 0;
-
-          for (const p of patches) {
-            if (currentContent.includes(p.search)) {
-              currentContent = currentContent.replace(p.search, p.replace);
-              appliedCount++;
-            } else {
-              const normContent = currentContent.replace(/\r\n/g, '\n');
-              const normSearch = p.search.replace(/\r\n/g, '\n');
-              if (normContent.includes(normSearch)) {
-                currentContent = normContent.replace(normSearch, p.replace.replace(/\r\n/g, '\n'));
-                appliedCount++;
-              }
-            }
-          }
-
-          if (appliedCount > 0) {
-            updatedFiles.push({
-              path: filePath,
-              originalContent: orig.content,
-              newContent: currentContent,
-              appliedPatches: appliedCount,
-              totalPatches: patches.length
-            });
-          } else {
-            skippedFiles.push(`${filePath} (SEARCHブロック不一致)`);
-          }
+        for (const path of modifiedSet) {
+          const orig = loadedFiles.find(f => f.path === path)?.content || '';
+          const next = fileMap.get(path);
+          updatedFiles.push({
+            file: path,
+            originalContent: orig,
+            content: next
+          });
+          await sendSse({
+            type: 'partial_file',
+            file: path,
+            originalContent: orig,
+            content: next
+          });
         }
 
-        await send({
+        await sendSse({
           type: 'done',
-          ok: true,
-          mode: 'generate',
-          model: usedModel,
+          mode: 'patch',
+          model: succeededModel,
+          reply: fullOutputText,
           updatedFiles,
-          skippedFiles,
-          rawOutput: finalOutputText
+          skippedFiles
         });
       } catch (err) {
-        await send({
+        await sendSse({
           type: 'error',
           status: 500,
-          error: `サーバー処理エラー: ${err.message}`
+          error: `サーバー処理エラー: ${err?.message || String(err)}`
         });
       } finally {
-        clearInterval(keepAliveTimer);
-        close();
+        clearInterval(heartbeat);
+        try { await writer.close(); } catch (_) {}
       }
-    };
+    })());
 
-    runPipeline();
-
-    return new Response(stream, {
+    return new Response(readable, {
+      status: 200,
       headers: {
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
-        'Connection': 'keep-alive'
+        'Connection': 'keep-alive',
+        ...corsHeaders
       }
     });
+  } catch (outerErr) {
+    return new Response(JSON.stringify({ error: `リクエスト解析エラー: ${outerErr?.message || String(outerErr)}` }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json', ...corsHeaders }
+    });
   }
+}
 
-  return new Response(JSON.stringify({ ok: false, error: `未知のアクション: ${action}` }), {
-    status: 400,
-    headers: { 'Content-Type': 'application/json' }
+export async function onRequestOptions() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization'
+    }
   });
 }
