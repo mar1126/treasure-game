@@ -12,16 +12,17 @@ if (typeof tabChannel === 'undefined') {
 if (typeof tabInstanceId === 'undefined' || !tabInstanceId) {
   var tabInstanceId = 'TAB-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
-let isReadOnlyTab = false;
-let multiTabDetected = false;
-let multiTabConflictCount = 0;
-let hasTabLock = false;
-let releaseTabLockFn = null;
-let tabLockInitPromise = null;
-let cloudLoadStarted = false;
+var isReadOnlyTab = false;
+var multiTabDetected = false;
+var multiTabConflictCount = 0;
+var hasTabLock = false;
+var releaseTabLockFn = null;
+var tabLockInitPromise = null;
+var cloudLoadStarted = false;
 
-// ★重要：初期ロードとデータ復元が完全に終わるまで保存をブロックするフラグ
-let isSaveReady = false;
+// ★重要：全JS初期化およびロード復元が完了するまで保存を完全にブロックするフラグ
+var isSaveReady = false;
+var lastLoadedSaveData = null;
 
 function isGameTabBlocked() {
   if (window.self !== window.top) return false;
@@ -338,6 +339,12 @@ function getLatestLocalSaveData() {
     if (uid) {
       keys.push('ff_save_' + uid);
     }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('ff_save_') && !keys.includes(k)) {
+        keys.push(k);
+      }
+    }
     for (const key of keys) {
       const raw = localStorage.getItem(key);
       if (raw) {
@@ -358,7 +365,7 @@ function getLatestLocalSaveData() {
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   return {
-    v: 69,
+    v: 70,
     savedAt: Date.now(),
     userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -366,36 +373,36 @@ function buildSavePayload() {
     stamina: Number(typeof stamina !== 'undefined' ? stamina : 0) || 0,
     maxStamina: curMaxStamina || 30,
     staminaUpdatedAt: Number(typeof staminaUpdatedAt !== 'undefined' ? staminaUpdatedAt : Date.now()) || Date.now(),
-    stage: Number(state?.stage) || 1,
-    floor: Number(state?.floor) || 1,
-    maxStage: Number(state?.maxStage) || 1,
-    maxFloor: Number(state?.maxFloor) || 1,
-    maxFloorByStage: state?.maxFloorByStage || { 1: 1 },
-    captured: Array.isArray(captured) ? captured : [],
-    maxCaptured: Number(maxCaptured) || 50,
-    party: Array.isArray(party) ? party : [null, null, null],
-    trainingSlots: Array.isArray(trainingSlots) ? trainingSlots : [null, null, null],
-    maxTrainingSlots: Number(maxTrainingSlots) || 3,
-    cafeLv: Number(cafeLv) || 1,
+    stage: Number(typeof state !== 'undefined' && state?.stage) || 1,
+    floor: Number(typeof state !== 'undefined' && state?.floor) || 1,
+    maxStage: Number(typeof state !== 'undefined' && state?.maxStage) || 1,
+    maxFloor: Number(typeof state !== 'undefined' && state?.maxFloor) || 1,
+    maxFloorByStage: (typeof state !== 'undefined' && state?.maxFloorByStage) ? state.maxFloorByStage : { 1: 1 },
+    captured: (typeof captured !== 'undefined' && Array.isArray(captured)) ? captured : [],
+    maxCaptured: Number(typeof maxCaptured !== 'undefined' ? maxCaptured : 50) || 50,
+    party: (typeof party !== 'undefined' && Array.isArray(party)) ? party : [null, null, null],
+    trainingSlots: (typeof trainingSlots !== 'undefined' && Array.isArray(trainingSlots)) ? trainingSlots : [null, null, null],
+    maxTrainingSlots: Number(typeof maxTrainingSlots !== 'undefined' ? maxTrainingSlots : 3) || 3,
+    cafeLv: Number(typeof cafeLv !== 'undefined' ? cafeLv : 1) || 1,
     cafeUpgradeCost: Number(typeof cafeUpgradeCost !== 'undefined' ? cafeUpgradeCost : 80),
-    staff: Array.isArray(staff) ? staff : [null, null, null],
-    materials: (typeof materials === 'object' && materials) ? materials : {},
-    unlockedRecipes: Array.isArray(unlockedRecipes) ? unlockedRecipes : [],
-    recipeLevels: (typeof recipeLevels === 'object' && recipeLevels) ? recipeLevels : {},
-    landTankTier: Number(landTankTier) || 0,
-    landTankLv: Number(landTankLv) || 1,
-    landUpCost: Number(landUpCost) || 500,
-    autoUnlocked: Boolean(autoUnlocked),
-    autoActive: Boolean(autoActive),
-    speed2xUnlocked: Boolean(speed2xUnlocked),
-    speed2xActive: Boolean(speed2xActive),
-    staminaFastUnlocked: Boolean(staminaFastUnlocked),
-    waveStopMode: Boolean(waveStopMode),
-    speciesSkins: (typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins : {},
-    speciesOverrides: (typeof speciesOverrides === 'object' && speciesOverrides) ? speciesOverrides : {},
-    claimedOfficialAssets: (typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
-    aiBackgrounds: Array.isArray(aiBackgrounds) ? aiBackgrounds : [],
-    aiStamps: Array.isArray(aiStamps) ? aiStamps : [],
+    staff: (typeof staff !== 'undefined' && Array.isArray(staff)) ? staff : [null, null, null],
+    materials: (typeof materials !== 'undefined' && typeof materials === 'object' && materials) ? materials : {},
+    unlockedRecipes: (typeof unlockedRecipes !== 'undefined' && Array.isArray(unlockedRecipes)) ? unlockedRecipes : [],
+    recipeLevels: (typeof recipeLevels !== 'undefined' && typeof recipeLevels === 'object' && recipeLevels) ? recipeLevels : {},
+    landTankTier: Number(typeof landTankTier !== 'undefined' ? landTankTier : 0) || 0,
+    landTankLv: Number(typeof landTankLv !== 'undefined' ? landTankLv : 1) || 1,
+    landUpCost: Number(typeof landUpCost !== 'undefined' ? landUpCost : 500) || 500,
+    autoUnlocked: Boolean(typeof autoUnlocked !== 'undefined' && autoUnlocked),
+    autoActive: Boolean(typeof autoActive !== 'undefined' && autoActive),
+    speed2xUnlocked: Boolean(typeof speed2xUnlocked !== 'undefined' && speed2xUnlocked),
+    speed2xActive: Boolean(typeof speed2xActive !== 'undefined' && speed2xActive),
+    staminaFastUnlocked: Boolean(typeof staminaFastUnlocked !== 'undefined' && staminaFastUnlocked),
+    waveStopMode: Boolean(typeof waveStopMode !== 'undefined' && waveStopMode),
+    speciesSkins: (typeof speciesSkins !== 'undefined' && typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins : {},
+    speciesOverrides: (typeof speciesOverrides !== 'undefined' && typeof speciesOverrides === 'object' && speciesOverrides) ? speciesOverrides : {},
+    claimedOfficialAssets: (typeof claimedOfficialAssets !== 'undefined' && typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
+    aiBackgrounds: (typeof aiBackgrounds !== 'undefined' && Array.isArray(aiBackgrounds)) ? aiBackgrounds : [],
+    aiStamps: (typeof aiStamps !== 'undefined' && Array.isArray(aiStamps)) ? aiStamps : [],
     iconConfig: (typeof iconConfig !== 'undefined' && iconConfig) ? iconConfig : { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 }
   };
 }
@@ -423,7 +430,7 @@ async function syncSaveToCloud(force = false) {
   const uid = getEffectiveUserId();
   if (!uid) return;
   const now = Date.now();
-  if (!force && now - lastCloudSaveAt < 1500) return;
+  if (!force && now - lastCloudSaveAt < 1000) return;
   lastCloudSaveAt = now;
 
   const payload = buildSavePayload();
@@ -457,21 +464,21 @@ function triggerAutoSave(immediateCloud = true) {
   if (immediateCloud) {
     syncSaveToCloud(true);
   } else {
-    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 300);
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 200);
   }
 }
 
 function applySaveData(d) {
   if (isGameTabBlocked()) return;
   if (!d || typeof d !== 'object') return;
-  if (d.userName) playerName = String(d.userName);
-  if (typeof d.gold === 'number') gold = d.gold;
-  if (typeof d.gem === 'number') gem = d.gem;
-  if (typeof d.stamina === 'number') stamina = d.stamina;
-  if (typeof d.maxStamina === 'number') {
-    if (typeof maxStamina !== 'undefined') maxStamina = d.maxStamina;
-  }
-  if (typeof d.staminaUpdatedAt === 'number') staminaUpdatedAt = d.staminaUpdatedAt;
+  lastLoadedSaveData = d;
+
+  if (d.userName && typeof playerName !== 'undefined') playerName = String(d.userName);
+  if (typeof d.gold === 'number' && typeof gold !== 'undefined') gold = d.gold;
+  if (typeof d.gem === 'number' && typeof gem !== 'undefined') gem = d.gem;
+  if (typeof d.stamina === 'number' && typeof stamina !== 'undefined') stamina = d.stamina;
+  if (typeof d.maxStamina === 'number' && typeof maxStamina !== 'undefined') maxStamina = d.maxStamina;
+  if (typeof d.staminaUpdatedAt === 'number' && typeof staminaUpdatedAt !== 'undefined') staminaUpdatedAt = d.staminaUpdatedAt;
 
   if (typeof state === 'object' && state) {
     if (d.stage) state.stage = Number(d.stage) || 1;
@@ -483,33 +490,54 @@ function applySaveData(d) {
     }
   }
 
-  if (Array.isArray(d.captured)) captured = d.captured;
-  if (typeof d.maxCaptured === 'number') maxCaptured = d.maxCaptured;
-  if (Array.isArray(d.party)) party = d.party;
-  if (Array.isArray(d.trainingSlots)) trainingSlots = d.trainingSlots;
-  if (typeof d.maxTrainingSlots === 'number') maxTrainingSlots = d.maxTrainingSlots;
+  if (Array.isArray(d.captured) && typeof captured !== 'undefined') {
+    captured.length = 0;
+    d.captured.forEach(item => captured.push(item));
+  }
+  if (typeof d.maxCaptured === 'number' && typeof maxCaptured !== 'undefined') maxCaptured = d.maxCaptured;
+  if (Array.isArray(d.party) && typeof party !== 'undefined') {
+    party.length = 0;
+    d.party.forEach(item => party.push(item));
+  }
+  if (Array.isArray(d.trainingSlots) && typeof trainingSlots !== 'undefined') {
+    trainingSlots.length = 0;
+    d.trainingSlots.forEach(item => trainingSlots.push(item));
+  }
+  if (typeof d.maxTrainingSlots === 'number' && typeof maxTrainingSlots !== 'undefined') maxTrainingSlots = d.maxTrainingSlots;
 
-  if (typeof d.cafeLv === 'number') cafeLv = d.cafeLv;
+  if (typeof d.cafeLv === 'number' && typeof cafeLv !== 'undefined') cafeLv = d.cafeLv;
   if (typeof d.cafeUpgradeCost === 'number' && typeof cafeUpgradeCost !== 'undefined') cafeUpgradeCost = d.cafeUpgradeCost;
-  if (Array.isArray(d.staff)) staff = d.staff;
+  if (Array.isArray(d.staff) && typeof staff !== 'undefined') {
+    staff.length = 0;
+    d.staff.forEach(item => staff.push(item));
+  }
 
-  materials = (d.materials && typeof d.materials === 'object') ? d.materials : {};
-  unlockedRecipes = Array.isArray(d.unlockedRecipes) ? d.unlockedRecipes : [];
-  recipeLevels = (d.recipeLevels && typeof d.recipeLevels === 'object') ? d.recipeLevels : {};
+  if (typeof materials !== 'undefined') {
+    materials = (d.materials && typeof d.materials === 'object') ? d.materials : {};
+  }
+  if (typeof unlockedRecipes !== 'undefined') {
+    unlockedRecipes.length = 0;
+    if (Array.isArray(d.unlockedRecipes)) d.unlockedRecipes.forEach(item => unlockedRecipes.push(item));
+  }
+  if (typeof recipeLevels !== 'undefined') {
+    recipeLevels = (d.recipeLevels && typeof d.recipeLevels === 'object') ? d.recipeLevels : {};
+  }
 
-  if (typeof d.landTankTier === 'number') landTankTier = d.landTankTier;
-  if (typeof d.landTankLv === 'number') landTankLv = d.landTankLv;
-  if (typeof d.landUpCost === 'number') landUpCost = d.landUpCost;
+  if (typeof d.landTankTier === 'number' && typeof landTankTier !== 'undefined') landTankTier = d.landTankTier;
+  if (typeof d.landTankLv === 'number' && typeof landTankLv !== 'undefined') landTankLv = d.landTankLv;
+  if (typeof d.landUpCost === 'number' && typeof landUpCost !== 'undefined') landUpCost = d.landUpCost;
 
-  if (typeof d.autoUnlocked === 'boolean') autoUnlocked = d.autoUnlocked;
-  if (typeof d.autoActive === 'boolean') autoActive = d.autoActive;
-  if (typeof d.speed2xUnlocked === 'boolean') speed2xUnlocked = d.speed2xUnlocked;
-  if (typeof d.speed2xActive === 'boolean') speed2xActive = d.speed2xActive;
-  if (typeof d.staminaFastUnlocked === 'boolean') staminaFastUnlocked = d.staminaFastUnlocked;
-  if (typeof d.waveStopMode === 'boolean') waveStopMode = d.waveStopMode;
+  if (typeof d.autoUnlocked === 'boolean' && typeof autoUnlocked !== 'undefined') autoUnlocked = d.autoUnlocked;
+  if (typeof d.autoActive === 'boolean' && typeof autoActive !== 'undefined') autoActive = d.autoActive;
+  if (typeof d.speed2xUnlocked === 'boolean' && typeof speed2xUnlocked !== 'undefined') speed2xUnlocked = d.speed2xUnlocked;
+  if (typeof d.speed2xActive === 'boolean' && typeof speed2xActive !== 'undefined') speed2xActive = d.speed2xActive;
+  if (typeof d.staminaFastUnlocked === 'boolean' && typeof staminaFastUnlocked !== 'undefined') staminaFastUnlocked = d.staminaFastUnlocked;
+  if (typeof d.waveStopMode === 'boolean' && typeof waveStopMode !== 'undefined') waveStopMode = d.waveStopMode;
 
-  if (d.speciesSkins && typeof d.speciesSkins === 'object') speciesSkins = d.speciesSkins;
-  if (d.speciesOverrides && typeof d.speciesOverrides === 'object') {
+  if (d.speciesSkins && typeof d.speciesSkins === 'object' && typeof speciesSkins !== 'undefined') {
+    speciesSkins = d.speciesSkins;
+  }
+  if (d.speciesOverrides && typeof d.speciesOverrides === 'object' && typeof speciesOverrides !== 'undefined') {
     speciesOverrides = d.speciesOverrides;
     Object.keys(speciesOverrides).forEach(origKey => {
       const ov = speciesOverrides[origKey];
@@ -518,23 +546,35 @@ function applySaveData(d) {
       }
     });
   }
-  if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
-  if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
-  if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
-  if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
+  if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object' && typeof claimedOfficialAssets !== 'undefined') {
+    claimedOfficialAssets = d.claimedOfficialAssets;
+  }
+  if (Array.isArray(d.aiBackgrounds) && typeof aiBackgrounds !== 'undefined') {
+    aiBackgrounds.length = 0;
+    d.aiBackgrounds.forEach(item => aiBackgrounds.push(item));
+  }
+  if (Array.isArray(d.aiStamps) && typeof aiStamps !== 'undefined') {
+    aiStamps.length = 0;
+    d.aiStamps.forEach(item => aiStamps.push(item));
+  }
+  if (d.iconConfig && typeof d.iconConfig === 'object' && typeof iconConfig !== 'undefined') {
+    iconConfig = d.iconConfig;
+  }
 
   if (typeof normalizeSpeciesName === 'function') {
-    (captured || []).forEach(m => {
-      if (m && m.name) {
-        const nextName = normalizeSpeciesName(m.name);
-        if (nextName !== m.name) {
-          m.name = nextName;
-          const sp = typeof getSpeciesData === 'function' ? getSpeciesData(nextName) : null;
-          if (sp) m.elem = sp.elem || m.elem;
+    if (typeof captured !== 'undefined' && Array.isArray(captured)) {
+      captured.forEach(m => {
+        if (m && m.name) {
+          const nextName = normalizeSpeciesName(m.name);
+          if (nextName !== m.name) {
+            m.name = nextName;
+            const sp = typeof getSpeciesData === 'function' ? getSpeciesData(nextName) : null;
+            if (sp) m.elem = sp.elem || m.elem;
+          }
         }
-      }
-    });
-    if (speciesSkins && typeof speciesSkins === 'object') {
+      });
+    }
+    if (typeof speciesSkins !== 'undefined' && speciesSkins && typeof speciesSkins === 'object') {
       Object.keys(speciesSkins).forEach(k => {
         const nk = normalizeSpeciesName(k);
         if (nk !== k && speciesSkins[k]) {
@@ -547,7 +587,12 @@ function applySaveData(d) {
         }
       });
     }
-    [party, trainingSlots, staff].forEach(arr => {
+    const partyList = [
+      typeof party !== 'undefined' ? party : null,
+      typeof trainingSlots !== 'undefined' ? trainingSlots : null,
+      typeof staff !== 'undefined' ? staff : null
+    ];
+    partyList.forEach(arr => {
       if (Array.isArray(arr)) {
         arr.forEach(m => {
           if (m && typeof m === 'object' && m.name) {
@@ -561,7 +606,7 @@ function applySaveData(d) {
         });
       }
     });
-    if (iconConfig && iconConfig.species && iconConfig.species !== 'デフォルト') {
+    if (typeof iconConfig !== 'undefined' && iconConfig && iconConfig.species && iconConfig.species !== 'デフォルト') {
       iconConfig.species = normalizeSpeciesName(iconConfig.species);
     }
     try {
@@ -612,9 +657,9 @@ function applySaveData(d) {
   }
 
   const nameInp = document.getElementById('player-name');
-  if (nameInp) nameInp.value = playerName;
+  if (nameInp && typeof playerName !== 'undefined') nameInp.value = playerName;
   const hudName = document.getElementById('hud-name');
-  if (hudName) hudName.textContent = playerName;
+  if (hudName && typeof playerName !== 'undefined') hudName.textContent = playerName;
 
   if (typeof applyOfficialMonHistoryToSkins === 'function' && window._lastOfficialAssetsMap) {
     applyOfficialMonHistoryToSkins(window._lastOfficialAssetsMap, null, false);
@@ -676,14 +721,35 @@ function closeOfflineBonusModal() {
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
 
+// 全JSの変数初期化が完了するのを待ってから安全に復元を実行
+function waitForGameVarsReady(maxWaitMs = 3000) {
+  return new Promise(resolve => {
+    const start = Date.now();
+    const check = () => {
+      if (typeof state !== 'undefined' && typeof captured !== 'undefined' && typeof gold !== 'undefined') {
+        resolve(true);
+        return;
+      }
+      if (Date.now() - start >= maxWaitMs) {
+        resolve(false);
+        return;
+      }
+      setTimeout(check, 30);
+    };
+    check();
+  });
+}
+
 async function initCloudLoad() {
   if (cloudLoadStarted || isGameTabBlocked()) return;
   cloudLoadStarted = true;
   const lockOk = await ensureSingleTabLock();
   if (!lockOk || isGameTabBlocked()) return;
 
-  let localData = getLatestLocalSaveData();
+  // ★他ファイルの let 変数（state, captured, gold等）が定義され終わるまで確実に待機
+  await waitForGameVarsReady(3000);
 
+  let localData = getLatestLocalSaveData();
   if (localData) {
     applySaveData(localData);
   }
@@ -696,14 +762,14 @@ async function initCloudLoad() {
   }
 
   try {
-    const res = await fetch('/api/save?user_id=' + encodeURIComponent(uid));
+    const res = await fetch('/api/save?user_id=' + encodeURIComponent(uid) + '&_t=' + Date.now());
     if (!res.ok) throw new Error();
     const row = await res.json();
     if (row && row.save_json) {
       const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
       const cloudTime = Number(cloudData.savedAt) || 0;
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
-      if (!localData || cloudTime > localTime) {
+      if (!localData || cloudTime >= localTime) {
         applySaveData(cloudData);
       }
     }
@@ -728,18 +794,18 @@ async function loadFromCloudById() {
   const targetId = inp.value.trim();
   if (!targetId) return alert('引き継ぎIDを入力してください');
   try {
-    const res = await fetch('/api/save?user_id=' + encodeURIComponent(targetId));
+    const res = await fetch('/api/save?user_id=' + encodeURIComponent(targetId) + '&_t=' + Date.now());
     if (!res.ok) throw new Error();
     const row = await res.json();
     if (!row || !row.save_json) return alert('指定されたIDのセーブデータが見つかりませんでした');
-    userId = targetId;
-    localStorage.setItem('treasure_uid', userId);
+    if (typeof userId !== 'undefined') userId = targetId;
+    localStorage.setItem('treasure_uid', targetId);
     const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
     applySaveData(cloudData);
     isSaveReady = true;
     saveToLocalOnly();
     const uidEl = document.getElementById('my-user-id');
-    if (uidEl) uidEl.textContent = userId;
+    if (uidEl) uidEl.textContent = targetId;
     showToast('セーブデータを正常に復元しました！');
   } catch (e) {
     alert('データ復元エラー: ' + e.message);
@@ -789,16 +855,17 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// 定期的な即時ローカル＆クラウドオートセーブタイマー（2秒毎・ロード完了後のみ動作）
+// 定期的な即時ローカル＆クラウドオートセーブタイマー（1.5秒毎・ロード完了後のみ動作）
 if (!window._autoSaveIntervalTimer) {
   window._autoSaveIntervalTimer = setInterval(() => {
     if (isSaveReady && !isGameTabBlocked()) {
       triggerAutoSave(true);
     }
-  }, 2000);
+  }, 1500);
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+// ★DOMContentLoadedではなく、全スクリプトの解析と初期化が完了する window.load のタイミングで実行
+window.addEventListener('load', () => {
   const uidEl = document.getElementById('my-user-id');
   const uid = getEffectiveUserId();
   if (uidEl && uid) uidEl.textContent = uid;
