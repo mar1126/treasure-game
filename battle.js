@@ -1008,6 +1008,7 @@ function tickBattleLoop() {
       if (typeof resetBattleAllies === 'function') resetBattleAllies();
       if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
       if (typeof updateUI === 'function') updateUI();
+      if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
       showToast('全滅してしまった…体制を立て直そう！');
     }, 680);
     return;
@@ -1057,6 +1058,7 @@ function startBattle(ev) {
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
   startBattleLoop();
 }
 
@@ -1072,6 +1074,7 @@ function retreatBattle(ev) {
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
   if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
   showToast('バトルから退却しました');
 }
 

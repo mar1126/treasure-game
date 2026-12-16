@@ -408,16 +408,15 @@ async function syncSaveToCloud(force = false) {
   }
 }
 
-function triggerAutoSave(immediateCloud = false) {
+function triggerAutoSave(immediateCloud = true) {
   if (isGameTabBlocked()) return;
   saveToLocalOnly();
-  if (immediateCloud) {
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    syncSaveToCloud(true);
-    return;
-  }
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 2500);
+  if (immediateCloud) {
+    syncSaveToCloud(true);
+  } else {
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 500);
+  }
 }
 
 function applySaveData(d) {
@@ -699,14 +698,16 @@ async function loadFromCloudById() {
 
 window.addEventListener('pagehide', () => {
   if (!isGameTabBlocked()) {
-    triggerAutoSave(true);
+    saveToLocalOnly();
+    syncSaveToCloud(true);
     releaseTabLock();
   }
 });
 
 window.addEventListener('beforeunload', () => {
   if (!isGameTabBlocked()) {
-    triggerAutoSave(true);
+    saveToLocalOnly();
+    syncSaveToCloud(true);
     releaseTabLock();
   }
 });
@@ -714,18 +715,19 @@ window.addEventListener('beforeunload', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') {
     if (!isGameTabBlocked()) {
-      triggerAutoSave(true);
+      saveToLocalOnly();
+      syncSaveToCloud(true);
     }
   }
 });
 
-// 15秒ごとの定期オートセーブタイマー
+// 定期的な即時ローカル＆クラウドオートセーブタイマー（3秒毎）
 if (!window._autoSaveIntervalTimer) {
   window._autoSaveIntervalTimer = setInterval(() => {
     if (!isGameTabBlocked()) {
-      triggerAutoSave(false);
+      triggerAutoSave(true);
     }
-  }, 15000);
+  }, 3000);
 }
 
 window.addEventListener('DOMContentLoaded', () => {
