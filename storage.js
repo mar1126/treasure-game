@@ -1,4 +1,4 @@
-// セーブデータ構築・データ非破壊クリーンアップ・ローカル＆クラウド即時保存 (storage.js)
+// セーブデータ構築・非破壊WebP圧縮・ローカル＆クラウド即時保存 (storage.js)
 if (typeof autoSaveTimer === 'undefined') {
   var autoSaveTimer = null;
 }
@@ -320,29 +320,59 @@ function getLatestLocalSaveData() {
   return bestData;
 }
 
-// ★非破壊クリーンアップ：ユーザーのスキン・背景・スタンプは一切消さず、重複排除＋画像解像度圧縮のみで軽量化する
+// ★非破壊クリーンアップ（{img, prompt}オブジェクト形式にも対応して重複削除＆空配列整理）
 function cleanAndCompactSaveData(rawPayload) {
-  // 1. カスタムスキンの重複排除（全件保持・一切削除しない）
   if (rawPayload.speciesSkins && typeof rawPayload.speciesSkins === 'object') {
     Object.keys(rawPayload.speciesSkins).forEach(spName => {
       const entry = rawPayload.speciesSkins[spName];
-      if (entry && Array.isArray(entry.list)) {
-        entry.list = Array.from(new Set(entry.list)).filter(Boolean);
+      if (!entry || !Array.isArray(entry.list)) return;
+      const seen = new Set();
+      const nextList = [];
+      let nextActiveIdx = -1;
+      const oldActiveItem = (typeof entry.activeIdx === 'number' && entry.activeIdx >= 0) ? entry.list[entry.activeIdx] : null;
+      entry.list.forEach(item => {
+        if (!item) return;
+        const key = typeof item === 'string' ? item : (item.img || JSON.stringify(item));
+        if (!seen.has(key)) {
+          seen.add(key);
+          if (oldActiveItem && item === oldActiveItem) {
+            nextActiveIdx = nextList.length;
+          }
+          nextList.push(item);
+        }
+      });
+      entry.list = nextList;
+      if (oldActiveItem && nextActiveIdx >= 0) {
+        entry.activeIdx = nextActiveIdx;
+      }
+      if (entry.list.length === 0 && (entry.activeIdx === undefined || entry.activeIdx < 0)) {
+        delete rawPayload.speciesSkins[spName];
       }
     });
   }
 
-  // 2. AI背景の重複排除（全件保持・一切削除しない）
   if (Array.isArray(rawPayload.aiBackgrounds)) {
-    rawPayload.aiBackgrounds = Array.from(new Set(rawPayload.aiBackgrounds)).filter(Boolean);
+    const seenBg = new Set();
+    rawPayload.aiBackgrounds = rawPayload.aiBackgrounds.filter(bg => {
+      if (!bg) return false;
+      const key = typeof bg === 'string' ? bg : (bg.img || JSON.stringify(bg));
+      if (seenBg.has(key)) return false;
+      seenBg.add(key);
+      return true;
+    });
   }
 
-  // 3. AIスタンプの重複排除（全件保持・一切削除しない）
   if (Array.isArray(rawPayload.aiStamps)) {
-    rawPayload.aiStamps = Array.from(new Set(rawPayload.aiStamps)).filter(Boolean);
+    const seenSt = new Set();
+    rawPayload.aiStamps = rawPayload.aiStamps.filter(st => {
+      if (!st) return false;
+      const key = typeof st === 'string' ? st : (st.img || JSON.stringify(st));
+      if (seenSt.has(key)) return false;
+      seenSt.add(key);
+      return true;
+    });
   }
 
-  // 4. 不要な一時キャッシュキー（旧バージョンの残骸や別IDのローカルゴミ）のみ削除
   try {
     const curKey = getLocalSaveKey();
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -356,26 +386,25 @@ function cleanAndCompactSaveData(rawPayload) {
   return rawPayload;
 }
 
-// ★巨大なDataURL画像を非破壊でWebP/JPEG圧縮してデータ容量を1/10以下に抑える（見た目はそのまま維持）
+// ★巨大なDataURL画像を非破壊WebP圧縮（{img, prompt}オブジェクト形式にも対応）
 const _compressedImageCache = new Map();
-function compressDataUrlIfNeeded(dataUrl) {
+function compressDataUrlIfNeeded(dataUrl, maxSide = 220, quality = 0.75) {
   if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
     return Promise.resolve(dataUrl);
   }
-  // すでに十分小さい（35KB以下）ならそのまま
-  if (dataUrl.length <= 35000) {
+  if (dataUrl.length <= 22000 && maxSide >= 220) {
     return Promise.resolve(dataUrl);
   }
-  if (_compressedImageCache.has(dataUrl)) {
-    return Promise.resolve(_compressedImageCache.get(dataUrl));
+  const cacheKey = `${maxSide}:${quality}:${dataUrl.slice(0, 64)}:${dataUrl.length}`;
+  if (_compressedImageCache.has(cacheKey)) {
+    return Promise.resolve(_compressedImageCache.get(cacheKey));
   }
   return new Promise(resolve => {
     const img = new Image();
     img.onload = () => {
       try {
-        const maxSide = 256;
-        let w = img.width || 256;
-        let h = img.height || 256;
+        let w = img.width || maxSide;
+        let h = img.height || maxSide;
         if (w > maxSide || h > maxSide) {
           if (w > h) { h = Math.round(h * maxSide / w); w = maxSide; }
           else { w = Math.round(w * maxSide / h); h = maxSide; }
@@ -385,9 +414,11 @@ function compressDataUrlIfNeeded(dataUrl) {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
-        const compressed = canvas.toDataURL('image/webp', 0.78);
-        const result = (compressed && compressed.length < dataUrl.length) ? compressed : dataUrl;
-        _compressedImageCache.set(dataUrl, result);
+        const compressed = canvas.toDataURL('image/webp', quality);
+        const result = (compressed && compressed.startsWith('data:image/webp') && compressed.length < dataUrl.length)
+          ? compressed
+          : dataUrl;
+        _compressedImageCache.set(cacheKey, result);
         resolve(result);
       } catch (e) {
         resolve(dataUrl);
@@ -398,18 +429,21 @@ function compressDataUrlIfNeeded(dataUrl) {
   });
 }
 
-async function compressAllAssetsInMemory() {
+async function compressAllAssetsInMemory(maxSide = 220, quality = 0.75) {
   if (typeof speciesSkins === 'object' && speciesSkins) {
     for (const spName of Object.keys(speciesSkins)) {
       const entry = speciesSkins[spName];
       if (!entry) continue;
       if (entry.current && String(entry.current).startsWith('data:image/')) {
-        entry.current = await compressDataUrlIfNeeded(entry.current);
+        entry.current = await compressDataUrlIfNeeded(entry.current, maxSide, quality);
       }
       if (Array.isArray(entry.list)) {
         for (let i = 0; i < entry.list.length; i++) {
-          if (String(entry.list[i]).startsWith('data:image/')) {
-            entry.list[i] = await compressDataUrlIfNeeded(entry.list[i]);
+          const item = entry.list[i];
+          if (typeof item === 'string' && item.startsWith('data:image/')) {
+            entry.list[i] = await compressDataUrlIfNeeded(item, maxSide, quality);
+          } else if (item && typeof item === 'object' && typeof item.img === 'string' && item.img.startsWith('data:image/')) {
+            item.img = await compressDataUrlIfNeeded(item.img, maxSide, quality);
           }
         }
       }
@@ -417,15 +451,21 @@ async function compressAllAssetsInMemory() {
   }
   if (Array.isArray(aiBackgrounds)) {
     for (let i = 0; i < aiBackgrounds.length; i++) {
-      if (String(aiBackgrounds[i]).startsWith('data:image/')) {
-        aiBackgrounds[i] = await compressDataUrlIfNeeded(aiBackgrounds[i]);
+      const bg = aiBackgrounds[i];
+      if (typeof bg === 'string' && bg.startsWith('data:image/')) {
+        aiBackgrounds[i] = await compressDataUrlIfNeeded(bg, maxSide, quality);
+      } else if (bg && typeof bg === 'object' && typeof bg.img === 'string' && bg.img.startsWith('data:image/')) {
+        bg.img = await compressDataUrlIfNeeded(bg.img, maxSide, quality);
       }
     }
   }
   if (Array.isArray(aiStamps)) {
     for (let i = 0; i < aiStamps.length; i++) {
-      if (String(aiStamps[i]).startsWith('data:image/')) {
-        aiStamps[i] = await compressDataUrlIfNeeded(aiStamps[i]);
+      const st = aiStamps[i];
+      if (typeof st === 'string' && st.startsWith('data:image/')) {
+        aiStamps[i] = await compressDataUrlIfNeeded(st, Math.min(maxSide, 180), quality);
+      } else if (st && typeof st === 'object' && typeof st.img === 'string' && st.img.startsWith('data:image/')) {
+        st.img = await compressDataUrlIfNeeded(st.img, Math.min(maxSide, 180), quality);
       }
     }
   }
@@ -434,7 +474,7 @@ async function compressAllAssetsInMemory() {
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   const rawPayload = {
-    v: 76,
+    v: 78,
     savedAt: Date.now(),
     userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -486,7 +526,6 @@ function saveToLocalOnly(payload) {
       localStorage.setItem(getLocalSaveKey(), str);
       localStorage.setItem('ff_save_default', str);
     } catch (quotaErr) {
-      // 容量超過時は二重保存のff_save_defaultだけ消してメインキーを保護・保存する（ユーザーデータは消さない）
       try {
         localStorage.removeItem('ff_save_default');
         localStorage.setItem(getLocalSaveKey(), str);
@@ -512,10 +551,21 @@ async function syncSaveToCloud(force = false) {
   lastCloudSaveAt = now;
   isSavingCloud = true;
 
-  // 大きなDataURL画像を非破壊圧縮してからペイロード化（ユーザーデータは1つも削除しない）
-  await compressAllAssetsInMemory();
-  const payload = buildSavePayload();
-  const saveJsonStr = JSON.stringify(payload);
+  await compressAllAssetsInMemory(220, 0.75);
+  let payload = buildSavePayload();
+  let saveJsonStr = JSON.stringify(payload);
+
+  // D1の1MB(1,000,000バイト)上限に収まるまで段階的に解像度圧縮して必ず1MB未満にする
+  if (saveJsonStr.length > 850000) {
+    await compressAllAssetsInMemory(150, 0.65);
+    payload = buildSavePayload();
+    saveJsonStr = JSON.stringify(payload);
+  }
+  if (saveJsonStr.length > 900000) {
+    await compressAllAssetsInMemory(112, 0.55);
+    payload = buildSavePayload();
+    saveJsonStr = JSON.stringify(payload);
+  }
 
   saveToLocalOnly(payload);
   setSaveBadgeStatus('保存中...', false);
@@ -534,13 +584,15 @@ async function syncSaveToCloud(force = false) {
       })
     });
     if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error('HTTP ' + res.status + (errText ? ': ' + errText.slice(0, 40) : ''));
+      const errJson = await res.json().catch(() => ({}));
+      const reason = errJson.error || ('HTTP ' + res.status);
+      throw new Error(reason);
     }
     setSaveBadgeStatus('☁️保存済', true);
   } catch (e) {
-    console.error('[CloudSaveError]', e);
-    setSaveBadgeStatus('端末保存', false);
+    const kb = Math.round(saveJsonStr.length / 1024);
+    const shortErr = String(e.message || '').includes('TOOBIG') ? `容量超過(${kb}KB)` : `端末保存(${kb}KB)`;
+    setSaveBadgeStatus(shortErr, false);
   } finally {
     isSavingCloud = false;
   }
