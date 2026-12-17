@@ -1,4 +1,4 @@
-// セーブデータ構築・増殖スキン重複整理・ローカル＆クラウド即時保存 (storage.js)
+// セーブデータ構築・超軽量差分クラウド即時保存 (storage.js)
 if (typeof autoSaveTimer === 'undefined') {
   var autoSaveTimer = null;
 }
@@ -24,6 +24,7 @@ let hasPendingCloudSave = false;
 
 let lastCloudSavedHash = '';
 let lastLocalSavedHash = '';
+let lastUploadedAssetHash = '';
 let savingBadgeTimer = null;
 let actionCheckTimer = null;
 
@@ -432,7 +433,7 @@ function buildSavePayload() {
     playerName = resolvedName;
   }
   const rawPayload = {
-    v: 81,
+    v: 82,
     savedAt: Date.now(),
     userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -475,9 +476,40 @@ function buildSavePayload() {
   return cleanDuplicateAssetsOnly(rawPayload);
 }
 
+// ★画像データ部分だけのハッシュを計算（変化がなければクラウド送信から画像を省略し、0.1秒で保存完了させる）
+function getAssetOnlyHash(payload) {
+  return JSON.stringify({
+    speciesSkins: payload.speciesSkins || {},
+    aiBackgrounds: payload.aiBackgrounds || [],
+    aiStamps: payload.aiStamps || []
+  });
+}
+
 function getPayloadContentHash(payload) {
   const clone = { ...payload, savedAt: 0 };
   return JSON.stringify(clone);
+}
+
+// ★軽量版クラウド送信ペイロード作成（画像アセットが変わっていない時は画像データを省略して数KBに圧縮）
+function buildCloudWirePayload(fullPayload, forceFull = false) {
+  const assetHash = getAssetOnlyHash(fullPayload);
+  const assetsChanged = forceFull || !lastUploadedAssetHash || (assetHash !== lastUploadedAssetHash);
+  if (assetsChanged) {
+    return {
+      wirePayload: fullPayload,
+      assetHash,
+      isDelta: false
+    };
+  }
+  const deltaPayload = { ...fullPayload, _omitAssets: true };
+  delete deltaPayload.speciesSkins;
+  delete deltaPayload.aiBackgrounds;
+  delete deltaPayload.aiStamps;
+  return {
+    wirePayload: deltaPayload,
+    assetHash,
+    isDelta: true
+  };
 }
 
 function saveToLocalOnly(payload) {
@@ -491,10 +523,16 @@ function saveToLocalOnly(payload) {
       localStorage.setItem(getLocalSaveKey(), str);
       localStorage.setItem('ff_save_default', str);
     } catch (quotaErr) {
+      // 容量制限(5MB)超過時は大きい画像データを省いた軽量版をローカルに確実に残す
       try {
         localStorage.removeItem('ff_save_default');
         localStorage.setItem(getLocalSaveKey(), str);
-      } catch (e2) {}
+      } catch (e2) {
+        try {
+          const liteData = { ...data, _omitAssets: true, speciesSkins: {}, aiBackgrounds: [], aiStamps: [] };
+          localStorage.setItem(getLocalSaveKey(), JSON.stringify(liteData));
+        } catch (e3) {}
+      }
     }
   } catch (e) {}
 }
@@ -520,12 +558,12 @@ async function syncSaveToCloud(force = false) {
     saveToLocalOnly(payload);
   }
 
-  // 中身に全く変化がなければクラウド通信をスキップ（通信量ゼロ）
+  // 中身に全く変化がなければクラウド通信をスキップ
   if (!force && contentHash === lastCloudSavedHash) {
     return;
   }
 
-  // ★通信中の場合はスキップせず「完了後に必ず最新データを送信する予約」を立てる
+  // 通信中の場合はスキップせず「完了後に必ず最新データを送信する予約」を立てる
   if (isSavingCloud) {
     hasPendingCloudSave = true;
     return;
@@ -534,9 +572,10 @@ async function syncSaveToCloud(force = false) {
   lastCloudSaveAt = Date.now();
   isSavingCloud = true;
   hasPendingCloudSave = false;
-  const saveJsonStr = JSON.stringify(payload);
 
-  // 通信に400ms以上かかった時だけ「保存中...」を表示（チカチカ防止）
+  const { wirePayload, assetHash, isDelta } = buildCloudWirePayload(payload, false);
+  const saveJsonStr = JSON.stringify(wirePayload);
+
   if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
   savingBadgeTimer = setTimeout(() => {
     if (isSavingCloud) {
@@ -545,7 +584,6 @@ async function syncSaveToCloud(force = false) {
   }, 400);
 
   try {
-    // ★注意: keepalive: true を外すことでブラウザの64KB強制遮断（Failed to fetch）を回避する
     const res = await fetch('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -554,6 +592,7 @@ async function syncSaveToCloud(force = false) {
         user_name: payload.userName,
         max_stage: payload.maxStage,
         max_floor: payload.maxFloor,
+        is_delta: isDelta,
         save_json: saveJsonStr
       })
     });
@@ -563,15 +602,21 @@ async function syncSaveToCloud(force = false) {
       throw new Error(reason);
     }
     lastCloudSavedHash = contentHash;
+    lastUploadedAssetHash = assetHash;
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
     setSaveBadgeStatus('☁️保存済', true);
   } catch (e) {
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
-    const msg = String(e.message || 'err').slice(0, 22);
-    setSaveBadgeStatus('保存エラー:' + msg, false);
+    // サーバー側にベースデータが無かった場合などはフルデータで1回だけ自動リトライ
+    if (isDelta && lastUploadedAssetHash) {
+      lastUploadedAssetHash = '';
+      hasPendingCloudSave = true;
+    } else {
+      const msg = String(e.message || 'err').slice(0, 22);
+      setSaveBadgeStatus('保存エラー:' + msg, false);
+    }
   } finally {
     isSavingCloud = false;
-    // ★通信中に別の操作（分解やガチャ等）が起きていたら、間髪入れずに最新データを送信！
     if (hasPendingCloudSave) {
       hasPendingCloudSave = false;
       syncSaveToCloud(true);
@@ -596,13 +641,13 @@ function triggerAutoSave(immediateCloud = true) {
   }
 }
 
-// ★ユーザーのあらゆる操作（クリック・タップ・入力確定）を自動検知して即時保存
+// ユーザーのあらゆる操作（クリック・タップ・入力確定）を自動検知して即時保存
 function scheduleActionAutoSave() {
   if (!isSaveReady || isGameTabBlocked()) return;
   if (actionCheckTimer) clearTimeout(actionCheckTimer);
   actionCheckTimer = setTimeout(() => {
     triggerAutoSave(true);
-  }, 150);
+  }, 120);
 }
 
 if (!window._globalActionSaveBound) {
@@ -663,7 +708,12 @@ function applySaveData(d) {
   if (typeof d.staminaFastUnlocked === 'boolean') staminaFastUnlocked = d.staminaFastUnlocked;
   if (typeof d.waveStopMode === 'boolean') waveStopMode = d.waveStopMode;
 
-  if (d.speciesSkins && typeof d.speciesSkins === 'object') speciesSkins = d.speciesSkins;
+  if (!d._omitAssets) {
+    if (d.speciesSkins && typeof d.speciesSkins === 'object') speciesSkins = d.speciesSkins;
+    if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
+    if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
+  }
+
   if (d.speciesOverrides && typeof d.speciesOverrides === 'object') {
     speciesOverrides = d.speciesOverrides;
     Object.keys(speciesOverrides).forEach(origKey => {
@@ -674,8 +724,6 @@ function applySaveData(d) {
     });
   }
   if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
-  if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
-  if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
 
   cleanDuplicateAssetsOnly({ speciesSkins, aiBackgrounds, aiStamps });
@@ -859,9 +907,19 @@ async function initCloudLoad() {
       const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
       const cloudTime = Number(cloudData.savedAt) || 0;
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
+
+      // ローカルが画像省略版だった場合、クラウド側から画像アセットだけは補完する
+      if (localData && localData._omitAssets && !cloudData._omitAssets) {
+        if (cloudData.speciesSkins && typeof cloudData.speciesSkins === 'object') speciesSkins = cloudData.speciesSkins;
+        if (Array.isArray(cloudData.aiBackgrounds)) aiBackgrounds = cloudData.aiBackgrounds;
+        if (Array.isArray(cloudData.aiStamps)) aiStamps = cloudData.aiStamps;
+      }
+
       if (!localData || cloudTime >= localTime) {
         applySaveData(cloudData);
       }
+      // クラウドの最新画像ハッシュを記録しておく（以降の変更時は軽量差分送信だけで済むようにする）
+      lastUploadedAssetHash = getAssetOnlyHash(buildSavePayload());
     }
     isSaveReady = true;
     await syncSaveToCloud(true);
@@ -892,6 +950,7 @@ async function loadFromCloudById() {
     localStorage.setItem('treasure_uid', userId);
     const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
     applySaveData(cloudData);
+    lastUploadedAssetHash = getAssetOnlyHash(buildSavePayload());
     isSaveReady = true;
     saveToLocalOnly();
     const uidEl = document.getElementById('my-user-id');
@@ -907,16 +966,29 @@ function sendBeaconSave() {
   const uid = getResolvedUserId();
   if (!uid) return;
   try {
-    const data = buildSavePayload();
-    const saveJsonStr = JSON.stringify(data);
+    const fullData = buildSavePayload();
+    // ★閉じる瞬間は「画像省略版の超軽量データ（数KB）」を優先して sendBeacon（64KB制限内）で確実にサーバーへ届ける！
+    const { wirePayload, isDelta } = buildCloudWirePayload(fullData, false);
+    const beaconPayload = wirePayload.length > 55000
+      ? (() => {
+          const lite = { ...fullData, _omitAssets: true };
+          delete lite.speciesSkins;
+          delete lite.aiBackgrounds;
+          delete lite.aiStamps;
+          return lite;
+        })()
+      : wirePayload;
+
     const bodyStr = JSON.stringify({
       user_id: uid,
-      user_name: data.userName,
-      max_stage: data.maxStage,
-      max_floor: data.maxFloor,
-      save_json: saveJsonStr
+      user_name: fullData.userName,
+      max_stage: fullData.maxStage,
+      max_floor: fullData.maxFloor,
+      is_delta: Boolean(beaconPayload._omitAssets),
+      save_json: JSON.stringify(beaconPayload)
     });
-    if (navigator && typeof navigator.sendBeacon === 'function' && bodyStr.length < 60000) {
+
+    if (navigator && typeof navigator.sendBeacon === 'function' && bodyStr.length < 62000) {
       const blob = new Blob([bodyStr], { type: 'application/json' });
       navigator.sendBeacon('/api/save', blob);
     } else {
@@ -948,16 +1020,16 @@ window.addEventListener('beforeunload', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden' && isSaveReady && !isGameTabBlocked()) {
     saveToLocalOnly();
+    sendBeaconSave();
     syncSaveToCloud(true);
   }
 });
 
-// ★放置中の売上加算やオート戦闘進行などの自動変化を監視
+// 放置中の売上加算やオート戦闘進行などの自動変化を監視
 if (!window._autoSaveIntervalTimer) {
   let idleTick = 0;
   window._autoSaveIntervalTimer = setInterval(() => {
     if (!isSaveReady || isGameTabBlocked()) return;
-    // 毎秒ローカルには即時保存
     const payload = buildSavePayload();
     const contentHash = getPayloadContentHash(payload);
     if (contentHash !== lastLocalSavedHash) {
