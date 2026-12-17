@@ -391,6 +391,13 @@ function sanitizeAndApplyOverrides() {
 
     const targetName = override.name ? override.name.trim() : origName;
 
+    // グリフォンとアークグリフォンの誤った入れ替わりオーバーライドを自動除外
+    if ((origName === 'グリフォン' && targetName === 'アークグリフォン') ||
+        (origName === 'アークグリフォン' && targetName === 'グリフォン')) {
+      console.warn(`[Data Repair] グリフォン/アークグリフォンの不整合オーバーライドを除外しました: ${origName} -> ${targetName}`);
+      return;
+    }
+
     // 既に他の種族名として使われている場合は重複（競合バグ）とみなして除外
     if (seenNames.has(targetName)) {
       console.warn(`[Data Repair] 競合・破損したオーバーライドを検出して除外しました: ${origName} -> ${targetName}`);
