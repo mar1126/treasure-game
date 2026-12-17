@@ -356,7 +356,6 @@ function cleanDuplicateAssetsOnly(rawPayload) {
         const promptStr = (item && typeof item === 'object' && item.prompt) ? String(item.prompt) : '';
 
         if (!imgUrl) return;
-        // 元の公式URLが存在するのにDataURLとして増殖した複製は除外
         if (promptStr && officialPromptKeys.has(promptStr) && String(imgUrl).startsWith('data:image/')) {
           return;
         }
@@ -427,7 +426,7 @@ function buildSavePayload() {
     playerName = resolvedName;
   }
   const rawPayload = {
-    v: 80,
+    v: 81,
     savedAt: Date.now(),
     userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -511,10 +510,10 @@ async function syncSaveToCloud(force = false) {
   setSaveBadgeStatus('保存中...', false);
 
   try {
+    // ★注意: keepalive: true を外すことでブラウザの64KB強制遮断（Failed to fetch）を回避する
     const res = await fetch('/api/save', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      keepalive: true,
       body: JSON.stringify({
         user_id: uid,
         user_name: payload.userName,
@@ -860,7 +859,6 @@ function sendBeaconSave() {
       fetch('/api/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        keepalive: true,
         body: bodyStr
       }).catch(() => {});
     }
