@@ -365,7 +365,62 @@ function getDefaultMonsterVisual(name) {
   return '/images/mon_slime.png';
 }
 
-var speciesOverrides = (typeof speciesOverrides !== 'undefined' && speciesOverrides) ? speciesOverrides : {};
+var speciesOverrides = {};
+try {
+  const savedOverrides = localStorage.getItem('ff_species_overrides');
+  if (savedOverrides) {
+    speciesOverrides = JSON.parse(savedOverrides) || {};
+  }
+} catch (e) {
+  speciesOverrides = {};
+}
+
+// 【修復機能】壊れたオーバーライドや重複した名前を自動クレンジングして正常に戻す
+function sanitizeAndApplyOverrides() {
+  if (!speciesOverrides || typeof speciesOverrides !== 'object') {
+    speciesOverrides = {};
+    return;
+  }
+
+  const seenNames = new Set();
+  const validOverrides = {};
+
+  Object.keys(speciesOverrides).forEach(origName => {
+    const override = speciesOverrides[origName];
+    if (!override) return;
+
+    const targetName = override.name ? override.name.trim() : origName;
+
+    // 既に他の種族名として使われている場合は重複（競合バグ）とみなして除外
+    if (seenNames.has(targetName)) {
+      console.warn(`[Data Repair] 競合・破損したオーバーライドを検出して除外しました: ${origName} -> ${targetName}`);
+      return;
+    }
+
+    seenNames.add(targetName);
+    validOverrides[origName] = override;
+
+    // マスターデータに適用
+    const sp = ALL_MONSTER_SPECIES.find(x => x.name === origName);
+    if (sp) {
+      if (override.name && override.name.trim()) {
+        const newName = override.name.trim();
+        sp.name = newName;
+        LEGACY_SPECIES_NAME_MAP[origName] = newName;
+      }
+      if (override.elem) sp.elem = override.elem;
+      if (override.innateSkill) sp.innateSkill = override.innateSkill;
+      if (override.innateTrait) sp.innateTrait = override.innateTrait;
+    }
+  });
+
+  speciesOverrides = validOverrides;
+  try {
+    localStorage.setItem('ff_species_overrides', JSON.stringify(speciesOverrides));
+  } catch (e) {}
+}
+
+sanitizeAndApplyOverrides();
 
 function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId, newTraitId) {
   const sp = ALL_MONSTER_SPECIES.find(x => x.name === originalSpeciesName);
