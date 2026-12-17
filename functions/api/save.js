@@ -9,6 +9,15 @@ async function ensureSaveTable(db) {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `).run();
+
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS save_chunks (
+      user_id TEXT,
+      chunk_index INTEGER,
+      chunk_data TEXT,
+      PRIMARY KEY (user_id, chunk_index)
+    )
+  `).run();
 }
 
 export async function onRequestGet({ request, env }) {
@@ -32,7 +41,21 @@ export async function onRequestGet({ request, env }) {
       'SELECT user_id, user_name, save_json, updated_at FROM saves WHERE user_id = ?'
     ).bind(userId).first();
 
-    return new Response(JSON.stringify(row || {}), {
+    if (!row) {
+      return new Response(JSON.stringify({}), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (row.save_json && row.save_json.startsWith('__CHUNKED__:')) {
+      const { results } = await db.prepare(
+        'SELECT chunk_index, chunk_data FROM save_chunks WHERE user_id = ? ORDER BY chunk_index ASC'
+      ).bind(userId).all();
+      const fullJson = (results || []).map(r => r.chunk_data || '').join('');
+      row.save_json = fullJson;
+    }
+
+    return new Response(JSON.stringify(row), {
       headers: { 'Content-Type': 'application/json' }
     });
   } catch (err) {
@@ -60,16 +83,49 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
-    await db.prepare(
-      `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
-       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(user_id) DO UPDATE SET
-         user_name = excluded.user_name,
-         max_stage = excluded.max_stage,
-         max_floor = excluded.max_floor,
-         save_json = excluded.save_json,
-         updated_at = CURRENT_TIMESTAMP`
-    ).bind(user_id, user_name || 'ハンター', Number(max_stage) || 1, Number(max_floor) || 1, save_json).run();
+    const resolvedName = (user_name && user_name !== 'ハンター' && user_name !== '冒険者') ? user_name : user_id;
+    const jsonStr = typeof save_json === 'string' ? save_json : JSON.stringify(save_json);
+    const CHUNK_SIZE = 250000;
+
+    if (jsonStr.length <= CHUNK_SIZE) {
+      await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
+      await db.prepare(
+        `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           user_name = excluded.user_name,
+           max_stage = excluded.max_stage,
+           max_floor = excluded.max_floor,
+           save_json = excluded.save_json,
+           updated_at = CURRENT_TIMESTAMP`
+      ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, jsonStr).run();
+    } else {
+      const totalChunks = Math.ceil(jsonStr.length / CHUNK_SIZE);
+      await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
+
+      const stmts = [];
+      for (let i = 0; i < totalChunks; i++) {
+        const part = jsonStr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+        stmts.push(
+          db.prepare('INSERT INTO save_chunks (user_id, chunk_index, chunk_data) VALUES (?, ?, ?)')
+            .bind(user_id, i, part)
+        );
+      }
+      stmts.push(
+        db.prepare(
+          `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(user_id) DO UPDATE SET
+             user_name = excluded.user_name,
+             max_stage = excluded.max_stage,
+             max_floor = excluded.max_floor,
+             save_json = excluded.save_json,
+             updated_at = CURRENT_TIMESTAMP`
+        ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, `__CHUNKED__:${totalChunks}`)
+      );
+
+      await db.batch(stmts);
+    }
 
     return new Response(JSON.stringify({ ok: true }), {
       headers: { 'Content-Type': 'application/json' }
