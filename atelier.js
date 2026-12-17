@@ -4,6 +4,15 @@ function isAdminUser() {
   return ADMIN_USER_IDS.includes(String(userId || ''));
 }
 
+function escapeHtmlAttr(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 let stampBuilderState = {
   species: '',
   skinIdx: -1,
@@ -32,7 +41,7 @@ function refreshAiSpeciesSelects() {
   const monSel = document.getElementById('ai-species-sel');
   if (monSel) {
     const prev = monSel.value;
-    monSel.innerHTML = allNames.map(n => `<option value="${n}">${n}</option>`).join('');
+    monSel.innerHTML = allNames.map(n => `<option value="${escapeHtmlAttr(n)}">${escapeHtmlAttr(n)}</option>`).join('');
     if (allNames.includes(prev)) monSel.value = prev;
   }
 }
@@ -98,7 +107,6 @@ function toggleAssetLock(kind, idPart, idx) {
   else if (kind === 'stamp') renderStamps();
   if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
 }
-
 function shiftAssetLocksAfterRemove(kind, idPart, removedIdx) {
   try {
     const raw = localStorage.getItem('ff_asset_locks');
@@ -125,6 +133,7 @@ function isOfficialDefaultAsset(kind, idPart, imgUrl) {
   }
   return Object.values(officialAssets).includes(imgUrl);
 }
+
 function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
   const modal = document.getElementById('asset-preview-modal');
   const imgBox = document.getElementById('asset-preview-big-img');
@@ -163,6 +172,8 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
   const isDefault = (kind === 'skin' && idx < 0) || isOfficialDefaultAsset(kind, idPart, imgUrl);
   const locked = isAssetLocked(kind, idPart, idx);
   const isBg = kind === 'bg';
+  const safeKind = escapeHtmlAttr(kind);
+  const safeIdPart = escapeHtmlAttr(idPart);
 
   const existingFloatBtn = document.getElementById('floating-dismantle-btn');
   if (existingFloatBtn) existingFloatBtn.remove();
@@ -197,8 +208,7 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     ].join(';');
     modal.appendChild(floatBtn);
   }
-
-  imgBox.innerHTML = `<img src="${imgUrl}" style="width:100%;height:100%;object-fit:${isBg ? 'cover' : 'contain'};border-radius:${isBg ? '16px' : '0'};pointer-events:none;">`;
+  imgBox.innerHTML = `<img src="${escapeHtmlAttr(imgUrl)}" style="width:100%;height:100%;object-fit:${isBg ? 'cover' : 'contain'};border-radius:${isBg ? '16px' : '0'};pointer-events:none;">`;
 
   if (mode === 'dismantle' && !isDefault && !locked) {
     const label = kind === 'skin' ? 'スキン' : (kind === 'bg' ? '背景' : 'スタンプ');
@@ -207,8 +217,8 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
         <div style="font-size:14px;font-weight:bold;color:#1e293b;line-height:1.5;margin-bottom:4px;">この${label}を分解して 50 GEM に還元しますか？</div>
         <div style="font-size:11px;color:#64748b;margin-bottom:12px;">※分解した${label}は元に戻せません</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button onclick="event.stopPropagation();openAssetPreviewModal('${kind}','${idPart}',${idx},'view')" style="padding:10px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">キャンセル</button>
-          <button onclick="event.stopPropagation();executeDismantleAsset('${kind}','${idPart}',${idx})" style="padding:10px;border-radius:10px;border:none;background:#ff7043;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">分解する (+50 GEM)</button>
+          <button onclick="event.stopPropagation();openAssetPreviewModal('${safeKind}','${safeIdPart}',${idx},'view')" style="padding:10px;border-radius:10px;border:1.5px solid #cbd5e1;background:#ffffff;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">キャンセル</button>
+          <button onclick="event.stopPropagation();executeDismantleAsset('${safeKind}','${safeIdPart}',${idx})" style="padding:10px;border-radius:10px;border:none;background:#ff7043;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">分解する (+50 GEM)</button>
         </div>
       </div>
     `;
@@ -217,15 +227,16 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
     if (kind === 'skin' && !isEquipped) {
       const targetIdx = isDefault ? -1 : idx;
       const btnLabel = isDefault ? '★ デフォルトの見た目に戻す' : '★ このスキンを適用する';
-      btns += `<button onclick="event.stopPropagation();equipSpeciesSkinFromGallery('${idPart}',${targetIdx});closeAssetPreviewModal();" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ff7043;cursor:pointer;">${btnLabel}</button>`;
+      btns += `<button onclick="event.stopPropagation();equipSpeciesSkinFromGallery('${safeIdPart}',${targetIdx});closeAssetPreviewModal();" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ff7043;cursor:pointer;">${btnLabel}</button>`;
     }
     if (!isDefault) {
-      btns += `<button onclick="event.stopPropagation();toggleAssetLock('${kind}','${idPart}',${idx});openAssetPreviewModal('${kind}','${idPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
+      btns += `<button onclick="event.stopPropagation();toggleAssetLock('${safeKind}','${safeIdPart}',${idx});openAssetPreviewModal('${safeKind}','${safeIdPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
       if (kind === 'skin' || kind === 'stamp') {
-        btns += `<button onclick="event.stopPropagation();openTapEraseMode('${kind}','${idPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;">🧽 隙間をタップして透過</button>`;
+        btns += `<button onclick="event.stopPropagation();openTapEraseMode('${safeKind}','${safeIdPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;">🧽 隙間をタップして透過</button>`;
+        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${safeKind}','${safeIdPart}',${idx})" style="background:#e0f2fe;border:1.5px solid #38bdf8;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#0369a1;cursor:pointer;">🩹 内部の誤透過を修復</button>`;
       }
       if (kind === 'skin' && isAdminUser()) {
-        btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${idPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
+        btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${safeIdPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
       }
     }
     actBox.innerHTML = btns;
@@ -288,6 +299,7 @@ function openTapEraseMode(kind, idPart, idx) {
     kind,
     idPart,
     idx,
+    origImgUrl: imgUrl,
     zoom: 1,
     undoStack: []
   };
@@ -358,6 +370,7 @@ function openTapEraseMode(kind, idPart, idx) {
     handleTapEraseAt(e.clientX, e.clientY);
   };
 }
+
 function setTapEraseZoom(z) {
   if (!tapEraseState) return;
   tapEraseState.zoom = z;
@@ -475,7 +488,7 @@ function cancelTapErase() {
 
 async function saveTapErase() {
   if (!tapEraseState) return;
-  const { kind, idPart, idx } = tapEraseState;
+  const { kind, idPart, idx, origImgUrl } = tapEraseState;
   const canvas = document.getElementById('tap-erase-canvas');
   if (!canvas) return;
 
@@ -497,6 +510,10 @@ async function saveTapErase() {
     } else if (aiStamps[idx]) {
       aiStamps[idx].img = optimized;
     }
+    if (stampBuilderState.previewImg && stampBuilderState.previewImg === origImgUrl) {
+      stampBuilderState.previewImg = optimized;
+      renderStampBuilderUI();
+    }
     renderStamps();
     if (typeof renderChatStampBar === 'function') renderChatStampBar();
   }
@@ -507,6 +524,7 @@ async function saveTapErase() {
   showToast('隙間透過を保存しました！✨');
   openAssetPreviewModal(kind, idPart, idx, 'view');
 }
+
 function executeDismantleAsset(kind, idPart, idx) {
   closeAssetPreviewModal();
   if (kind === 'skin') dismantleSkin(idPart, idx, true);
@@ -531,8 +549,9 @@ async function executeFlattenAsset(kind, idPart, idx) {
   }
   if (!imgUrl) return;
 
+  const maxSide = kind === 'stamp' ? 384 : 800;
   const restored = await restoreInnerOpacity(imgUrl);
-  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(restored, 384, 0.88) : restored;
+  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(restored, maxSide, 0.88) : restored;
 
   if (kind === 'skin') {
     speciesSkins[idPart].list[idx] = optimized;
@@ -545,6 +564,10 @@ async function executeFlattenAsset(kind, idPart, idx) {
       aiStamps[idx] = optimized;
     } else if (aiStamps[idx]) {
       aiStamps[idx].img = optimized;
+    }
+    if (stampBuilderState.previewImg && stampBuilderState.previewImg === imgUrl) {
+      stampBuilderState.previewImg = optimized;
+      renderStampBuilderUI();
     }
     renderStamps();
     if (typeof renderChatStampBar === 'function') renderChatStampBar();
@@ -568,9 +591,9 @@ function buildSquareAssetCard(kind, idPart, idx, imgUrl, isEquipped) {
   const fit = kind === 'bg' ? 'cover' : 'contain';
 
   return (
-    '<div onclick="openAssetPreviewModal(\'' + kind + '\',\'' + idPart + '\',' + idx + ',\'view\')" style="aspect-ratio:1/1;' + borderStyle + 'border-radius:10px;background:#ffffff;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;padding:3px;">' +
+    '<div onclick="openAssetPreviewModal(\'' + escapeHtmlAttr(kind) + '\',\'' + escapeHtmlAttr(idPart) + '\',' + idx + ',\'view\')" style="aspect-ratio:1/1;' + borderStyle + 'border-radius:10px;background:#ffffff;position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;padding:3px;">' +
       starBadge +
-      '<img src="' + imgUrl + '" style="width:100%;height:100%;object-fit:' + fit + ';border-radius:6px;">' +
+      '<img src="' + escapeHtmlAttr(imgUrl) + '" style="width:100%;height:100%;object-fit:' + fit + ';border-radius:6px;">' +
     '</div>'
   );
 }
@@ -607,8 +630,9 @@ function renderSpeciesGallery() {
     return buildSquareAssetCard('skin', spName, idx, imgData, spData.activeIdx === idx);
   }).join('');
 
-  gal.innerHTML = html || '<div style="grid-column:1/-1;font-size:11px;color:#78909c;text-align:center;padding:8px;">「' + spName + '」のスキンはまだありません</div>';
+  gal.innerHTML = html || '<div style="grid-column:1/-1;font-size:11px;color:#78909c;text-align:center;padding:8px;">「' + escapeHtmlAttr(spName) + '」のスキンはまだありません</div>';
 }
+
 function dismantleSkin(spName, idx, skipConfirm = false) {
   if (idx < 0) return;
   const spData = speciesSkins[spName];
@@ -641,6 +665,15 @@ function dismantleSkin(spName, idx, skipConfirm = false) {
       else if (m.customSkinIdx > idx) m.customSkinIdx -= 1;
     }
   });
+
+  if (stampBuilderState.species === spName) {
+    if (stampBuilderState.skinIdx === idx) {
+      stampBuilderState.skinIdx = -1;
+      renderStampBuilderUI();
+    } else if (stampBuilderState.skinIdx > idx) {
+      stampBuilderState.skinIdx -= 1;
+    }
+  }
 
   shiftAssetLocksAfterRemove('skin', spName, idx);
   gem += 50;
@@ -707,6 +740,7 @@ function dismantleBg(idx, skipConfirm = false) {
   showToast('背景を分解して +50 GEM 獲得しました！');
 }
 
+
 function renderStamps() {
   const gal = document.getElementById('stamp-gallery');
   if (!gal) return;
@@ -735,6 +769,11 @@ function dismantleStamp(idx, skipConfirm = false) {
   aiStamps[idx] = null;
   aiStamps.splice(idx, 1);
 
+  if (stampBuilderState.previewImg && stampBuilderState.previewImg === imgUrl) {
+    stampBuilderState.previewImg = '';
+    renderStampBuilderUI();
+  }
+
   if (typeof markAssetAsDismantled === 'function') {
     markAssetAsDismantled(imgUrl, promptStr);
   }
@@ -749,6 +788,7 @@ function dismantleStamp(idx, skipConfirm = false) {
   else triggerAutoSave(true);
   showToast('スタンプを分解して +50 GEM 獲得しました！');
 }
+
 async function promoteSkinToOfficialDefault(spName, idx) {
   if (!isAdminUser()) return;
   const spData = speciesSkins[spName];
@@ -788,7 +828,6 @@ function equipSpeciesSkinFromGallery(spName, idx) {
   triggerAutoSave(true);
   showToast(idx < 0 ? `${spName}をデフォルトの見た目にしました！` : `${spName}のスキンを適用しました！`);
 }
-
 function getStampSelectedSourceVisual() {
   const sp = stampBuilderState.species;
   if (!sp) return '';
@@ -819,7 +858,7 @@ function renderStampBuilderUI() {
   if (srcBox) srcBox.innerHTML = renderSprite(srcVisual, 92, '18px');
   if (resBox) {
     resBox.innerHTML = stampBuilderState.previewImg
-      ? `<img src="${stampBuilderState.previewImg}" style="width:100%;height:100%;object-fit:contain;">`
+      ? `<img src="${escapeHtmlAttr(stampBuilderState.previewImg)}" style="width:100%;height:100%;object-fit:contain;">`
       : '';
   }
 }
@@ -838,7 +877,7 @@ function openStampMonsterModal() {
       ${list.map(sp => {
         const vis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(sp.name) : `EMBLEM:${sp.elem}:${sp.name.slice(0, 1)}`;
         return `
-          <div onclick="openStampSkinStep('${sp.name}')" style="aspect-ratio:1/1;border:1.5px solid #cbd5e1;border-radius:10px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:3px;">
+          <div onclick="openStampSkinStep('${escapeHtmlAttr(sp.name)}')" style="aspect-ratio:1/1;border:1.5px solid #cbd5e1;border-radius:10px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:3px;">
             ${renderSprite(vis, 46, '10px')}
           </div>
         `;
@@ -857,18 +896,19 @@ function openStampSkinStep(spName) {
   const defVis = typeof getDefaultMonsterVisual === 'function' ? getDefaultMonsterVisual(spName) : `EMBLEM:none:${spName.slice(0, 1)}`;
   const spData = (speciesSkins && speciesSkins[spName]) ? speciesSkins[spName] : { list: [] };
   const skins = Array.isArray(spData.list) ? spData.list : [];
+  const safeSpName = escapeHtmlAttr(spName);
 
   let cardsHtml = `
-    <div onclick="confirmStampSource('${spName}', -1)" style="width:74px;height:74px;border:2px solid #ff7043;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:4px;">
+    <div onclick="confirmStampSource('${safeSpName}', -1)" style="width:74px;height:74px;border:2px solid #ff7043;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:4px;">
       ${renderSprite(defVis, 62, '14px')}
     </div>
   `;
   cardsHtml += skins.map((item, idx) => {
     const imgData = typeof item === 'string' ? item : item.img;
     return `
-      <div onclick="confirmStampSource('${spName}', ${idx})" style="width:74px;height:74px;border:1.5px solid #cbd5e1;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:4px;position:relative;">
+      <div onclick="confirmStampSource('${safeSpName}', ${idx})" style="width:74px;height:74px;border:1.5px solid #cbd5e1;border-radius:12px;background:#ffffff;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:4px;position:relative;">
         <span style="position:absolute;top:3px;left:4px;font-size:10px;color:#ffb300;">★</span>
-        <img src="${imgData}" style="width:62px;height:62px;object-fit:contain;">
+        <img src="${escapeHtmlAttr(imgData)}" style="width:62px;height:62px;object-fit:contain;">
       </div>
     `;
   }).join('');
@@ -892,7 +932,6 @@ function closeStampMonsterModal() {
   const modal = document.getElementById('stamp-picker-modal');
   if (modal) modal.style.display = 'none';
 }
-
 function optimizeImageAsset(dataUrl, maxSide, quality = 0.88) {
   return new Promise(resolve => {
     if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image')) return resolve(dataUrl);
@@ -1181,6 +1220,7 @@ function removeWhiteBackground(dataUrl) {
     img.src = dataUrl;
   });
 }
+
 function composeStampWithCaption(cleanImgUrl, captionText) {
   return new Promise(resolve => {
     const img = new Image();
@@ -1213,7 +1253,6 @@ function composeStampWithCaption(cleanImgUrl, captionText) {
     img.src = cleanImgUrl;
   });
 }
-
 async function saveOfficialAsset(assetKey, imageData) {
   const reqUserId = typeof userId !== 'undefined' ? String(userId || '') : '';
   const res = await fetch('/api/assets', {
@@ -1271,8 +1310,8 @@ async function handleOfficialSkinUpload(event) {
     const prevDef = (typeof officialAssets === 'object' && officialAssets) ? officialAssets[`mon:${species}`] : null;
     await saveOfficialAsset(`mon:${species}`, processed);
 
-    if (!speciesSkins[species]) speciesSkins[species] = { list: new Array(), activeIdx: -1 };
-    if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = new Array();
+    if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
+    if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = [];
     if (prevDef && prevDef !== processed && !speciesSkins[species].list.includes(prevDef)) {
       speciesSkins[species].list.unshift(prevDef);
     }
@@ -1291,7 +1330,6 @@ async function handleOfficialSkinUpload(event) {
     alert('公式デフォルト更新エラー: ' + (e.message || e));
   }
 }
-
 async function generateAI(type) {
   const statusEl = document.getElementById('ai-status');
   const kindKey = type === 'monster' ? 'mon' : type;
@@ -1367,23 +1405,23 @@ async function generateAI(type) {
       });
       data = await pollRes.json();
       if (!pollRes.ok) throw new Error(data.error || 'ポーリングに失敗しました');
-      if (data.image) {
-        finalImageUrl = data.image;
+      const polledUrl = data.image || data.imageUrl || data.url || '';
+      if (polledUrl) {
+        finalImageUrl = polledUrl;
         break;
       }
     }
 
     if (!finalImageUrl) throw new Error('画像の取得に失敗しました');
-
     if (cost > 0) gem -= cost;
 
     if (officialMonsterCmd) {
-      let cleanImg = await removeWhiteBackground(data.image);
+      let cleanImg = await removeWhiteBackground(finalImageUrl);
       cleanImg = await optimizeImageAsset(cleanImg, 800, 0.90);
       const prevDef = (typeof officialAssets === 'object' && officialAssets) ? officialAssets[`mon:${species}`] : null;
       await saveOfficialAsset(`mon:${species}`, cleanImg);
-      if (!speciesSkins[species]) speciesSkins[species] = { list: new Array(), activeIdx: -1 };
-      if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = new Array();
+      if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
+      if (!Array.isArray(speciesSkins[species].list)) speciesSkins[species].list = [];
       if (prevDef && prevDef !== cleanImg && !speciesSkins[species].list.includes(prevDef)) {
         speciesSkins[species].list.unshift(prevDef);
       }
@@ -1399,7 +1437,7 @@ async function generateAI(type) {
     }
 
     if (officialStageNum > 0) {
-      const optimizedBg = await optimizeImageAsset(data.image, 800, 0.88);
+      const optimizedBg = await optimizeImageAsset(finalImageUrl, 800, 0.88);
       await saveOfficialAsset(`stage:${officialStageNum}`, optimizedBg);
       if (typeof renderStageBackground === 'function') renderStageBackground();
       updateUI();
@@ -1407,10 +1445,11 @@ async function generateAI(type) {
       showToast(`【管理者】ステージ${officialStageNum}の公式背景を更新しました！`);
       return;
     }
+
     if (type === 'monster') {
-      let cleanImg = await removeWhiteBackground(data.image);
+      let cleanImg = await removeWhiteBackground(finalImageUrl);
       cleanImg = await optimizeImageAsset(cleanImg, 800, 0.90);
-      if (!speciesSkins[species]) speciesSkins[species] = { list: new Array(), activeIdx: -1 };
+      if (!speciesSkins[species]) speciesSkins[species] = { list: [], activeIdx: -1 };
       speciesSkins[species].list.push(cleanImg);
       speciesSkins[species].activeIdx = speciesSkins[species].list.length - 1;
       if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
@@ -1419,21 +1458,22 @@ async function generateAI(type) {
       renderSpeciesGallery();
       showToast(`${species}の新しいスキンを生成＆適用しました！`);
     } else if (type === 'bg') {
-      const optimizedBg = await optimizeImageAsset(data.image, 800, 0.88);
-      if (!Array.isArray(aiBackgrounds)) aiBackgrounds = new Array();
+      const optimizedBg = await optimizeImageAsset(finalImageUrl, 800, 0.88);
+      if (!Array.isArray(aiBackgrounds)) aiBackgrounds = [];
       aiBackgrounds.push({ img: optimizedBg, prompt: cleanPrompt });
       renderBgGallery();
       if (typeof updateIconPreview === 'function') updateIconPreview(false);
       showToast('新しいアイコン背景を生成しました！');
     } else if (type === 'stamp') {
-      const cleanImg = await removeWhiteBackground(data.image);
+      const cleanImg = await removeWhiteBackground(finalImageUrl);
       let finalStamp = await composeStampWithCaption(cleanImg, stampText);
       finalStamp = await optimizeImageAsset(finalStamp, 384, 0.88);
       stampBuilderState.previewImg = finalStamp;
       renderStampBuilderUI();
-      if (!Array.isArray(aiStamps)) aiStamps = new Array();
+      if (!Array.isArray(aiStamps)) aiStamps = [];
       aiStamps.push({ img: finalStamp, text: stampText || species, species });
       renderStamps();
+      if (typeof renderChatStampBar === 'function') renderChatStampBar();
       showToast('新しいチャットスタンプを生成しました！');
     }
 
