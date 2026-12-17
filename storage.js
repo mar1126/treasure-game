@@ -20,6 +20,7 @@ let tabLockInitPromise = null;
 let cloudLoadStarted = false;
 let isSaveReady = false;
 let isSavingCloud = false;
+let hasPendingCloudSave = false;
 
 let lastCloudSavedHash = '';
 let lastLocalSavedHash = '';
@@ -514,7 +515,7 @@ async function syncSaveToCloud(force = false) {
   const payload = buildSavePayload();
   const contentHash = getPayloadContentHash(payload);
 
-  // 端末ローカルには変化があれば即時保存
+  // 端末ローカルには常に最新を即保存
   if (contentHash !== lastLocalSavedHash) {
     saveToLocalOnly(payload);
   }
@@ -524,16 +525,15 @@ async function syncSaveToCloud(force = false) {
     return;
   }
 
-  const now = Date.now();
-  // 連続操作時の多重送信防止（最低800ms間隔。それ以内なら予約して後で送る）
-  if (isSavingCloud || (!force && now - lastCloudSaveAt < 800)) {
-    if (autoSaveTimer) clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 850);
+  // ★通信中の場合はスキップせず「完了後に必ず最新データを送信する予約」を立てる
+  if (isSavingCloud) {
+    hasPendingCloudSave = true;
     return;
   }
 
-  lastCloudSaveAt = now;
+  lastCloudSaveAt = Date.now();
   isSavingCloud = true;
+  hasPendingCloudSave = false;
   const saveJsonStr = JSON.stringify(payload);
 
   // 通信に400ms以上かかった時だけ「保存中...」を表示（チカチカ防止）
@@ -571,6 +571,11 @@ async function syncSaveToCloud(force = false) {
     setSaveBadgeStatus('保存エラー:' + msg, false);
   } finally {
     isSavingCloud = false;
+    // ★通信中に別の操作（分解やガチャ等）が起きていたら、間髪入れずに最新データを送信！
+    if (hasPendingCloudSave) {
+      hasPendingCloudSave = false;
+      syncSaveToCloud(true);
+    }
   }
 }
 
@@ -597,7 +602,7 @@ function scheduleActionAutoSave() {
   if (actionCheckTimer) clearTimeout(actionCheckTimer);
   actionCheckTimer = setTimeout(() => {
     triggerAutoSave(true);
-  }, 120);
+  }, 150);
 }
 
 if (!window._globalActionSaveBound) {
