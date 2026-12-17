@@ -17,58 +17,6 @@ let iconDragState = { active: false, startX: 0, startY: 0, origX: 0, origY: 0 };
 let officialMonCache = [];
 let officialBgCache = [];
 
-// ★元のHTML（スライム等のプルダウン select#atelier-species-select がある場合を含む）と最新UIの両方に完全対応
-function getSelectedAtelierSpecies() {
-  const sel = document.getElementById('atelier-species-select') || document.getElementById('skin-species-select');
-  if (sel && sel.value) {
-    atelierSelectedSpecies = sel.value;
-  }
-  return atelierSelectedSpecies || 'スライム';
-}
-
-function populateAtelierSpeciesSelects() {
-  const list = getAllUnlockedSpeciesList();
-  if (!list || list.length === 0) return;
-
-  const currentSp = getSelectedAtelierSpecies();
-  const optionsHtml = list.map(m => {
-    const cnt = (typeof speciesSkins === 'object' && speciesSkins[m.name]?.list) ? speciesSkins[m.name].list.length : 0;
-    const suffix = cnt > 0 ? ` (スキン${cnt}種)` : '';
-    return `<option value="${m.name}" ${m.name === currentSp ? 'selected' : ''}>${m.name}${suffix}</option>`;
-  }).join('');
-
-  ['atelier-species-select', 'skin-species-select', 'stamp-species-select'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el && el.tagName === 'SELECT') {
-      el.innerHTML = optionsHtml;
-      el.value = currentSp;
-      if (!el._atelierBound) {
-        el._atelierBound = true;
-        el.addEventListener('change', (e) => {
-          atelierSelectedSpecies = e.target.value;
-          renderAtelierSkinView();
-          renderAtelierStampView();
-        });
-      }
-    }
-  });
-}
-
-function switchAtelierSubTab(sub) {
-  atelierSubTab = sub;
-  ['skin', 'bg', 'stamp', 'icon'].forEach(k => {
-    const btn = document.getElementById('asub-' + k);
-    if (btn) btn.classList.toggle('active', k === sub);
-    const panel = document.getElementById('atelier-panel-' + k);
-    if (panel) panel.style.display = (k === sub) ? 'block' : 'none';
-  });
-  populateAtelierSpeciesSelects();
-  if (sub === 'skin') renderAtelierSkinView();
-  if (sub === 'bg') renderAtelierBgView();
-  if (sub === 'stamp') renderAtelierStampView();
-  if (sub === 'icon') renderAtelierIconView();
-}
-
 function getAllUnlockedSpeciesList() {
   const all = [
     ...(typeof MONSTERS !== 'undefined' && Array.isArray(MONSTERS) ? MONSTERS : []),
@@ -86,7 +34,6 @@ function getAllUnlockedSpeciesList() {
       }
     }
   });
-  // speciesSkins にのみ登録されている種族も必ず含める
   if (typeof speciesSkins === 'object' && speciesSkins) {
     Object.keys(speciesSkins).forEach(spName => {
       if (spName && !map.has(spName)) {
@@ -96,6 +43,80 @@ function getAllUnlockedSpeciesList() {
     });
   }
   return Array.from(map.values());
+}
+
+function findAtelierSpeciesSelectElements() {
+  const found = new Set();
+  ['atelier-species-select', 'skin-species-select', 'stamp-species-select'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.tagName === 'SELECT') found.add(el);
+  });
+
+  document.querySelectorAll('select').forEach(sel => {
+    if (sel.id === 'icon-species-select' || sel.id === 'icon-bg-select') return;
+    const hasSlime = Array.from(sel.options).some(o => o.value === 'スライム' || (o.textContent || '').trim() === 'スライム');
+    if (hasSlime) found.add(sel);
+  });
+  return Array.from(found);
+}
+
+function getSelectedAtelierSpecies() {
+  const sels = findAtelierSpeciesSelectElements();
+  for (const sel of sels) {
+    if (sel && sel.value) {
+      atelierSelectedSpecies = sel.value;
+      break;
+    }
+  }
+  return atelierSelectedSpecies || 'スライム';
+}
+
+function populateAtelierSpeciesSelects() {
+  const list = getAllUnlockedSpeciesList();
+  if (!list || list.length === 0) return;
+
+  const sels = findAtelierSpeciesSelectElements();
+  if (sels.length === 0) return;
+
+  const currentSp = getSelectedAtelierSpecies();
+  const optionsHtml = list.map(m => {
+    const cnt = (typeof speciesSkins === 'object' && speciesSkins[m.name]?.list) ? speciesSkins[m.name].list.length : 0;
+    const suffix = cnt > 0 ? ` (スキン${cnt}種)` : '';
+    return `<option value="${m.name}" ${m.name === currentSp ? 'selected' : ''}>${m.name}${suffix}</option>`;
+  }).join('');
+
+  sels.forEach(el => {
+    if (el.options.length !== list.length || el._lastSkinsSignature !== optionsHtml.length) {
+      el.innerHTML = optionsHtml;
+      el._lastSkinsSignature = optionsHtml.length;
+    }
+    if (list.some(m => m.name === currentSp)) {
+      el.value = currentSp;
+    }
+    if (!el._atelierBound) {
+      el._atelierBound = true;
+      el.addEventListener('change', (e) => {
+        atelierSelectedSpecies = e.target.value;
+        renderAtelierSkinView();
+        renderAtelierStampView();
+      });
+    }
+  });
+}
+
+function switchAtelierSubTab(sub) {
+  atelierSubTab = sub;
+  ['skin', 'bg', 'stamp', 'icon'].forEach(k => {
+    const btn = document.getElementById('asub-' + k);
+    if (btn) btn.classList.toggle('active', k === sub);
+    const panel = document.getElementById('atelier-panel-' + k);
+    if (panel) panel.style.display = (k === sub) ? 'block' : 'none';
+  });
+  populateAtelierSpeciesSelects();
+  if (sub === 'skin') renderAtelierSkinView();
+  if (sub === 'bg') renderAtelierBgView();
+  if (sub === 'stamp') renderAtelierStampView();
+  if (sub === 'icon') renderAtelierIconView();
 }
 
 function openSpeciesSelectModal() {
@@ -154,6 +175,21 @@ function selectAtelierSpecies(name) {
   renderAtelierStampView();
 }
 
+function findOrCreateSkinGalleryElement() {
+  let gallery = document.getElementById('atelier-skin-gallery') || document.getElementById('skin-gallery');
+  if (gallery) return gallery;
+
+  const genBtn = document.getElementById('btn-gen-skin') || Array.from(document.querySelectorAll('button')).find(b => b.textContent && b.textContent.includes('スキンを生成'));
+  if (genBtn && genBtn.parentElement) {
+    gallery = document.createElement('div');
+    gallery.id = 'atelier-skin-gallery';
+    gallery.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;';
+    genBtn.parentElement.appendChild(gallery);
+    return gallery;
+  }
+  return null;
+}
+
 function renderAtelierSkinView() {
   populateAtelierSpeciesSelects();
   const spName = getSelectedAtelierSpecies();
@@ -177,7 +213,7 @@ function renderAtelierSkinView() {
     `;
   }
 
-  const gallery = document.getElementById('atelier-skin-gallery') || document.getElementById('skin-gallery');
+  const gallery = findOrCreateSkinGalleryElement();
   if (!gallery) return;
 
   let html = `
@@ -209,7 +245,6 @@ function renderAtelierSkinView() {
   gallery.innerHTML = html;
 }
 
-// ★既存HTML側の旧関数名・エイリアスもすべて安全にサポート
 window.renderAtelier = function() {
   populateAtelierSpeciesSelects();
   renderAtelierSkinView();
@@ -920,11 +955,44 @@ async function fetchAndApplyOfficialAssets(silent = true) {
   }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function initAtelierAutoSync() {
   initIconDragEvents();
   populateAtelierSpeciesSelects();
   renderAtelierSkinView();
   fetchAndApplyOfficialAssets(true);
+
+  // ★game.js 側のタブ切り替え後に確実にプルダウンを構築
+  setTimeout(() => {
+    populateAtelierSpeciesSelects();
+    renderAtelierSkinView();
+  }, 500);
+  setTimeout(() => {
+    populateAtelierSpeciesSelects();
+    renderAtelierSkinView();
+  }, 1500);
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('button, [onclick]') : null;
+    if (!btn) return;
+    const txt = (btn.textContent || '').trim();
+    const onclickStr = btn.getAttribute('onclick') || '';
+    if (txt.includes('アトリエ') || onclickStr.includes('atelier')) {
+      setTimeout(() => {
+        populateAtelierSpeciesSelects();
+        renderAtelierSkinView();
+      }, 30);
+    }
+  }, true);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initAtelierAutoSync);
+} else {
+  initAtelierAutoSync();
+}
+window.addEventListener('load', () => {
+  populateAtelierSpeciesSelects();
+  renderAtelierSkinView();
 });
 
 setInterval(() => {
