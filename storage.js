@@ -291,6 +291,14 @@ function getResolvedUserId() {
   return '';
 }
 
+function getResolvedDefaultUserName() {
+  const uid = getResolvedUserId();
+  if (typeof playerName !== 'undefined' && playerName && playerName !== 'ハンター' && playerName !== '冒険者') {
+    return String(playerName);
+  }
+  return uid || 'ハンター';
+}
+
 function getLocalSaveKey() {
   const uid = getResolvedUserId();
   return 'ff_save_' + (uid || 'default');
@@ -320,7 +328,6 @@ function getLatestLocalSaveData() {
   return bestData;
 }
 
-// ★非破壊クリーンアップ（{img, prompt}オブジェクト形式にも対応して重複削除＆空配列整理）
 function cleanAndCompactSaveData(rawPayload) {
   if (rawPayload.speciesSkins && typeof rawPayload.speciesSkins === 'object') {
     Object.keys(rawPayload.speciesSkins).forEach(spName => {
@@ -386,7 +393,6 @@ function cleanAndCompactSaveData(rawPayload) {
   return rawPayload;
 }
 
-// ★巨大なDataURL画像を非破壊WebP圧縮（{img, prompt}オブジェクト形式にも対応）
 const _compressedImageCache = new Map();
 function compressDataUrlIfNeeded(dataUrl, maxSide = 220, quality = 0.75) {
   if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
@@ -473,10 +479,14 @@ async function compressAllAssetsInMemory(maxSide = 220, quality = 0.75) {
 
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
+  const resolvedName = getResolvedDefaultUserName();
+  if (typeof playerName !== 'undefined' && (!playerName || playerName === 'ハンター' || playerName === '冒険者')) {
+    playerName = resolvedName;
+  }
   const rawPayload = {
-    v: 78,
+    v: 79,
     savedAt: Date.now(),
-    userName: (typeof playerName !== 'undefined' && playerName) ? playerName : 'ハンター',
+    userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
     gem: Number(typeof gem !== 'undefined' ? gem : 0) || 0,
     stamina: Number(typeof stamina !== 'undefined' ? stamina : 0) || 0,
@@ -555,7 +565,6 @@ async function syncSaveToCloud(force = false) {
   let payload = buildSavePayload();
   let saveJsonStr = JSON.stringify(payload);
 
-  // D1の1MB(1,000,000バイト)上限に収まるまで段階的に解像度圧縮して必ず1MB未満にする
   if (saveJsonStr.length > 850000) {
     await compressAllAssetsInMemory(150, 0.65);
     payload = buildSavePayload();
@@ -612,7 +621,12 @@ function triggerAutoSave(immediateCloud = true) {
 function applySaveData(d) {
   if (isGameTabBlocked()) return;
   if (!d || typeof d !== 'object') return;
-  if (d.userName) playerName = String(d.userName);
+  const uid = getResolvedUserId();
+  if (d.userName && d.userName !== 'ハンター' && d.userName !== '冒険者') {
+    playerName = String(d.userName);
+  } else if (uid) {
+    playerName = uid;
+  }
   if (typeof d.gold === 'number') gold = d.gold;
   if (typeof d.gem === 'number') gem = d.gem;
   if (typeof d.stamina === 'number') stamina = d.stamina;
@@ -833,6 +847,14 @@ async function initCloudLoad() {
 
   const uidEl = document.getElementById('my-user-id');
   if (uidEl) uidEl.textContent = uid;
+
+  if (!playerName || playerName === 'ハンター' || playerName === '冒険者') {
+    playerName = uid;
+    const nameInp = document.getElementById('player-name');
+    if (nameInp) nameInp.value = playerName;
+    const hudName = document.getElementById('hud-name');
+    if (hudName) hudName.textContent = playerName;
+  }
 
   try {
     const res = await fetch('/api/save?user_id=' + encodeURIComponent(uid) + '&_t=' + Date.now());
