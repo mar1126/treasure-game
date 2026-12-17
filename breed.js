@@ -350,7 +350,7 @@ function renderBreedConfirmModal() {
       <div><div style="font-size:10px;color:#1e88e5;">防御</div><div style="font-size:13px;font-weight:bold;color:#e65100;">+${bonusDef}</div></div>
     </div>
 
-    <div style="font-size:11px;font-weight:bold;color:#37474f;margin-bottom:4px;">継承される固有特性（${inh.traits.length}つ・重複統合）</div>
+    <div style="font-size:11px;font-weight:bold;color:#37474f;margin-bottom:4px;">継承される固有パッシブ（${inh.traits.length}つ・重複統合）</div>
     <div style="margin-bottom:10px;">${traitsHtml}</div>
 
     <div style="font-size:11px;font-weight:bold;color:#37474f;margin-bottom:4px;">継承される固有スキル（${inh.skills.length}つ・重複統合）</div>
