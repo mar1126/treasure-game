@@ -10,6 +10,12 @@ async function ensureSaveTable(db) {
     )
   `).run();
 
+  // 既存の古いテーブルに max_stage / max_floor 列が無い場合でもエラーにならないよう安全に追加
+  try { await db.prepare('ALTER TABLE saves ADD COLUMN max_stage INTEGER DEFAULT 1').run(); } catch (e) {}
+  try { await db.prepare('ALTER TABLE saves ADD COLUMN max_floor INTEGER DEFAULT 1').run(); } catch (e) {}
+  try { await db.prepare('ALTER TABLE saves ADD COLUMN user_name TEXT').run(); } catch (e) {}
+  try { await db.prepare('ALTER TABLE saves ADD COLUMN updated_at DATETIME DEFAULT CURRENT_TIMESTAMP').run(); } catch (e) {}
+
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS save_chunks (
       user_id TEXT,
