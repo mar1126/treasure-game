@@ -17,6 +17,43 @@ let iconDragState = { active: false, startX: 0, startY: 0, origX: 0, origY: 0 };
 let officialMonCache = [];
 let officialBgCache = [];
 
+// ★元のHTML（スライム等のプルダウン select#atelier-species-select がある場合を含む）と最新UIの両方に完全対応
+function getSelectedAtelierSpecies() {
+  const sel = document.getElementById('atelier-species-select') || document.getElementById('skin-species-select');
+  if (sel && sel.value) {
+    atelierSelectedSpecies = sel.value;
+  }
+  return atelierSelectedSpecies || 'スライム';
+}
+
+function populateAtelierSpeciesSelects() {
+  const list = getAllUnlockedSpeciesList();
+  if (!list || list.length === 0) return;
+
+  const currentSp = getSelectedAtelierSpecies();
+  const optionsHtml = list.map(m => {
+    const cnt = (typeof speciesSkins === 'object' && speciesSkins[m.name]?.list) ? speciesSkins[m.name].list.length : 0;
+    const suffix = cnt > 0 ? ` (スキン${cnt}種)` : '';
+    return `<option value="${m.name}" ${m.name === currentSp ? 'selected' : ''}>${m.name}${suffix}</option>`;
+  }).join('');
+
+  ['atelier-species-select', 'skin-species-select', 'stamp-species-select'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.tagName === 'SELECT') {
+      el.innerHTML = optionsHtml;
+      el.value = currentSp;
+      if (!el._atelierBound) {
+        el._atelierBound = true;
+        el.addEventListener('change', (e) => {
+          atelierSelectedSpecies = e.target.value;
+          renderAtelierSkinView();
+          renderAtelierStampView();
+        });
+      }
+    }
+  });
+}
+
 function switchAtelierSubTab(sub) {
   atelierSubTab = sub;
   ['skin', 'bg', 'stamp', 'icon'].forEach(k => {
@@ -25,6 +62,7 @@ function switchAtelierSubTab(sub) {
     const panel = document.getElementById('atelier-panel-' + k);
     if (panel) panel.style.display = (k === sub) ? 'block' : 'none';
   });
+  populateAtelierSpeciesSelects();
   if (sub === 'skin') renderAtelierSkinView();
   if (sub === 'bg') renderAtelierBgView();
   if (sub === 'stamp') renderAtelierStampView();
@@ -33,12 +71,30 @@ function switchAtelierSubTab(sub) {
 
 function getAllUnlockedSpeciesList() {
   const all = [
-    ...(typeof MONSTERS !== 'undefined' ? MONSTERS : []),
-    ...(typeof ULTRA_RARE_MONSTERS !== 'undefined' ? ULTRA_RARE_MONSTERS : []),
-    ...(typeof SECRET_MONSTERS !== 'undefined' ? SECRET_MONSTERS : [])
+    ...(typeof MONSTERS !== 'undefined' && Array.isArray(MONSTERS) ? MONSTERS : []),
+    ...(typeof ULTRA_RARE_MONSTERS !== 'undefined' && Array.isArray(ULTRA_RARE_MONSTERS) ? ULTRA_RARE_MONSTERS : []),
+    ...(typeof SECRET_MONSTERS !== 'undefined' && Array.isArray(SECRET_MONSTERS) ? SECRET_MONSTERS : []),
+    ...(typeof captured !== 'undefined' && Array.isArray(captured) ? captured : []),
+    ...(typeof party !== 'undefined' && Array.isArray(party) ? party.filter(Boolean) : [])
   ];
   const map = new Map();
-  all.forEach(m => { if (m && m.name) map.set(m.name, m); });
+  all.forEach(m => {
+    if (m && m.name) {
+      if (!map.has(m.name)) {
+        const spData = typeof getSpeciesData === 'function' ? getSpeciesData(m.name) : m;
+        map.set(m.name, spData || m);
+      }
+    }
+  });
+  // speciesSkins にのみ登録されている種族も必ず含める
+  if (typeof speciesSkins === 'object' && speciesSkins) {
+    Object.keys(speciesSkins).forEach(spName => {
+      if (spName && !map.has(spName)) {
+        const spData = typeof getSpeciesData === 'function' ? getSpeciesData(spName) : { name: spName, img: '', elem: '無', desc: '' };
+        map.set(spName, spData || { name: spName, img: '', elem: '無', desc: '' });
+      }
+    });
+  }
   return Array.from(map.values());
 }
 
@@ -92,14 +148,17 @@ function closeSpeciesSelectModal() {
 
 function selectAtelierSpecies(name) {
   atelierSelectedSpecies = name;
+  populateAtelierSpeciesSelects();
   closeSpeciesSelectModal();
   renderAtelierSkinView();
+  renderAtelierStampView();
 }
 
 function renderAtelierSkinView() {
-  const spName = atelierSelectedSpecies || 'スライム';
+  populateAtelierSpeciesSelects();
+  const spName = getSelectedAtelierSpecies();
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(spName) : { name: spName, img: '', elem: '無', desc: '' };
-  const entry = speciesSkins[spName] || { list: [], activeIdx: -1 };
+  const entry = (typeof speciesSkins === 'object' && speciesSkins[spName]) ? speciesSkins[spName] : { list: [], activeIdx: -1 };
   const activeUrl = (entry.activeIdx >= 0 && entry.list[entry.activeIdx])
     ? (typeof entry.list[entry.activeIdx] === 'string' ? entry.list[entry.activeIdx] : entry.list[entry.activeIdx].img)
     : sp.img;
@@ -118,7 +177,7 @@ function renderAtelierSkinView() {
     `;
   }
 
-  const gallery = document.getElementById('atelier-skin-gallery');
+  const gallery = document.getElementById('atelier-skin-gallery') || document.getElementById('skin-gallery');
   if (!gallery) return;
 
   let html = `
@@ -130,7 +189,7 @@ function renderAtelierSkinView() {
     </div>
   `;
 
-  entry.list.forEach((item, idx) => {
+  (entry.list || []).forEach((item, idx) => {
     const imgUrl = typeof item === 'string' ? item : item.img;
     const promptTxt = (typeof item === 'object' && item.prompt) ? item.prompt : 'AI生成スキン';
     const isEquipped = entry.activeIdx === idx;
@@ -150,6 +209,17 @@ function renderAtelierSkinView() {
   gallery.innerHTML = html;
 }
 
+// ★既存HTML側の旧関数名・エイリアスもすべて安全にサポート
+window.renderAtelier = function() {
+  populateAtelierSpeciesSelects();
+  renderAtelierSkinView();
+  renderAtelierBgView();
+  renderAtelierStampView();
+  renderAtelierIconView();
+};
+window.renderAtelierView = window.renderAtelier;
+window.renderSkinGallery = renderAtelierSkinView;
+
 function equipSpeciesSkin(spName, idx) {
   if (!speciesSkins[spName]) speciesSkins[spName] = { list: [], activeIdx: -1 };
   speciesSkins[spName].activeIdx = idx;
@@ -164,24 +234,20 @@ function equipSpeciesSkin(spName, idx) {
   showToast(`${spName}の見た目を変更しました！`);
 }
 
-// ★分解した瞬間にメモリ・配列・ローカル保存・クラウド保存から画像データそのものを完全に消し去る
 function dismantleSkin(spName, idx) {
   const entry = speciesSkins[spName];
   if (!entry || !entry.list || !entry.list[idx]) return;
   if (entry.activeIdx === idx) return alert('現在適用中のスキンは分解できません。別の姿に変更してから分解してください。');
-  if (!confirm('このスキンを分解して 50 GEM を獲得しますか？
-（画像データそのものが完全に消去され復元できなくなります）')) return;
+  if (!confirm('このスキンを分解して 50 GEM を獲得しますか？\n（画像データそのものが完全に消去され復元できなくなります）')) return;
 
   const targetItem = entry.list[idx];
   const targetImg = typeof targetItem === 'string' ? targetItem : targetItem.img;
   const targetPrompt = (targetItem && typeof targetItem === 'object' && targetItem.prompt) ? String(targetItem.prompt) : '';
 
-  // 1. 分解済み拒否リストへ登録（公式履歴やクラウドからの自動再付与を永久ブロック）
   if (typeof markAssetAsDismantled === 'function') {
     markAssetAsDismantled(targetImg, targetPrompt);
   }
 
-  // 2. オブジェクト内の画像文字列参照を明示的に破棄して配列から削除
   if (targetItem && typeof targetItem === 'object') {
     targetItem.img = '';
     targetItem.prompt = '';
@@ -192,7 +258,6 @@ function dismantleSkin(spName, idx) {
     delete speciesSkins[spName];
   }
 
-  // 3. キャッシュ内からも該当画像を即座に除去
   if (Array.isArray(officialMonCache)) {
     officialMonCache = officialMonCache.filter(item => item && item.img !== targetImg);
   }
@@ -207,7 +272,6 @@ function dismantleSkin(spName, idx) {
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
   if (typeof updateIconPreview === 'function') updateIconPreview(false);
 
-  // 4. ローカル保存とクラウド保存を強制実行し、画像データを即座に上書き抹消する
   if (typeof saveToLocalOnly === 'function') saveToLocalOnly();
   if (typeof syncSaveToCloud === 'function') syncSaveToCloud(true, false);
   else if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
@@ -217,11 +281,13 @@ function dismantleSkin(spName, idx) {
 
 async function generateMonsterSkin() {
   if (isGeneratingAsset) return;
-  const spName = atelierSelectedSpecies || 'スライム';
+  const spName = getSelectedAtelierSpecies();
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(spName) : { name: spName, img: '', elem: '無', desc: '' };
   const promptInp = document.getElementById('skin-prompt-input');
   const userPrompt = (promptInp ? promptInp.value.trim() : '') || 'かっこいい黄金の鎧';
-  const cost = 300;
+  const expandChk = document.getElementById('skin-expand-prompt-chk');
+  const isExpanded = Boolean(expandChk && expandChk.checked);
+  const cost = isExpanded ? 450 : 200;
   if (gem < cost) return alert(`ジェムが不足しています（必要: ${cost} GEM）`);
 
   const statusEl = document.getElementById('skin-gen-status');
@@ -308,11 +374,9 @@ function renderAtelierBgView() {
   }).join('');
 }
 
-// ★AI背景の分解時も画像データそのものを即座に抹消
 function dismantleBg(idx) {
   if (!aiBackgrounds[idx]) return;
-  if (!confirm('この背景を分解して 50 GEM を獲得しますか？
-（画像データそのものが完全に消去されます）')) return;
+  if (!confirm('この背景を分解して 50 GEM を獲得しますか？\n（画像データそのものが完全に消去されます）')) return;
 
   const targetBg = aiBackgrounds[idx];
   const targetImg = typeof targetBg === 'string' ? targetBg : targetBg.img;
@@ -388,7 +452,7 @@ async function generateAiBackground() {
 }
 
 function renderAtelierStampView() {
-  const spName = atelierSelectedSpecies || 'スライム';
+  const spName = getSelectedAtelierSpecies();
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(spName) : { name: spName, img: '' };
   const activeUrl = typeof getActiveSpeciesSkin === 'function' ? getActiveSpeciesSkin(spName) : sp.img;
 
@@ -434,11 +498,9 @@ function selectStampCandidate(txt) {
   renderAtelierStampView();
 }
 
-// ★AIスタンプの分解時も画像データそのものを即座に抹消
 function dismantleStamp(idx) {
   if (!aiStamps[idx]) return;
-  if (!confirm('このスタンプを分解して 50 GEM を獲得しますか？
-（画像データそのものが完全に消去されます）')) return;
+  if (!confirm('このスタンプを分解して 50 GEM を獲得しますか？\n（画像データそのものが完全に消去されます）')) return;
 
   const targetStamp = aiStamps[idx];
   const targetImg = typeof targetStamp === 'string' ? targetStamp : targetStamp.img;
@@ -465,7 +527,7 @@ function dismantleStamp(idx) {
 
 async function generateAiStamp() {
   if (isGeneratingAsset) return;
-  const spName = atelierSelectedSpecies || 'スライム';
+  const spName = getSelectedAtelierSpecies();
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(spName) : { name: spName, img: '', elem: '無', desc: '' };
   const activeUrl = typeof getActiveSpeciesSkin === 'function' ? getActiveSpeciesSkin(spName) : sp.img;
   const text = selectedStampText || 'よろしく！';
@@ -730,7 +792,6 @@ function makeWhiteBackgroundTransparent(dataUrl) {
   });
 }
 
-// ★公式デフォルト自動同期・ユーザー別の獲得記録（分解済みのものは二度と再付与しない）
 function applyOfficialMonHistoryToSkins(monMap, latestMap = null, shouldSave = false) {
   if (!monMap || typeof monMap !== 'object') return false;
   if (typeof speciesSkins === 'undefined') window.speciesSkins = {};
@@ -748,7 +809,6 @@ function applyOfficialMonHistoryToSkins(monMap, latestMap = null, shouldSave = f
 
     urls.forEach((url, idx) => {
       const promptKey = `official:${spName}#${idx + 1}`;
-      // すでにユーザーが分解（削除）済みの場合は絶対に追加しない
       if (typeof isAssetDismantled === 'function' && isAssetDismantled(url, promptKey)) {
         return;
       }
@@ -839,6 +899,7 @@ async function fetchAndApplyOfficialAssets(silent = true) {
       if (typeof renderStageBackground === 'function') renderStageBackground();
     }
 
+    populateAtelierSpeciesSelects();
     if (skinChanged) {
       if (typeof renderParty === 'function') renderParty();
       if (typeof renderCaptured === 'function') renderCaptured();
@@ -861,6 +922,8 @@ async function fetchAndApplyOfficialAssets(silent = true) {
 
 document.addEventListener('DOMContentLoaded', () => {
   initIconDragEvents();
+  populateAtelierSpeciesSelects();
+  renderAtelierSkinView();
   fetchAndApplyOfficialAssets(true);
 });
 
