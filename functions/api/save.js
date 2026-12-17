@@ -10,7 +10,6 @@ async function ensureSaveTable(db) {
     )
   `).run();
 
-  // 既存の古いテーブルに max_stage / max_floor 列が無い場合でもエラーにならないよう安全に追加
   try { await db.prepare('ALTER TABLE saves ADD COLUMN max_stage INTEGER DEFAULT 1').run(); } catch (e) {}
   try { await db.prepare('ALTER TABLE saves ADD COLUMN max_floor INTEGER DEFAULT 1').run(); } catch (e) {}
   try { await db.prepare('ALTER TABLE saves ADD COLUMN user_name TEXT').run(); } catch (e) {}
@@ -24,6 +23,26 @@ async function ensureSaveTable(db) {
       PRIMARY KEY (user_id, chunk_index)
     )
   `).run();
+}
+
+async function loadExistingFullSaveJson(db, userId) {
+  const row = await db.prepare(
+    'SELECT save_json FROM saves WHERE user_id = ?'
+  ).bind(userId).first();
+  if (!row || !row.save_json) return null;
+
+  let rawStr = row.save_json;
+  if (rawStr.startsWith('__CHUNKED__:')) {
+    const { results } = await db.prepare(
+      'SELECT chunk_index, chunk_data FROM save_chunks WHERE user_id = ? ORDER BY chunk_index ASC'
+    ).bind(userId).all();
+    rawStr = (results || []).map(r => r.chunk_data || '').join('');
+  }
+  try {
+    return JSON.parse(rawStr);
+  } catch (e) {
+    return null;
+  }
 }
 
 export async function onRequestGet({ request, env }) {
@@ -81,7 +100,7 @@ export async function onRequestPost({ request, env }) {
     await ensureSaveTable(db);
 
     const body = await request.json();
-    const { user_id, user_name, max_stage, max_floor, save_json } = body;
+    const { user_id, user_name, max_stage, max_floor, save_json, is_delta } = body;
     if (!user_id || !save_json) {
       return new Response(JSON.stringify({ error: 'Invalid payload' }), {
         status: 400,
@@ -89,8 +108,30 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
+    let incomingObj = typeof save_json === 'string' ? JSON.parse(save_json) : save_json;
+    const existingObj = await loadExistingFullSaveJson(db, user_id);
+
+    // ★古いパケットによるロールバック上書き防止（既存の savedAt より古いデータは拒否）
+    if (existingObj && existingObj.savedAt && incomingObj && incomingObj.savedAt) {
+      if (Number(incomingObj.savedAt) < Number(existingObj.savedAt)) {
+        return new Response(JSON.stringify({ ok: true, skipped_older: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
+    // ★軽量差分保存（_omitAssets）時は、DB側の既存画像アセットを保持してマージする
+    if ((is_delta || incomingObj._omitAssets) && existingObj) {
+      incomingObj.speciesSkins = existingObj.speciesSkins || {};
+      incomingObj.aiBackgrounds = existingObj.aiBackgrounds || [];
+      incomingObj.aiStamps = existingObj.aiStamps || [];
+      delete incomingObj._omitAssets;
+    } else if (incomingObj._omitAssets) {
+      delete incomingObj._omitAssets;
+    }
+
     const resolvedName = (user_name && user_name !== 'ハンター' && user_name !== '冒険者') ? user_name : user_id;
-    const jsonStr = typeof save_json === 'string' ? save_json : JSON.stringify(save_json);
+    const jsonStr = JSON.stringify(incomingObj);
     const CHUNK_SIZE = 250000;
 
     if (jsonStr.length <= CHUNK_SIZE) {
