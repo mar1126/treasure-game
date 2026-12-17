@@ -1,3 +1,99 @@
+function makeAssetFingerprint(imgStr) {
+  if (!imgStr || typeof imgStr !== 'string') return '';
+  if (imgStr.length <= 120) return imgStr;
+  return `fp:${imgStr.length}:${imgStr.slice(0, 48)}:${imgStr.slice(-48)}`;
+}
+
+function buildExistingAssetLookup(existingObj) {
+  const map = new Map();
+  if (!existingObj || typeof existingObj !== 'object') return map;
+
+  if (existingObj.speciesSkins && typeof existingObj.speciesSkins === 'object') {
+    Object.values(existingObj.speciesSkins).forEach(entry => {
+      if (entry && Array.isArray(entry.list)) {
+        entry.list.forEach(item => {
+          const img = typeof item === 'string' ? item : item?.img;
+          if (img && !img.startsWith('__REF__:')) {
+            map.set(makeAssetFingerprint(img), img);
+          }
+        });
+      }
+    });
+  }
+  if (Array.isArray(existingObj.aiBackgrounds)) {
+    existingObj.aiBackgrounds.forEach(bg => {
+      const img = typeof bg === 'string' ? bg : bg?.img;
+      if (img && !img.startsWith('__REF__:')) {
+        map.set(makeAssetFingerprint(img), img);
+      }
+    });
+  }
+  if (Array.isArray(existingObj.aiStamps)) {
+    existingObj.aiStamps.forEach(st => {
+      const img = typeof st === 'string' ? st : st?.img;
+      if (img && !img.startsWith('__REF__:')) {
+        map.set(makeAssetFingerprint(img), img);
+      }
+    });
+  }
+  return map;
+}
+
+function resolveAssetRefs(incomingObj, assetMap) {
+  let missingRef = false;
+  const resolveImg = (val) => {
+    if (typeof val === 'string' && val.startsWith('__REF__:')) {
+      const fp = val.slice('__REF__:'.length);
+      const found = assetMap.get(fp);
+      if (!found) {
+        missingRef = true;
+        return null;
+      }
+      return found;
+    }
+    return val;
+  };
+
+  if (incomingObj.speciesSkins && typeof incomingObj.speciesSkins === 'object') {
+    Object.keys(incomingObj.speciesSkins).forEach(spName => {
+      const entry = incomingObj.speciesSkins[spName];
+      if (!entry || !Array.isArray(entry.list)) return;
+      entry.list = entry.list.map(item => {
+        if (typeof item === 'string') {
+          return resolveImg(item);
+        }
+        if (item && typeof item === 'object') {
+          return { ...item, img: resolveImg(item.img) };
+        }
+        return item;
+      }).filter(item => {
+        if (!item) return false;
+        if (typeof item === 'object' && !item.img) return false;
+        return true;
+      });
+    });
+  }
+
+  if (Array.isArray(incomingObj.aiBackgrounds)) {
+    incomingObj.aiBackgrounds = incomingObj.aiBackgrounds.map(bg => {
+      if (typeof bg === 'string') return resolveImg(bg);
+      if (bg && typeof bg === 'object') return { ...bg, img: resolveImg(bg.img) };
+      return bg;
+    }).filter(bg => bg && (typeof bg === 'string' || bg.img));
+  }
+
+  if (Array.isArray(incomingObj.aiStamps)) {
+    incomingObj.aiStamps = incomingObj.aiStamps.map(st => {
+      if (typeof st === 'string') return resolveImg(st);
+      if (st && typeof st === 'object') return { ...st, img: resolveImg(st.img) };
+      return st;
+    }).filter(st => st && (typeof st === 'string' || st.img));
+  }
+
+  delete incomingObj._assetRefMode;
+  return missingRef;
+}
+
 async function ensureSaveTable(db) {
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS saves (
@@ -111,7 +207,7 @@ export async function onRequestPost({ request, env }) {
     let incomingObj = typeof save_json === 'string' ? JSON.parse(save_json) : save_json;
     const existingObj = await loadExistingFullSaveJson(db, user_id);
 
-    // ★古いパケットによるロールバック上書き防止（既存の savedAt より古いデータは拒否）
+    // 古いパケットによるロールバック上書き防止
     if (existingObj && existingObj.savedAt && incomingObj && incomingObj.savedAt) {
       if (Number(incomingObj.savedAt) < Number(existingObj.savedAt)) {
         return new Response(JSON.stringify({ ok: true, skipped_older: true }), {
@@ -120,8 +216,16 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    // ★軽量差分保存（_omitAssets）時は、DB側の既存画像アセットを保持してマージする
-    if ((is_delta || incomingObj._omitAssets) && existingObj) {
+    // ★画像フィンガープリント参照モード（スキン分解・並び替え等の超軽量保存）
+    if (incomingObj._assetRefMode) {
+      const assetMap = buildExistingAssetLookup(existingObj);
+      const missingRef = resolveAssetRefs(incomingObj, assetMap);
+      if (missingRef) {
+        return new Response(JSON.stringify({ ok: false, need_full_assets: true }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+    } else if ((is_delta || incomingObj._omitAssets) && existingObj) {
       incomingObj.speciesSkins = existingObj.speciesSkins || {};
       incomingObj.aiBackgrounds = existingObj.aiBackgrounds || [];
       incomingObj.aiStamps = existingObj.aiStamps || [];
