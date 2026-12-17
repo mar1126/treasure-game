@@ -433,7 +433,7 @@ function buildSavePayload() {
     playerName = resolvedName;
   }
   const rawPayload = {
-    v: 82,
+    v: 83,
     savedAt: Date.now(),
     userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -476,7 +476,7 @@ function buildSavePayload() {
   return cleanDuplicateAssetsOnly(rawPayload);
 }
 
-// ★画像データ部分だけのハッシュを計算（変化がなければクラウド送信から画像を省略し、0.1秒で保存完了させる）
+// ★画像データ部分だけのハッシュを計算
 function getAssetOnlyHash(payload) {
   return JSON.stringify({
     speciesSkins: payload.speciesSkins || {},
@@ -490,10 +490,19 @@ function getPayloadContentHash(payload) {
   return JSON.stringify(clone);
 }
 
-// ★軽量版クラウド送信ペイロード作成（画像アセットが変わっていない時は画像データを省略して数KBに圧縮）
+// ★安全版クラウド送信ペイロード作成
+// 画像データがまだ空（クラウドから未ロード等）の場合は絶対に上書きしないよう判定する
+function hasAnyLocalAssets(payload) {
+  const hasSkins = payload.speciesSkins && Object.keys(payload.speciesSkins).length > 0;
+  const hasBgs = Array.isArray(payload.aiBackgrounds) && payload.aiBackgrounds.length > 0;
+  const hasStamps = Array.isArray(payload.aiStamps) && payload.aiStamps.length > 0;
+  return Boolean(hasSkins || hasBgs || hasStamps);
+}
+
 function buildCloudWirePayload(fullPayload, forceFull = false) {
   const assetHash = getAssetOnlyHash(fullPayload);
-  const assetsChanged = forceFull || !lastUploadedAssetHash || (assetHash !== lastUploadedAssetHash);
+  // まだサーバー側の画像を読み込めていない状態で空配列を送るとサーバーの画像が消えるため、必ず差分モードにする
+  const assetsChanged = forceFull || (lastUploadedAssetHash && assetHash !== lastUploadedAssetHash);
   if (assetsChanged) {
     return {
       wirePayload: fullPayload,
@@ -602,19 +611,15 @@ async function syncSaveToCloud(force = false) {
       throw new Error(reason);
     }
     lastCloudSavedHash = contentHash;
-    lastUploadedAssetHash = assetHash;
+    if (!isDelta) {
+      lastUploadedAssetHash = assetHash;
+    }
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
     setSaveBadgeStatus('☁️保存済', true);
   } catch (e) {
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
-    // サーバー側にベースデータが無かった場合などはフルデータで1回だけ自動リトライ
-    if (isDelta && lastUploadedAssetHash) {
-      lastUploadedAssetHash = '';
-      hasPendingCloudSave = true;
-    } else {
-      const msg = String(e.message || 'err').slice(0, 22);
-      setSaveBadgeStatus('保存エラー:' + msg, false);
-    }
+    const msg = String(e.message || 'err').slice(0, 22);
+    setSaveBadgeStatus('保存エラー:' + msg, false);
   } finally {
     isSavingCloud = false;
     if (hasPendingCloudSave) {
@@ -654,6 +659,23 @@ if (!window._globalActionSaveBound) {
   window._globalActionSaveBound = true;
   document.addEventListener('pointerup', scheduleActionAutoSave, true);
   document.addEventListener('change', scheduleActionAutoSave, true);
+}
+
+function refreshAllVisuals() {
+  if (typeof applyOfficialMonHistoryToSkins === 'function' && window._lastOfficialAssetsMap) {
+    applyOfficialMonHistoryToSkins(window._lastOfficialAssetsMap, null, false);
+  }
+  if (typeof renderStageBackground === 'function') renderStageBackground();
+  if (typeof resetBattleAllies === 'function') resetBattleAllies();
+  if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
+  if (typeof renderParty === 'function') renderParty();
+  if (typeof renderCaptured === 'function') renderCaptured();
+  if (typeof renderTraining === 'function') renderTraining();
+  if (typeof renderCafe === 'function') renderCafe();
+  if (typeof renderBag === 'function') renderBag();
+  if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
+  if (typeof updateIconPreview === 'function') updateIconPreview(false);
+  if (typeof updateUI === 'function') updateUI();
 }
 
 function applySaveData(d) {
@@ -796,20 +818,7 @@ function applySaveData(d) {
   const hudName = document.getElementById('hud-name');
   if (hudName) hudName.textContent = playerName;
 
-  if (typeof applyOfficialMonHistoryToSkins === 'function' && window._lastOfficialAssetsMap) {
-    applyOfficialMonHistoryToSkins(window._lastOfficialAssetsMap, null, false);
-  }
-  if (typeof renderStageBackground === 'function') renderStageBackground();
-  if (typeof resetBattleAllies === 'function') resetBattleAllies();
-  if (typeof ensureWaveEnemies === 'function') ensureWaveEnemies();
-  if (typeof renderParty === 'function') renderParty();
-  if (typeof renderCaptured === 'function') renderCaptured();
-  if (typeof renderTraining === 'function') renderTraining();
-  if (typeof renderCafe === 'function') renderCafe();
-  if (typeof renderBag === 'function') renderBag();
-  if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
-  if (typeof updateIconPreview === 'function') updateIconPreview(false);
-  if (typeof updateUI === 'function') updateUI();
+  refreshAllVisuals();
 }
 
 function showOfflineBonusModal(totalSeconds, goldGain) {
@@ -908,17 +917,20 @@ async function initCloudLoad() {
       const cloudTime = Number(cloudData.savedAt) || 0;
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
 
-      // ローカルが画像省略版だった場合、クラウド側から画像アセットだけは補完する
-      if (localData && localData._omitAssets && !cloudData._omitAssets) {
-        if (cloudData.speciesSkins && typeof cloudData.speciesSkins === 'object') speciesSkins = cloudData.speciesSkins;
-        if (Array.isArray(cloudData.aiBackgrounds)) aiBackgrounds = cloudData.aiBackgrounds;
-        if (Array.isArray(cloudData.aiStamps)) aiStamps = cloudData.aiStamps;
-      }
+      // ★ローカルが最新だが画像データを持たない場合、クラウド側の画像アセットを必ず復元して再描画する
+      const needCloudAssets = !localData || localData._omitAssets || !hasAnyLocalAssets(localData);
 
       if (!localData || cloudTime >= localTime) {
         applySaveData(cloudData);
+      } else if (needCloudAssets) {
+        if (cloudData.speciesSkins && typeof cloudData.speciesSkins === 'object') speciesSkins = cloudData.speciesSkins;
+        if (Array.isArray(cloudData.aiBackgrounds)) aiBackgrounds = cloudData.aiBackgrounds;
+        if (Array.isArray(cloudData.aiStamps)) aiStamps = cloudData.aiStamps;
+        cleanDuplicateAssetsOnly({ speciesSkins, aiBackgrounds, aiStamps });
+        refreshAllVisuals();
       }
-      // クラウドの最新画像ハッシュを記録しておく（以降の変更時は軽量差分送信だけで済むようにする）
+
+      // クラウド側の最新画像ハッシュを記録する
       lastUploadedAssetHash = getAssetOnlyHash(buildSavePayload());
     }
     isSaveReady = true;
@@ -967,9 +979,9 @@ function sendBeaconSave() {
   if (!uid) return;
   try {
     const fullData = buildSavePayload();
-    // ★閉じる瞬間は「画像省略版の超軽量データ（数KB）」を優先して sendBeacon（64KB制限内）で確実にサーバーへ届ける！
-    const { wirePayload, isDelta } = buildCloudWirePayload(fullData, false);
-    const beaconPayload = wirePayload.length > 55000
+    const { wirePayload } = buildCloudWirePayload(fullData, false);
+    const wireStr = JSON.stringify(wirePayload);
+    const beaconPayload = wireStr.length > 55000
       ? (() => {
           const lite = { ...fullData, _omitAssets: true };
           delete lite.speciesSkins;
