@@ -1,4 +1,4 @@
-// セーブデータ構築・非破壊WebP圧縮・ローカル＆クラウド即時保存 (storage.js)
+// セーブデータ構築・増殖スキン重複整理・ローカル＆クラウド即時保存 (storage.js)
 if (typeof autoSaveTimer === 'undefined') {
   var autoSaveTimer = null;
 }
@@ -328,29 +328,56 @@ function getLatestLocalSaveData() {
   return bestData;
 }
 
-function cleanAndCompactSaveData(rawPayload) {
+// ★増殖した重複スキンのみを正確に整理（画像の画質やURLは一切改変しない）
+function cleanDuplicateAssetsOnly(rawPayload) {
   if (rawPayload.speciesSkins && typeof rawPayload.speciesSkins === 'object') {
     Object.keys(rawPayload.speciesSkins).forEach(spName => {
       const entry = rawPayload.speciesSkins[spName];
       if (!entry || !Array.isArray(entry.list)) return;
-      const seen = new Set();
+
+      const officialPromptKeys = new Set();
+      entry.list.forEach(item => {
+        if (item && typeof item === 'object' && item.prompt && String(item.prompt).startsWith('official:')) {
+          if (typeof item.img === 'string' && !item.img.startsWith('data:image/')) {
+            officialPromptKeys.add(item.prompt);
+          }
+        }
+      });
+
+      const seenImg = new Set();
+      const seenOfficialPrompt = new Set();
       const nextList = [];
       let nextActiveIdx = -1;
       const oldActiveItem = (typeof entry.activeIdx === 'number' && entry.activeIdx >= 0) ? entry.list[entry.activeIdx] : null;
+
       entry.list.forEach(item => {
         if (!item) return;
-        const key = typeof item === 'string' ? item : (item.img || JSON.stringify(item));
-        if (!seen.has(key)) {
-          seen.add(key);
-          if (oldActiveItem && item === oldActiveItem) {
-            nextActiveIdx = nextList.length;
-          }
-          nextList.push(item);
+        const imgUrl = typeof item === 'string' ? item : item.img;
+        const promptStr = (item && typeof item === 'object' && item.prompt) ? String(item.prompt) : '';
+
+        if (!imgUrl) return;
+        // 元の公式URLが存在するのにDataURLとして増殖した複製は除外
+        if (promptStr && officialPromptKeys.has(promptStr) && String(imgUrl).startsWith('data:image/')) {
+          return;
         }
+        if (promptStr && promptStr.startsWith('official:')) {
+          if (seenOfficialPrompt.has(promptStr)) return;
+          seenOfficialPrompt.add(promptStr);
+        }
+        if (seenImg.has(imgUrl)) return;
+        seenImg.add(imgUrl);
+
+        if (oldActiveItem && (item === oldActiveItem || (typeof oldActiveItem === 'object' && oldActiveItem.img === imgUrl))) {
+          nextActiveIdx = nextList.length;
+        }
+        nextList.push(item);
       });
+
       entry.list = nextList;
       if (oldActiveItem && nextActiveIdx >= 0) {
         entry.activeIdx = nextActiveIdx;
+      } else if (entry.activeIdx >= nextList.length) {
+        entry.activeIdx = nextList.length > 0 ? 0 : -1;
       }
       if (entry.list.length === 0 && (entry.activeIdx === undefined || entry.activeIdx < 0)) {
         delete rawPayload.speciesSkins[spName];
@@ -393,90 +420,6 @@ function cleanAndCompactSaveData(rawPayload) {
   return rawPayload;
 }
 
-const _compressedImageCache = new Map();
-function compressDataUrlIfNeeded(dataUrl, maxSide = 220, quality = 0.75) {
-  if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
-    return Promise.resolve(dataUrl);
-  }
-  if (dataUrl.length <= 22000 && maxSide >= 220) {
-    return Promise.resolve(dataUrl);
-  }
-  const cacheKey = `${maxSide}:${quality}:${dataUrl.slice(0, 64)}:${dataUrl.length}`;
-  if (_compressedImageCache.has(cacheKey)) {
-    return Promise.resolve(_compressedImageCache.get(cacheKey));
-  }
-  return new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        let w = img.width || maxSide;
-        let h = img.height || maxSide;
-        if (w > maxSide || h > maxSide) {
-          if (w > h) { h = Math.round(h * maxSide / w); w = maxSide; }
-          else { w = Math.round(w * maxSide / h); h = maxSide; }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        const compressed = canvas.toDataURL('image/webp', quality);
-        const result = (compressed && compressed.startsWith('data:image/webp') && compressed.length < dataUrl.length)
-          ? compressed
-          : dataUrl;
-        _compressedImageCache.set(cacheKey, result);
-        resolve(result);
-      } catch (e) {
-        resolve(dataUrl);
-      }
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
-}
-
-async function compressAllAssetsInMemory(maxSide = 220, quality = 0.75) {
-  if (typeof speciesSkins === 'object' && speciesSkins) {
-    for (const spName of Object.keys(speciesSkins)) {
-      const entry = speciesSkins[spName];
-      if (!entry) continue;
-      if (entry.current && String(entry.current).startsWith('data:image/')) {
-        entry.current = await compressDataUrlIfNeeded(entry.current, maxSide, quality);
-      }
-      if (Array.isArray(entry.list)) {
-        for (let i = 0; i < entry.list.length; i++) {
-          const item = entry.list[i];
-          if (typeof item === 'string' && item.startsWith('data:image/')) {
-            entry.list[i] = await compressDataUrlIfNeeded(item, maxSide, quality);
-          } else if (item && typeof item === 'object' && typeof item.img === 'string' && item.img.startsWith('data:image/')) {
-            item.img = await compressDataUrlIfNeeded(item.img, maxSide, quality);
-          }
-        }
-      }
-    }
-  }
-  if (Array.isArray(aiBackgrounds)) {
-    for (let i = 0; i < aiBackgrounds.length; i++) {
-      const bg = aiBackgrounds[i];
-      if (typeof bg === 'string' && bg.startsWith('data:image/')) {
-        aiBackgrounds[i] = await compressDataUrlIfNeeded(bg, maxSide, quality);
-      } else if (bg && typeof bg === 'object' && typeof bg.img === 'string' && bg.img.startsWith('data:image/')) {
-        bg.img = await compressDataUrlIfNeeded(bg.img, maxSide, quality);
-      }
-    }
-  }
-  if (Array.isArray(aiStamps)) {
-    for (let i = 0; i < aiStamps.length; i++) {
-      const st = aiStamps[i];
-      if (typeof st === 'string' && st.startsWith('data:image/')) {
-        aiStamps[i] = await compressDataUrlIfNeeded(st, Math.min(maxSide, 180), quality);
-      } else if (st && typeof st === 'object' && typeof st.img === 'string' && st.img.startsWith('data:image/')) {
-        st.img = await compressDataUrlIfNeeded(st.img, Math.min(maxSide, 180), quality);
-      }
-    }
-  }
-}
-
 function buildSavePayload() {
   const curMaxStamina = typeof maxStamina !== 'undefined' ? Number(maxStamina) : (typeof MAX_STAMINA !== 'undefined' ? Number(MAX_STAMINA) : 30);
   const resolvedName = getResolvedDefaultUserName();
@@ -484,7 +427,7 @@ function buildSavePayload() {
     playerName = resolvedName;
   }
   const rawPayload = {
-    v: 79,
+    v: 80,
     savedAt: Date.now(),
     userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -524,7 +467,7 @@ function buildSavePayload() {
     aiStamps: Array.isArray(typeof aiStamps !== 'undefined' ? aiStamps : null) ? aiStamps : [],
     iconConfig: (typeof iconConfig !== 'undefined' && iconConfig) ? iconConfig : { species: 'デフォルト', bgIdx: -1, scale: 1.0, x: 0, y: 0, rotate: 0 }
   };
-  return cleanAndCompactSaveData(rawPayload);
+  return cleanDuplicateAssetsOnly(rawPayload);
 }
 
 function saveToLocalOnly(payload) {
@@ -561,20 +504,8 @@ async function syncSaveToCloud(force = false) {
   lastCloudSaveAt = now;
   isSavingCloud = true;
 
-  await compressAllAssetsInMemory(220, 0.75);
-  let payload = buildSavePayload();
-  let saveJsonStr = JSON.stringify(payload);
-
-  if (saveJsonStr.length > 850000) {
-    await compressAllAssetsInMemory(150, 0.65);
-    payload = buildSavePayload();
-    saveJsonStr = JSON.stringify(payload);
-  }
-  if (saveJsonStr.length > 900000) {
-    await compressAllAssetsInMemory(112, 0.55);
-    payload = buildSavePayload();
-    saveJsonStr = JSON.stringify(payload);
-  }
+  const payload = buildSavePayload();
+  const saveJsonStr = JSON.stringify(payload);
 
   saveToLocalOnly(payload);
   setSaveBadgeStatus('保存中...', false);
@@ -599,9 +530,8 @@ async function syncSaveToCloud(force = false) {
     }
     setSaveBadgeStatus('☁️保存済', true);
   } catch (e) {
-    const kb = Math.round(saveJsonStr.length / 1024);
-    const shortErr = String(e.message || '').includes('TOOBIG') ? `容量超過(${kb}KB)` : `端末保存(${kb}KB)`;
-    setSaveBadgeStatus(shortErr, false);
+    const msg = String(e.message || 'err').slice(0, 22);
+    setSaveBadgeStatus('保存エラー:' + msg, false);
   } finally {
     isSavingCloud = false;
   }
@@ -684,6 +614,8 @@ function applySaveData(d) {
   if (Array.isArray(d.aiBackgrounds)) aiBackgrounds = d.aiBackgrounds;
   if (Array.isArray(d.aiStamps)) aiStamps = d.aiStamps;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
+
+  cleanDuplicateAssetsOnly({ speciesSkins, aiBackgrounds, aiStamps });
 
   if (typeof normalizeSpeciesName === 'function') {
     (captured || []).forEach(m => {
