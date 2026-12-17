@@ -837,13 +837,19 @@ function applySaveData(d) {
   }
 
   if (d.speciesOverrides && typeof d.speciesOverrides === 'object') {
+    delete d.speciesOverrides['グリフォン'];
+    delete d.speciesOverrides['アークグリフォン'];
     speciesOverrides = d.speciesOverrides;
     Object.keys(speciesOverrides).forEach(origKey => {
+      if (origKey === 'グリフォン' || origKey === 'アークグリフォン') return;
       const ov = speciesOverrides[origKey];
       if (ov && typeof applySpeciesMasterOverride === 'function') {
         applySpeciesMasterOverride(origKey, ov.name, ov.elem, ov.innateSkill, ov.innateTrait);
       }
     });
+  }
+  if (typeof resetGriffonsToDefault === 'function') {
+    resetGriffonsToDefault();
   }
   if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;

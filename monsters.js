@@ -375,39 +375,48 @@ try {
   speciesOverrides = {};
 }
 
-// 【修復機能】壊れたオーバーライドや重複した名前を自動クレンジングして正常に戻す
-function sanitizeAndApplyOverrides() {
+function resetGriffonsToDefault() {
+  try {
+    delete speciesOverrides['グリフォン'];
+    delete speciesOverrides['アークグリフォン'];
+    const raw = localStorage.getItem('ff_species_overrides');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        delete parsed['グリフォン'];
+        delete parsed['アークグリフォン'];
+        localStorage.setItem('ff_species_overrides', JSON.stringify(parsed));
+      }
+    }
+  } catch (e) {}
+
+  const g = ALL_MONSTER_SPECIES.find(x => x.id === 's3_7');
+  if (g) {
+    g.name = 'グリフォン';
+    g.elem = 'sky';
+    g.innateSkill = 'sky_dive';
+    g.innateTrait = 'first_edge';
+  }
+  const ag = ALL_MONSTER_SPECIES.find(x => x.id === 's10_5');
+  if (ag) {
+    ag.name = 'アークグリフォン';
+    ag.elem = 'sky';
+    ag.innateSkill = 'tempest_wing';
+    ag.innateTrait = 'sky_soul';
+  }
+}
+window.resetGriffonsToDefault = resetGriffonsToDefault;
+
+function loadAndApplyOverrides() {
+  resetGriffonsToDefault();
   if (!speciesOverrides || typeof speciesOverrides !== 'object') {
     speciesOverrides = {};
     return;
   }
-
-  const seenNames = new Set();
-  const validOverrides = {};
-
   Object.keys(speciesOverrides).forEach(origName => {
+    if (origName === 'グリフォン' || origName === 'アークグリフォン') return;
     const override = speciesOverrides[origName];
     if (!override) return;
-
-    const targetName = override.name ? override.name.trim() : origName;
-
-    // グリフォンとアークグリフォンの誤った入れ替わりオーバーライドを自動除外
-    if ((origName === 'グリフォン' && targetName === 'アークグリフォン') ||
-        (origName === 'アークグリフォン' && targetName === 'グリフォン')) {
-      console.warn(`[Data Repair] グリフォン/アークグリフォンの不整合オーバーライドを除外しました: ${origName} -> ${targetName}`);
-      return;
-    }
-
-    // 既に他の種族名として使われている場合は重複（競合バグ）とみなして除外
-    if (seenNames.has(targetName)) {
-      console.warn(`[Data Repair] 競合・破損したオーバーライドを検出して除外しました: ${origName} -> ${targetName}`);
-      return;
-    }
-
-    seenNames.add(targetName);
-    validOverrides[origName] = override;
-
-    // マスターデータに適用
     const sp = ALL_MONSTER_SPECIES.find(x => x.name === origName);
     if (sp) {
       if (override.name && override.name.trim()) {
@@ -420,14 +429,9 @@ function sanitizeAndApplyOverrides() {
       if (override.innateTrait) sp.innateTrait = override.innateTrait;
     }
   });
-
-  speciesOverrides = validOverrides;
-  try {
-    localStorage.setItem('ff_species_overrides', JSON.stringify(speciesOverrides));
-  } catch (e) {}
 }
 
-sanitizeAndApplyOverrides();
+loadAndApplyOverrides();
 
 function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSkillId, newTraitId) {
   const sp = ALL_MONSTER_SPECIES.find(x => x.name === originalSpeciesName);
