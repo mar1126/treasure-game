@@ -1,4 +1,4 @@
-// セーブデータ構築・超軽量差分クラウド即時保存 (storage.js)
+// セーブデータ構築・スキン分解対応の超軽量差分クラウド即時保存 (storage.js)
 if (typeof autoSaveTimer === 'undefined') {
   var autoSaveTimer = null;
 }
@@ -24,7 +24,7 @@ let hasPendingCloudSave = false;
 
 let lastCloudSavedHash = '';
 let lastLocalSavedHash = '';
-let lastUploadedAssetHash = '';
+let knownServerAssetKeys = new Set();
 let savingBadgeTimer = null;
 let actionCheckTimer = null;
 
@@ -335,7 +335,7 @@ function getLatestLocalSaveData() {
   return bestData;
 }
 
-// ★増殖した重複スキンのみを正確に整理（画像の画質やURLは一切改変しない）
+// 増殖した重複スキンのみを正確に整理
 function cleanDuplicateAssetsOnly(rawPayload) {
   if (rawPayload.speciesSkins && typeof rawPayload.speciesSkins === 'object') {
     Object.keys(rawPayload.speciesSkins).forEach(spName => {
@@ -433,7 +433,7 @@ function buildSavePayload() {
     playerName = resolvedName;
   }
   const rawPayload = {
-    v: 83,
+    v: 84,
     savedAt: Date.now(),
     userName: resolvedName,
     gold: Number(typeof gold !== 'undefined' ? gold : 0) || 0,
@@ -476,13 +476,38 @@ function buildSavePayload() {
   return cleanDuplicateAssetsOnly(rawPayload);
 }
 
-// ★画像データ部分だけのハッシュを計算
-function getAssetOnlyHash(payload) {
-  return JSON.stringify({
-    speciesSkins: payload.speciesSkins || {},
-    aiBackgrounds: payload.aiBackgrounds || [],
-    aiStamps: payload.aiStamps || []
-  });
+// ★画像文字列そのものではなく、短い指紋（長さ + 先頭/末尾文字列）で識別子を作る
+function makeAssetFingerprint(imgStr) {
+  if (!imgStr || typeof imgStr !== 'string') return '';
+  if (imgStr.length <= 120) return imgStr;
+  return `fp:${imgStr.length}:${imgStr.slice(0, 48)}:${imgStr.slice(-48)}`;
+}
+
+// ★サーバー側に保存済みと確認できている画像フィンガープリント集合を更新
+function recordServerKnownAssets(data) {
+  if (!data || typeof data !== 'object') return;
+  if (data.speciesSkins && typeof data.speciesSkins === 'object') {
+    Object.values(data.speciesSkins).forEach(entry => {
+      if (entry && Array.isArray(entry.list)) {
+        entry.list.forEach(item => {
+          const img = typeof item === 'string' ? item : item?.img;
+          if (img) knownServerAssetKeys.add(makeAssetFingerprint(img));
+        });
+      }
+    });
+  }
+  if (Array.isArray(data.aiBackgrounds)) {
+    data.aiBackgrounds.forEach(bg => {
+      const img = typeof bg === 'string' ? bg : bg?.img;
+      if (img) knownServerAssetKeys.add(makeAssetFingerprint(img));
+    });
+  }
+  if (Array.isArray(data.aiStamps)) {
+    data.aiStamps.forEach(st => {
+      const img = typeof st === 'string' ? st : st?.img;
+      if (img) knownServerAssetKeys.add(makeAssetFingerprint(img));
+    });
+  }
 }
 
 function getPayloadContentHash(payload) {
@@ -490,34 +515,66 @@ function getPayloadContentHash(payload) {
   return JSON.stringify(clone);
 }
 
-// ★安全版クラウド送信ペイロード作成
-// 画像データがまだ空（クラウドから未ロード等）の場合は絶対に上書きしないよう判定する
-function hasAnyLocalAssets(payload) {
-  const hasSkins = payload.speciesSkins && Object.keys(payload.speciesSkins).length > 0;
-  const hasBgs = Array.isArray(payload.aiBackgrounds) && payload.aiBackgrounds.length > 0;
-  const hasStamps = Array.isArray(payload.aiStamps) && payload.aiStamps.length > 0;
-  return Boolean(hasSkins || hasBgs || hasStamps);
-}
-
+// ★スキン分解（削除）や装備変更も「超軽量差分データ（数KB）」だけでサーバーへ即時送信できるように構築
+// すでにサーバーにある画像本体（data:image/...）は "__REF__:<fp>" に置き換え、新規生成された画像だけ本体を送る！
 function buildCloudWirePayload(fullPayload, forceFull = false) {
-  const assetHash = getAssetOnlyHash(fullPayload);
-  // まだサーバー側の画像を読み込めていない状態で空配列を送るとサーバーの画像が消えるため、必ず差分モードにする
-  const assetsChanged = forceFull || (lastUploadedAssetHash && assetHash !== lastUploadedAssetHash);
-  if (assetsChanged) {
-    return {
-      wirePayload: fullPayload,
-      assetHash,
-      isDelta: false
-    };
+  const newlyAddedKeys = [];
+
+  const compactSkins = {};
+  if (fullPayload.speciesSkins && typeof fullPayload.speciesSkins === 'object') {
+    Object.keys(fullPayload.speciesSkins).forEach(spName => {
+      const entry = fullPayload.speciesSkins[spName];
+      if (!entry || !Array.isArray(entry.list)) return;
+      const mappedList = entry.list.map(item => {
+        const img = typeof item === 'string' ? item : item?.img;
+        const fp = makeAssetFingerprint(img);
+        const isKnown = !forceFull && fp && knownServerAssetKeys.has(fp);
+        if (!isKnown && fp) newlyAddedKeys.push(fp);
+
+        if (typeof item === 'string') {
+          return isKnown ? `__REF__:${fp}` : item;
+        }
+        return {
+          ...item,
+          img: isKnown ? `__REF__:${fp}` : img
+        };
+      });
+      compactSkins[spName] = {
+        ...entry,
+        list: mappedList
+      };
+    });
   }
-  const deltaPayload = { ...fullPayload, _omitAssets: true };
-  delete deltaPayload.speciesSkins;
-  delete deltaPayload.aiBackgrounds;
-  delete deltaPayload.aiStamps;
+
+  const compactBgs = (fullPayload.aiBackgrounds || []).map(bg => {
+    const img = typeof bg === 'string' ? bg : bg?.img;
+    const fp = makeAssetFingerprint(img);
+    const isKnown = !forceFull && fp && knownServerAssetKeys.has(fp);
+    if (!isKnown && fp) newlyAddedKeys.push(fp);
+    if (typeof bg === 'string') return isKnown ? `__REF__:${fp}` : bg;
+    return { ...bg, img: isKnown ? `__REF__:${fp}` : img };
+  });
+
+  const compactStamps = (fullPayload.aiStamps || []).map(st => {
+    const img = typeof st === 'string' ? st : st?.img;
+    const fp = makeAssetFingerprint(img);
+    const isKnown = !forceFull && fp && knownServerAssetKeys.has(fp);
+    if (!isKnown && fp) newlyAddedKeys.push(fp);
+    if (typeof st === 'string') return isKnown ? `__REF__:${fp}` : st;
+    return { ...st, img: isKnown ? `__REF__:${fp}` : img };
+  });
+
+  const wirePayload = {
+    ...fullPayload,
+    _assetRefMode: true,
+    speciesSkins: compactSkins,
+    aiBackgrounds: compactBgs,
+    aiStamps: compactStamps
+  };
+
   return {
-    wirePayload: deltaPayload,
-    assetHash,
-    isDelta: true
+    wirePayload,
+    newlyAddedKeys
   };
 }
 
@@ -532,7 +589,6 @@ function saveToLocalOnly(payload) {
       localStorage.setItem(getLocalSaveKey(), str);
       localStorage.setItem('ff_save_default', str);
     } catch (quotaErr) {
-      // 容量制限(5MB)超過時は大きい画像データを省いた軽量版をローカルに確実に残す
       try {
         localStorage.removeItem('ff_save_default');
         localStorage.setItem(getLocalSaveKey(), str);
@@ -554,7 +610,7 @@ function setSaveBadgeStatus(text, isOk = true) {
   el.style.color = isOk ? '#00897b' : '#e65100';
 }
 
-async function syncSaveToCloud(force = false) {
+async function syncSaveToCloud(force = false, forceFullAssets = false) {
   if (!isSaveReady || isGameTabBlocked()) return;
   const uid = getResolvedUserId();
   if (!uid) return;
@@ -562,17 +618,14 @@ async function syncSaveToCloud(force = false) {
   const payload = buildSavePayload();
   const contentHash = getPayloadContentHash(payload);
 
-  // 端末ローカルには常に最新を即保存
   if (contentHash !== lastLocalSavedHash) {
     saveToLocalOnly(payload);
   }
 
-  // 中身に全く変化がなければクラウド通信をスキップ
   if (!force && contentHash === lastCloudSavedHash) {
     return;
   }
 
-  // 通信中の場合はスキップせず「完了後に必ず最新データを送信する予約」を立てる
   if (isSavingCloud) {
     hasPendingCloudSave = true;
     return;
@@ -582,7 +635,7 @@ async function syncSaveToCloud(force = false) {
   isSavingCloud = true;
   hasPendingCloudSave = false;
 
-  const { wirePayload, assetHash, isDelta } = buildCloudWirePayload(payload, false);
+  const { wirePayload, newlyAddedKeys } = buildCloudWirePayload(payload, forceFullAssets);
   const saveJsonStr = JSON.stringify(wirePayload);
 
   if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
@@ -601,7 +654,6 @@ async function syncSaveToCloud(force = false) {
         user_name: payload.userName,
         max_stage: payload.maxStage,
         max_floor: payload.maxFloor,
-        is_delta: isDelta,
         save_json: saveJsonStr
       })
     });
@@ -610,9 +662,14 @@ async function syncSaveToCloud(force = false) {
       const reason = errJson.error || ('HTTP ' + res.status);
       throw new Error(reason);
     }
-    lastCloudSavedHash = contentHash;
-    if (!isDelta) {
-      lastUploadedAssetHash = assetHash;
+    const resData = await res.json().catch(() => ({}));
+    if (resData && resData.need_full_assets) {
+      // サーバー側に元の画像データが無かった場合、フルデータで1回だけ再送信する
+      knownServerAssetKeys.clear();
+      hasPendingCloudSave = true;
+    } else {
+      lastCloudSavedHash = contentHash;
+      newlyAddedKeys.forEach(k => knownServerAssetKeys.add(k));
     }
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
     setSaveBadgeStatus('☁️保存済', true);
@@ -624,7 +681,7 @@ async function syncSaveToCloud(force = false) {
     isSavingCloud = false;
     if (hasPendingCloudSave) {
       hasPendingCloudSave = false;
-      syncSaveToCloud(true);
+      syncSaveToCloud(true, false);
     }
   }
 }
@@ -676,6 +733,13 @@ function refreshAllVisuals() {
   if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
   if (typeof updateIconPreview === 'function') updateIconPreview(false);
   if (typeof updateUI === 'function') updateUI();
+}
+
+function hasAnyLocalAssets(payload) {
+  const hasSkins = payload.speciesSkins && Object.keys(payload.speciesSkins).length > 0;
+  const hasBgs = Array.isArray(payload.aiBackgrounds) && payload.aiBackgrounds.length > 0;
+  const hasStamps = Array.isArray(payload.aiStamps) && payload.aiStamps.length > 0;
+  return Boolean(hasSkins || hasBgs || hasStamps);
 }
 
 function applySaveData(d) {
@@ -914,10 +978,11 @@ async function initCloudLoad() {
     const row = await res.json();
     if (row && row.save_json) {
       const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
+      // サーバー側に既に存在する画像をフィンガープリント記憶する
+      recordServerKnownAssets(cloudData);
+
       const cloudTime = Number(cloudData.savedAt) || 0;
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
-
-      // ★ローカルが最新だが画像データを持たない場合、クラウド側の画像アセットを必ず復元して再描画する
       const needCloudAssets = !localData || localData._omitAssets || !hasAnyLocalAssets(localData);
 
       if (!localData || cloudTime >= localTime) {
@@ -929,9 +994,6 @@ async function initCloudLoad() {
         cleanDuplicateAssetsOnly({ speciesSkins, aiBackgrounds, aiStamps });
         refreshAllVisuals();
       }
-
-      // クラウド側の最新画像ハッシュを記録する
-      lastUploadedAssetHash = getAssetOnlyHash(buildSavePayload());
     }
     isSaveReady = true;
     await syncSaveToCloud(true);
@@ -961,8 +1023,9 @@ async function loadFromCloudById() {
     userId = targetId;
     localStorage.setItem('treasure_uid', userId);
     const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
+    knownServerAssetKeys.clear();
+    recordServerKnownAssets(cloudData);
     applySaveData(cloudData);
-    lastUploadedAssetHash = getAssetOnlyHash(buildSavePayload());
     isSaveReady = true;
     saveToLocalOnly();
     const uidEl = document.getElementById('my-user-id');
@@ -979,25 +1042,14 @@ function sendBeaconSave() {
   if (!uid) return;
   try {
     const fullData = buildSavePayload();
+    // ★スキン分解や並び替え変更も "__REF__:<fp>" 形式なので数KBに収まり、sendBeaconで100%サーバーに届く！
     const { wirePayload } = buildCloudWirePayload(fullData, false);
-    const wireStr = JSON.stringify(wirePayload);
-    const beaconPayload = wireStr.length > 55000
-      ? (() => {
-          const lite = { ...fullData, _omitAssets: true };
-          delete lite.speciesSkins;
-          delete lite.aiBackgrounds;
-          delete lite.aiStamps;
-          return lite;
-        })()
-      : wirePayload;
-
     const bodyStr = JSON.stringify({
       user_id: uid,
       user_name: fullData.userName,
       max_stage: fullData.maxStage,
       max_floor: fullData.maxFloor,
-      is_delta: Boolean(beaconPayload._omitAssets),
-      save_json: JSON.stringify(beaconPayload)
+      save_json: JSON.stringify(wirePayload)
     });
 
     if (navigator && typeof navigator.sendBeacon === 'function' && bodyStr.length < 62000) {
