@@ -21,6 +21,11 @@ let cloudLoadStarted = false;
 let isSaveReady = false;
 let isSavingCloud = false;
 
+let lastCloudSavedHash = '';
+let lastLocalSavedHash = '';
+let savingBadgeTimer = null;
+let actionCheckTimer = null;
+
 function isGameTabBlocked() {
   if (window.self !== window.top) return false;
   return Boolean(isReadOnlyTab || multiTabDetected);
@@ -469,10 +474,17 @@ function buildSavePayload() {
   return cleanDuplicateAssetsOnly(rawPayload);
 }
 
+function getPayloadContentHash(payload) {
+  const clone = { ...payload, savedAt: 0 };
+  return JSON.stringify(clone);
+}
+
 function saveToLocalOnly(payload) {
   if (!isSaveReady || isGameTabBlocked()) return;
   try {
     const data = payload || buildSavePayload();
+    const contentHash = getPayloadContentHash(data);
+    lastLocalSavedHash = contentHash;
     const str = JSON.stringify(data);
     try {
       localStorage.setItem(getLocalSaveKey(), str);
@@ -498,16 +510,39 @@ async function syncSaveToCloud(force = false) {
   if (!isSaveReady || isGameTabBlocked()) return;
   const uid = getResolvedUserId();
   if (!uid) return;
-  const now = Date.now();
-  if (!force && (isSavingCloud || now - lastCloudSaveAt < 1000)) return;
-  lastCloudSaveAt = now;
-  isSavingCloud = true;
 
   const payload = buildSavePayload();
+  const contentHash = getPayloadContentHash(payload);
+
+  // 端末ローカルには変化があれば即時保存
+  if (contentHash !== lastLocalSavedHash) {
+    saveToLocalOnly(payload);
+  }
+
+  // 中身に全く変化がなければクラウド通信をスキップ（通信量ゼロ）
+  if (!force && contentHash === lastCloudSavedHash) {
+    return;
+  }
+
+  const now = Date.now();
+  // 連続操作時の多重送信防止（最低800ms間隔。それ以内なら予約して後で送る）
+  if (isSavingCloud || (!force && now - lastCloudSaveAt < 800)) {
+    if (autoSaveTimer) clearTimeout(autoSaveTimer);
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 850);
+    return;
+  }
+
+  lastCloudSaveAt = now;
+  isSavingCloud = true;
   const saveJsonStr = JSON.stringify(payload);
 
-  saveToLocalOnly(payload);
-  setSaveBadgeStatus('保存中...', false);
+  // 通信に400ms以上かかった時だけ「保存中...」を表示（チカチカ防止）
+  if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
+  savingBadgeTimer = setTimeout(() => {
+    if (isSavingCloud) {
+      setSaveBadgeStatus('保存中...', false);
+    }
+  }, 400);
 
   try {
     // ★注意: keepalive: true を外すことでブラウザの64KB強制遮断（Failed to fetch）を回避する
@@ -527,8 +562,11 @@ async function syncSaveToCloud(force = false) {
       const reason = errJson.error || ('HTTP ' + res.status);
       throw new Error(reason);
     }
+    lastCloudSavedHash = contentHash;
+    if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
     setSaveBadgeStatus('☁️保存済', true);
   } catch (e) {
+    if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
     const msg = String(e.message || 'err').slice(0, 22);
     setSaveBadgeStatus('保存エラー:' + msg, false);
   } finally {
@@ -538,13 +576,34 @@ async function syncSaveToCloud(force = false) {
 
 function triggerAutoSave(immediateCloud = true) {
   if (!isSaveReady || isGameTabBlocked()) return;
-  saveToLocalOnly();
+  const payload = buildSavePayload();
+  const contentHash = getPayloadContentHash(payload);
+
+  if (contentHash !== lastLocalSavedHash) {
+    saveToLocalOnly(payload);
+  }
+
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
   if (immediateCloud) {
-    syncSaveToCloud(true);
+    syncSaveToCloud(false);
   } else {
-    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 250);
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 300);
   }
+}
+
+// ★ユーザーのあらゆる操作（クリック・タップ・入力確定）を自動検知して即時保存
+function scheduleActionAutoSave() {
+  if (!isSaveReady || isGameTabBlocked()) return;
+  if (actionCheckTimer) clearTimeout(actionCheckTimer);
+  actionCheckTimer = setTimeout(() => {
+    triggerAutoSave(true);
+  }, 120);
+}
+
+if (!window._globalActionSaveBound) {
+  window._globalActionSaveBound = true;
+  document.addEventListener('pointerup', scheduleActionAutoSave, true);
+  document.addEventListener('change', scheduleActionAutoSave, true);
 }
 
 function applySaveData(d) {
@@ -888,12 +947,25 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ★放置中の売上加算やオート戦闘進行などの自動変化を監視
 if (!window._autoSaveIntervalTimer) {
+  let idleTick = 0;
   window._autoSaveIntervalTimer = setInterval(() => {
-    if (isSaveReady && !isGameTabBlocked()) {
-      triggerAutoSave(true);
+    if (!isSaveReady || isGameTabBlocked()) return;
+    // 毎秒ローカルには即時保存
+    const payload = buildSavePayload();
+    const contentHash = getPayloadContentHash(payload);
+    if (contentHash !== lastLocalSavedHash) {
+      saveToLocalOnly(payload);
     }
-  }, 2000);
+
+    // 放置中の変化（ゴールド増加のみ等）は15秒に1回クラウドへ同期
+    idleTick++;
+    if (idleTick >= 15) {
+      idleTick = 0;
+      syncSaveToCloud(false);
+    }
+  }, 1000);
 }
 
 initTabSyncChannel();
