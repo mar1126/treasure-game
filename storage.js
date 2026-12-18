@@ -455,6 +455,11 @@ function cleanDuplicateAssetsOnly(rawPayload) {
     });
   }
 
+  // クラウド・ローカルの両データで分解済みアセットをメモリ上からも完全抹消
+  if (rawPayload.dismantledAssets && typeof rawPayload.dismantledAssets === 'object') {
+    dismantledAssets = { ...dismantledAssets, ...rawPayload.dismantledAssets };
+  }
+
   try {
     const curKey = getLocalSaveKey();
     for (let i = localStorage.length - 1; i >= 0; i--) {
