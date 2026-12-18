@@ -234,12 +234,47 @@ export async function onRequestPost({ request, env }) {
       delete incomingObj._omitAssets;
     }
 
+    // 分解済みリストにある画像を裏のデータからも完全に消去
+    if (incomingObj.dismantledAssets && typeof incomingObj.dismantledAssets === 'object') {
+      const dMap = incomingObj.dismantledAssets;
+      const isDead = (img) => {
+        if (!img) return true;
+        const fp = makeAssetFingerprint(img);
+        return Boolean(dMap[fp] || dMap[img]);
+      };
+      if (incomingObj.speciesSkins) {
+        Object.keys(incomingObj.speciesSkins).forEach(sp => {
+          const entry = incomingObj.speciesSkins[sp];
+          if (entry && Array.isArray(entry.list)) {
+            entry.list = entry.list.filter(item => {
+              const url = typeof item === 'string' ? item : item?.img;
+              return !isDead(url);
+            });
+          }
+        });
+      }
+      if (Array.isArray(incomingObj.aiBackgrounds)) {
+        incomingObj.aiBackgrounds = incomingObj.aiBackgrounds.filter(bg => {
+          const url = typeof bg === 'string' ? bg : bg?.img;
+          return !isDead(url);
+        });
+      }
+      if (Array.isArray(incomingObj.aiStamps)) {
+        incomingObj.aiStamps = incomingObj.aiStamps.filter(st => {
+          const url = typeof st === 'string' ? st : st?.img;
+          return !isDead(url);
+        });
+      }
+    }
+
     const resolvedName = (user_name && user_name !== 'ハンター' && user_name !== '冒険者') ? user_name : user_id;
     const jsonStr = JSON.stringify(incomingObj);
-    const CHUNK_SIZE = 250000;
+    const CHUNK_SIZE = 200000;
+
+    // D1の503タイムアウトを防止するため既存チャンク削除を実行
+    await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
 
     if (jsonStr.length <= CHUNK_SIZE) {
-      await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
       await db.prepare(
         `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
          VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -252,8 +287,6 @@ export async function onRequestPost({ request, env }) {
       ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, jsonStr).run();
     } else {
       const totalChunks = Math.ceil(jsonStr.length / CHUNK_SIZE);
-      await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
-
       const stmts = [];
       for (let i = 0; i < totalChunks; i++) {
         const part = jsonStr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
@@ -262,20 +295,21 @@ export async function onRequestPost({ request, env }) {
             .bind(user_id, i, part)
         );
       }
-      stmts.push(
-        db.prepare(
-          `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-           ON CONFLICT(user_id) DO UPDATE SET
-             user_name = excluded.user_name,
-             max_stage = excluded.max_stage,
-             max_floor = excluded.max_floor,
-             save_json = excluded.save_json,
-             updated_at = CURRENT_TIMESTAMP`
-        ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, `__CHUNKED__:${totalChunks}`)
-      );
+      // D1の同時ステートメント数制限を回避するためチャンクを分割書き込み
+      for (let i = 0; i < stmts.length; i += 5) {
+        await db.batch(stmts.slice(i, i + 5));
+      }
 
-      await db.batch(stmts);
+      await db.prepare(
+        `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           user_name = excluded.user_name,
+           max_stage = excluded.max_stage,
+           max_floor = excluded.max_floor,
+           save_json = excluded.save_json,
+           updated_at = CURRENT_TIMESTAMP`
+      ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, `__CHUNKED__:${totalChunks}`).run();
     }
 
     return new Response(JSON.stringify({ ok: true }), {
