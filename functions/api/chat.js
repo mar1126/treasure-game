@@ -82,6 +82,9 @@ export async function onRequestPost({ request, env }) {
       "INSERT INTO chat_messages (user_id, user_name, user_icon, message, stamp_img, reactions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
     ).bind(userId, userName, userIcon, message, stampImg, "[]", Date.now()).run();
 
+    // 古いチャットログの蓄積を防ぐため、最新50件を残して物理削除
+    await db.prepare("DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 50)").run();
+
     return new Response(JSON.stringify({ ok: true }), {
       headers: { "Content-Type": "application/json" }
     });

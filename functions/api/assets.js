@@ -69,16 +69,7 @@ export async function onRequestPost({ request, env }) {
 
     await ensureAssetsTable(db);
 
-    if (key.startsWith("mon:")) {
-      const prev = await db.prepare("SELECT image_data FROM default_assets WHERE asset_key = ?").bind(key).first();
-      if (prev && prev.image_data && prev.image_data !== imageData) {
-        const histKey = `mon_history:${key.slice(4)}:${Date.now()}`;
-        await db.prepare(
-          "INSERT OR REPLACE INTO default_assets (asset_key, image_data, updated_at) VALUES (?, ?, ?)"
-        ).bind(histKey, prev.image_data, Date.now()).run();
-      }
-    }
-
+    // ステージ背景および公式アセット更新時、旧画像の履歴は保存せず完全に上書き・旧データを削除
     await db.prepare(
       "INSERT OR REPLACE INTO default_assets (asset_key, image_data, updated_at) VALUES (?, ?, ?)"
     ).bind(key, imageData, Date.now()).run();

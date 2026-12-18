@@ -234,7 +234,7 @@ export async function onRequestPost({ request, env }) {
       delete incomingObj._omitAssets;
     }
 
-    // 分解済みリストにある画像を裏のデータからも完全に消去
+    // 分解済みリストにある画像を裏のデータ（全スキン・背景・スタンプ・参照データ）から完全に完全消去
     if (incomingObj.dismantledAssets && typeof incomingObj.dismantledAssets === 'object') {
       const dMap = incomingObj.dismantledAssets;
       const isDead = (img) => {
@@ -250,6 +250,9 @@ export async function onRequestPost({ request, env }) {
               const url = typeof item === 'string' ? item : item?.img;
               return !isDead(url);
             });
+            if (entry.activeIdx >= entry.list.length) {
+              entry.activeIdx = entry.list.length > 0 ? 0 : -1;
+            }
           }
         });
       }

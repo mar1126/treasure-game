@@ -735,7 +735,7 @@ function dismantleBg(idx, skipConfirm = false) {
   if (typeof updateIconPreview === 'function') updateIconPreview(false);
   updateUI();
   if (typeof saveToLocalOnly === 'function') saveToLocalOnly();
-  if (typeof syncSaveToCloud === 'function') syncSaveToCloud(true, false);
+  if (typeof syncSaveToCloud === 'function') syncSaveToCloud(true, true);
   else triggerAutoSave(true);
   showToast('背景を分解して +50 GEM 獲得しました！');
 }
