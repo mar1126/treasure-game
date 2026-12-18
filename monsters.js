@@ -442,12 +442,14 @@ function applySpeciesMasterOverride(originalSpeciesName, newName, newElem, newSk
 
   if (finalName !== oldName) {
     sp.name = finalName;
-    LEGACY_SPECIES_NAME_MAP[oldName] = finalName;
+    delete LEGACY_SPECIES_NAME_MAP[oldName];
 
     // 1. 所持モンスターの整合
     if (Array.isArray(captured)) {
       captured.forEach(m => {
-        if (m && m.name === oldName) {
+        if (!m) return;
+        const mSp = getSpeciesData(m.name);
+        if (mSp && mSp.id === sp.id) {
           m.name = finalName;
           if (newElem) m.elem = newElem;
         }
