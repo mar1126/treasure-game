@@ -881,6 +881,8 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       selectedModel,
       model: selectedModel,
       modelName: selectedModel,
+      aiModel: selectedModel,
+      modelId: selectedModel,
       thinkingLevel,
       thinking: thinkingLevel,
       thoughtLevel: thinkingLevel,
