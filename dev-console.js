@@ -541,16 +541,16 @@ function openDevConsoleModal() {
 
         <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;padding:4px;"></div>
 
-        <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-            <label style="font-size:11px;color:#cbd5e1;font-weight:bold;">指示・質問入力欄:</label>
-            <button onclick="document.getElementById('dev-file-input').click()" style="background:#1e293b;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:bold;cursor:pointer;">📎 画像・ファイル添付</button>
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="dev-instruction" style="font-size:11px;color:#cbd5e1;font-weight:bold;">指示・質問入力欄:</label>
+            <button type="button" onclick="document.getElementById('dev-file-input').click()" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:bold;cursor:pointer;">📎 画像・ファイル添付</button>
             <input type="file" id="dev-file-input" multiple accept="image/*,.js,.html,.css,.json,.txt,.md,.sql" style="display:none;" onchange="handleDevFileSelect(event)">
           </div>
-          <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:12px;line-height:1.4;"></textarea>
+          <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="display:block;width:100%;min-height:72px;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12px;line-height:1.45;resize:vertical;"></textarea>
         </div>
 
-        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;min-height:16px;white-space:pre-line;"></div>
+        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 10px;min-height:16px;white-space:pre-line;word-break:break-word;display:none;"></div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
