@@ -233,7 +233,6 @@ function openAssetPreviewModal(kind, idPart, idx, mode = 'view') {
       btns += `<button onclick="event.stopPropagation();toggleAssetLock('${safeKind}','${safeIdPart}',${idx});openAssetPreviewModal('${safeKind}','${safeIdPart}',${idx},'view');" style="background:#ffffff;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#334155;cursor:pointer;">${locked ? '🔒 ロック解除する' : '🔓 保護ロックする'}</button>`;
       if (kind === 'skin' || kind === 'stamp') {
         btns += `<button onclick="event.stopPropagation();openTapEraseMode('${safeKind}','${safeIdPart}',${idx})" style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#e65100;cursor:pointer;">🧽 隙間をタップして透過</button>`;
-        btns += `<button onclick="event.stopPropagation();executeFlattenAsset('${safeKind}','${safeIdPart}',${idx})" style="background:#e0f2fe;border:1.5px solid #38bdf8;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#0369a1;cursor:pointer;">🩹 内部の誤透過を修復</button>`;
       }
       if (kind === 'skin' && isAdminUser()) {
         btns += `<button onclick="event.stopPropagation();promoteSkinToOfficialDefault('${safeIdPart}',${idx});closeAssetPreviewModal();" style="background:#0288d1;border:none;border-radius:12px;padding:10px;font-size:13px;font-weight:bold;color:#ffffff;cursor:pointer;">【管理者】公式デフォルトに設定</button>`;
@@ -530,53 +529,6 @@ function executeDismantleAsset(kind, idPart, idx) {
   if (kind === 'skin') dismantleSkin(idPart, idx, true);
   else if (kind === 'bg') dismantleBg(idx, true);
   else if (kind === 'stamp') dismantleStamp(idx, true);
-}
-
-async function executeFlattenAsset(kind, idPart, idx) {
-  if (isAssetLocked(kind, idPart, idx)) return alert('ロック中のため変更できません');
-  if (!confirm('キャラクター内部の誤って透過された部分（白目や服など）を修復して不透明に戻しますか？')) return;
-
-  let imgUrl = '';
-  if (kind === 'skin') {
-    const spData = speciesSkins[idPart];
-    if (spData && spData.list && spData.list[idx]) {
-      const item = spData.list[idx];
-      imgUrl = typeof item === 'string' ? item : (item ? item.img : '');
-    }
-  } else if (kind === 'stamp') {
-    const item = aiStamps[idx];
-    imgUrl = typeof item === 'string' ? item : (item ? item.img : '');
-  }
-  if (!imgUrl) return;
-
-  const maxSide = kind === 'stamp' ? 384 : 800;
-  const restored = await restoreInnerOpacity(imgUrl);
-  const optimized = typeof optimizeImageAsset === 'function' ? await optimizeImageAsset(restored, maxSide, 0.88) : restored;
-
-  if (kind === 'skin') {
-    speciesSkins[idPart].list[idx] = optimized;
-    if (!state.inBattle && typeof resetBattleAllies === 'function') resetBattleAllies();
-    if (typeof renderParty === 'function') renderParty();
-    if (typeof renderCaptured === 'function') renderCaptured();
-    renderSpeciesGallery();
-  } else if (kind === 'stamp') {
-    if (typeof aiStamps[idx] === 'string') {
-      aiStamps[idx] = optimized;
-    } else if (aiStamps[idx]) {
-      aiStamps[idx].img = optimized;
-    }
-    if (stampBuilderState.previewImg && stampBuilderState.previewImg === imgUrl) {
-      stampBuilderState.previewImg = optimized;
-      renderStampBuilderUI();
-    }
-    renderStamps();
-    if (typeof renderChatStampBar === 'function') renderChatStampBar();
-  }
-
-  closeAssetPreviewModal();
-  updateUI();
-  triggerAutoSave(true);
-  showToast('透過された内部パーツを修復・不透明化しました！');
 }
 
 function buildSquareAssetCard(kind, idPart, idx, imgUrl, isEquipped) {
@@ -984,81 +936,6 @@ function flattenImageOnWhite(dataUrl) {
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(img, 0, 0, size, size);
         resolve(canvas.toDataURL('image/jpeg', 0.92));
-      } catch (e) { resolve(dataUrl); }
-    };
-    img.onerror = () => resolve(dataUrl);
-    img.src = dataUrl;
-  });
-}
-
-function restoreInnerOpacity(dataUrl) {
-  return new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const maxSide = 800;
-        let w = img.width || maxSide;
-        let h = img.height || maxSide;
-        if (w > maxSide || h > maxSide) {
-          if (w > h) {
-            h = Math.round((h * maxSide) / w);
-            w = maxSide;
-          } else {
-            w = Math.round((w * maxSide) / h);
-            h = maxSide;
-          }
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, w, h);
-
-        const imgData = ctx.getImageData(0, 0, w, h);
-        const d = imgData.data;
-        const len = w * h;
-
-        const isOuterBg = new Uint8Array(len);
-        const queue = [];
-
-        for (let x = 0; x < w; x++) {
-          queue.push(x, (h - 1) * w + x);
-        }
-        for (let y = 0; y < h; y++) {
-          queue.push(y * w, y * w + (w - 1));
-        }
-
-        while (queue.length > 0) {
-          const p = queue.pop();
-          if (isOuterBg[p]) continue;
-          const a = d[p * 4 + 3];
-          if (a >= 220) continue;
-
-          isOuterBg[p] = 1;
-          const x = p % w, y = Math.floor(p / w);
-          if (x > 0) queue.push(p - 1);
-          if (x < w - 1) queue.push(p + 1);
-          if (y > 0) queue.push(p - w);
-          if (y < h - 1) queue.push(p + w);
-        }
-
-        for (let i = 0; i < len; i++) {
-          if (!isOuterBg[i]) {
-            if (d[i * 4 + 3] < 255) {
-              d[i * 4 + 3] = 255;
-              if (d[i * 4] === 0 && d[i * 4 + 1] === 0 && d[i * 4 + 2] === 0) {
-                d[i * 4] = 255;
-                d[i * 4 + 1] = 255;
-                d[i * 4 + 2] = 255;
-              }
-            }
-          }
-        }
-
-        ctx.putImageData(imgData, 0, 0);
-        resolve(canvas.toDataURL('image/png'));
       } catch (e) { resolve(dataUrl); }
     };
     img.onerror = () => resolve(dataUrl);
