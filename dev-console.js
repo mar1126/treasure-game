@@ -845,6 +845,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       instruction: instruction || '添付内容を確認してください',
       targetFiles,
       selectedModel,
+      model: selectedModel,
       thinkingLevel,
       useSearch,
       asyncJob: true,
