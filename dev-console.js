@@ -778,7 +778,8 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
   const images = isResume && resumeState?.images ? resumeState.images : devAttachments.filter(a => a.type === 'image').map(a => ({ mimeType: a.mimeType, data: a.data }));
   const attachments = isResume && resumeState?.attachments ? resumeState.attachments : devAttachments.filter(a => a.type === 'text').map(a => ({ name: a.name, content: a.content }));
   const targetFiles = isResume && resumeState?.targetFiles ? resumeState.targetFiles : Array.from(devSelectedFileKeys);
-  const selectedModel = isResume && resumeState?.selectedModel !== undefined ? resumeState.selectedModel : (document.getElementById('dev-model-select')?.value || '');
+  const modelSelectEl = document.getElementById('dev-model-select');
+  const selectedModel = isResume && resumeState?.selectedModel !== undefined ? resumeState.selectedModel : (modelSelectEl ? modelSelectEl.value : '');
   const thinkingLevel = isResume && resumeState?.thinkingLevel ? resumeState.thinkingLevel : (document.getElementById('dev-thinking-select')?.value || 'medium');
   const useSearch = isResume && resumeState?.useSearch !== undefined ? resumeState.useSearch : Boolean(document.getElementById('dev-use-search')?.checked);
 
