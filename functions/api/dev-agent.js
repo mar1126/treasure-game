@@ -318,6 +318,7 @@ export async function onRequestPost(context) {
         const apiKey = env.GEMINI_API_KEY.trim();
 
         const defaultModels = [
+          'gemini-helium',
           'gemini-4-hydrogen',
           'gemini-3.8-flash',
           'gemini-3.6-flash',
