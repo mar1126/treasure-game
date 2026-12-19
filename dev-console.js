@@ -516,7 +516,7 @@ function openDevConsoleModal() {
         <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;">
             <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-              <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 モデル:</label>
+              <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">モデル:</label>
               <select id="dev-model-select" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
                 <option value="">自動（優先順6段階）</option>
                 <option value="gemini-helium">gemini-helium (1st)</option>
