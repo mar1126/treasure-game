@@ -518,12 +518,13 @@ function openDevConsoleModal() {
             <div style="display:flex;align-items:center;gap:6px;min-width:0;">
               <label for="dev-model-select" style="font-size:10.5px;font-weight:bold;color:#e2e8f0;white-space:nowrap;">🤖 モデル:</label>
               <select id="dev-model-select" style="flex:1;min-width:0;padding:4px 6px;border-radius:6px;border:1px solid #475569;background:#0f172a;color:#f8fafc;font-size:11px;font-family:monospace;">
-                <option value="">自動（優先順5段階）</option>
-                <option value="gemini-4-hydrogen">gemini-4-hydrogen (1st)</option>
-                <option value="gemini-3.8-flash">gemini-3.8-flash (2nd)</option>
-                <option value="gemini-3.6-flash">gemini-3.6-flash (3rd)</option>
-                <option value="gemini-3-flash">gemini-3-flash (4th)</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (5th)</option>
+                <option value="">自動（優先順6段階）</option>
+                <option value="gemini-helium">gemini-helium (1st)</option>
+                <option value="gemini-4-hydrogen">gemini-4-hydrogen (2nd)</option>
+                <option value="gemini-3.8-flash">gemini-3.8-flash (3rd)</option>
+                <option value="gemini-3.6-flash">gemini-3.6-flash (4th)</option>
+                <option value="gemini-3-flash">gemini-3-flash (5th)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (6th)</option>
               </select>
             </div>
             <div style="display:flex;align-items:center;gap:4px;">
@@ -532,6 +533,7 @@ function openDevConsoleModal() {
                 <option value="medium" selected>medium (高速・推奨)</option>
                 <option value="high">high (精密・低速)</option>
                 <option value="low">low (最速)</option>
+                <option value="minimal">minimal (最小限)</option>
               </select>
             </div>
           </div>
@@ -556,7 +558,7 @@ function openDevConsoleModal() {
           <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="display:block;width:100%;min-height:72px;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12px;line-height:1.45;resize:vertical;"></textarea>
         </div>
 
-        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 10px;min-height:16px;white-space:pre-line;word-break:break-word;display:none;"></div>
+        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 10px;max-height:120px;overflow-y:auto;min-height:16px;white-space:pre-line;word-break:break-word;display:none;"></div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
