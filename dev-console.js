@@ -549,7 +549,7 @@ function openDevConsoleModal() {
 
         <div id="dev-attachment-list" style="display:none;flex-wrap:wrap;gap:6px;padding:4px;"></div>
 
-        <div style="background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;">
+        <div style="flex-shrink:0;background:#1e293b;border:1px solid #334155;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <label for="dev-instruction" style="font-size:11px;color:#cbd5e1;font-weight:bold;">指示・質問入力欄:</label>
             <button type="button" onclick="document.getElementById('dev-file-input').click()" style="background:#0f172a;color:#38bdf8;border:1px solid #0284c7;border-radius:6px;padding:2px 8px;font-size:10.5px;font-weight:bold;cursor:pointer;">📎 画像・ファイル添付</button>
@@ -558,13 +558,13 @@ function openDevConsoleModal() {
           <textarea id="dev-instruction" rows="3" placeholder="例：〇〇機能の不具合原因を教えて / party.jsの整理ボタンを修正して" style="display:block;width:100%;min-height:72px;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:12px;line-height:1.45;resize:vertical;"></textarea>
         </div>
 
-        <div id="dev-status-box" style="font-size:11px;color:#93c5fd;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 10px;min-height:16px;white-space:pre-line;word-break:break-word;display:none;"></div>
+        <div id="dev-status-box" style="flex-shrink:0;box-sizing:border-box;font-size:11px;line-height:1.45;color:#93c5fd;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:6px 10px;min-height:16px;white-space:pre-line;word-break:break-word;display:none;"></div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+        <div style="flex-shrink:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
           <button id="dev-chat-btn" onclick="runDevChatSubmit('chat')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,0.3);">💬 相談・設計対話<br><span style="font-size:9.5px;font-weight:normal;opacity:0.9;">(コード変更なし)</span></button>
           <button id="dev-gen-btn" onclick="runDevChatSubmit('generate_batch')" style="padding:9px;border-radius:8px;border:none;background:linear-gradient(135deg,#0284c7,#0369a1);color:#fff;font-size:11.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(2,132,199,0.3);">差分パッチを一括生成</button>
         </div>
-        <button id="dev-resume-btn" onclick="runDevResume()" style="display:none;width:100%;padding:8px;border-radius:8px;border:1px solid #f59e0b;background:#78350f;color:#fef3c7;font-size:11.5px;font-weight:bold;cursor:pointer;">▶ 続きから再開（全コンテキストを引き継いで生成）</button>
+        <button id="dev-resume-btn" onclick="runDevResume()" style="flex-shrink:0;display:none;width:100%;padding:8px;border-radius:8px;border:1px solid #f59e0b;background:#78350f;color:#fef3c7;font-size:11.5px;font-weight:bold;cursor:pointer;">▶ 続きから再開（全コンテキストを引き継いで生成）</button>
 
         <div id="dev-preview-area" style="display:none;border-top:1px solid #334155;padding-top:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
