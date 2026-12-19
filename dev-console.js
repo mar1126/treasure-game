@@ -54,8 +54,8 @@ function formatDevErrorWithJapaneseHelp(status, rawDetail) {
 async function fetchDevAgentWithRetry(payload, statusEl, loadingBaseText) {
   const maxRetries = 2;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
-    if (attempt > 0 && statusEl && loadingBaseText) {
-      statusEl.textContent = `${loadingBaseText}（サーバー混雑のため自動再試行中 ${attempt}/${maxRetries}...）`;
+    if (attempt > 0 && loadingBaseText) {
+      setDevStatus(`${loadingBaseText}（サーバー混雑のため自動再試行中 ${attempt}/${maxRetries}...）`);
     }
     const res = await fetch('/api/dev-agent', {
       method: 'POST',
@@ -127,9 +127,7 @@ async function fetchDevAgentStream(payload, statusEl) {
           throw new Error(formatDevErrorWithJapaneseHelp(pollRes.status, pollData.error || 'ジョブ確認失敗'));
         }
         if (pollData.status === 'running') {
-          if (statusEl) {
-            statusEl.textContent = `${pollData.progress || 'バックグラウンド生成中...'}（経過 ${sec}秒）`;
-          }
+          setDevStatus(`${pollData.progress || 'バックグラウンド生成中...'}（経過 ${sec}秒）`);
           continue;
         }
         if (pollData.status === 'done') {
@@ -171,8 +169,8 @@ async function fetchDevAgentStream(payload, statusEl) {
         continue;
       }
 
-      if (evt.type === 'status' && statusEl && evt.text) {
-        statusEl.textContent = evt.text;
+      if (evt.type === 'status' && evt.text) {
+        setDevStatus(evt.text);
       } else if (evt.type === 'result' && evt.data) {
         finalData = evt.data;
       } else if (evt.type === 'error') {
@@ -387,12 +385,24 @@ function mergeIntoDevCache(files) {
   renderDevRepoFileChips();
 }
 
+function setDevStatus(text) {
+  const el = document.getElementById('dev-status-box');
+  if (!el) return;
+  const str = String(text || '').trim();
+  if (!str) {
+    el.textContent = '';
+    el.style.display = 'none';
+    return;
+  }
+  el.textContent = str;
+  el.style.display = 'block';
+}
+
 function clearDevRepoCache() {
   devCachedFiles = new Array();
   devCacheLoadedAt = 0;
   renderDevRepoFileChips();
-  const statusEl = document.getElementById('dev-status-box');
-  if (statusEl) statusEl.textContent = '🗑️ ブラウザ内のファイルキャッシュをクリアしました。';
+  setDevStatus('🗑️ ブラウザ内のファイルキャッシュをクリアしました。');
 }
 
 async function preloadDevRepoCache() {
@@ -405,7 +415,7 @@ async function preloadDevRepoCache() {
     const currentUid = (typeof userId !== 'undefined' && userId) ? userId : localStorage.getItem('treasure_uid');
 
     if (selectedFiles.length === 0 && devRepoFileList.length === 0) {
-      if (statusEl) statusEl.textContent = '📥 ファイル一覧を確認中...';
+      setDevStatus('📥 ファイル一覧を確認中...');
       await loadDevRepoFileList(false);
     }
 
@@ -415,7 +425,7 @@ async function preloadDevRepoCache() {
 
     if (targetList.length === 0) {
       const loadingText = '📥 全リポジトリのファイルを先読みキャッシュ中...';
-      if (statusEl) statusEl.textContent = loadingText;
+      setDevStatus(loadingText);
       const data = await fetchDevAgentWithRetry({
         action: 'fetch_cache',
         targetFiles: new Array(),
@@ -423,9 +433,7 @@ async function preloadDevRepoCache() {
       }, statusEl, loadingText);
       const loaded = Array.isArray(data.files) ? data.files : new Array();
       if (loaded.length > 0) mergeIntoDevCache(loaded);
-      if (statusEl) {
-        statusEl.textContent = `✅ ${loaded.length}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
-      }
+      setDevStatus(`✅ ${loaded.length}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`);
       return;
     }
 
@@ -435,7 +443,7 @@ async function preloadDevRepoCache() {
       const chunk = targetList.slice(i, i + chunkSize);
       const doneCount = Math.min(i + chunk.length, targetList.length);
       const loadingText = `📥 先読みキャッシュ中... (${doneCount}/${targetList.length}件)`;
-      if (statusEl) statusEl.textContent = loadingText;
+      setDevStatus(loadingText);
       const data = await fetchDevAgentWithRetry({
         action: 'fetch_cache',
         targetFiles: chunk,
@@ -447,11 +455,9 @@ async function preloadDevRepoCache() {
       }
     }
 
-    if (statusEl) {
-      statusEl.textContent = `✅ ${totalLoaded}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`;
-    }
+    setDevStatus(`✅ ${totalLoaded}ファイルをブラウザにキャッシュしました！次の相談・パッチ生成が高速化されます。`);
   } catch (e) {
-    if (statusEl) statusEl.textContent = '❌ 先読みエラー: ' + e.message;
+    setDevStatus('❌ 先読みエラー: ' + e.message);
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -811,7 +817,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
   const loadingBaseText = isConsult
     ? (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを参照して回答を作成中${cacheHint}${resumeHint}...` : `全リポジトリを参照して回答を作成中${cacheHint}${resumeHint}...`)
     : (targetFiles.length > 0 ? `指定${targetFiles.length}ファイルを解析して差分パッチを生成中${cacheHint}${resumeHint}...` : `全リポジトリを解析して差分パッチを生成中${cacheHint}${resumeHint}...`);
-  statusEl.textContent = loadingBaseText;
+  setDevStatus(loadingBaseText);
   if (!isConsult && !isResume) {
     previewArea.style.display = 'none';
     const iframeContainer = document.getElementById('dev-iframe-container');
@@ -878,7 +884,7 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
           autoNote = ` ｜ 🎯 推奨${resolvedKeys.length}ファイルを自動選択しました`;
         }
       }
-      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`;
+      setDevStatus(`✅ ${data.scannedCount || '?'}ファイルを参照して回答しました${usingCache ? '（キャッシュ利用）' : ''}${autoNote}`);
     } else {
       const newFiles = data.files || new Array();
       if (isResume && Array.isArray(resumeState?.existingBatchFiles) && resumeState.existingBatchFiles.length > 0) {
@@ -915,10 +921,10 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       }
 
       previewArea.style.display = 'block';
-      statusEl.textContent = `✅ ${data.scannedCount || '?'}ファイルを読み込み、${devBatchFiles.length}個の修正案を作成しました！`;
+      setDevStatus(`✅ ${data.scannedCount || '?'}ファイルを読み込み、${devBatchFiles.length}個の修正案を作成しました！`);
     }
   } catch (e) {
-    statusEl.textContent = '❌ エラー: ' + e.message;
+    setDevStatus('❌ エラー: ' + e.message);
     devLastRunState = {
       actionType,
       instruction,
@@ -1106,10 +1112,10 @@ async function runDevBatchCommit() {
       revertBtn.style.display = devLastCommitHistory.length > 0 ? 'block' : 'none';
     }
 
-    statusEl.textContent = '🎉 ' + data.message;
+    setDevStatus('🎉 ' + data.message);
     alert(data.message);
   } catch (e) {
-    statusEl.textContent = '❌ 保存エラー: ' + e.message;
+    setDevStatus('❌ 保存エラー: ' + e.message);
   } finally {
     commitBtn.disabled = false;
     commitBtn.textContent = '🚀 修正ファイルをGitHubへ一括保存する';
@@ -1145,10 +1151,10 @@ async function runDevRevertCommit() {
     updateDevCacheBadge();
     if (revertBtn) revertBtn.style.display = 'none';
 
-    statusEl.textContent = '↩ ' + (data.message || '直前の保存を元に戻しました。');
+    setDevStatus('↩ ' + (data.message || '直前の保存を元に戻しました。'));
     alert(data.message || '直前の保存を元に戻しました。');
   } catch (e) {
-    statusEl.textContent = '❌ ロールバックエラー: ' + e.message;
+    setDevStatus('❌ ロールバックエラー: ' + e.message);
   } finally {
     if (revertBtn) {
       revertBtn.disabled = false;
