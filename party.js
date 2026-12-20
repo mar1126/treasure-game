@@ -371,11 +371,11 @@ function renderCaptured() {
 
     return `
       <div onclick="openMonsterModal(${idx})" class="mini-mon-card ${inParty ? 'in-party' : (inTrain ? 'train' : '')}" style="border-color:${rarBorder};aspect-ratio:1/1;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:3px;overflow:hidden;">
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:8.5px;font-weight:bold;color:#37474f;">
-          <span>Lv.${m.lv || 1}${plusText}</span>
-          <span style="display:flex;align-items:center;gap:1px;">${lockMark ? `<span>${lockMark}</span>` : ''}${badge}</span>
+        <div style="position:relative;z-index:2;display:flex;justify-content:space-between;align-items:center;font-size:8.5px;font-weight:bold;color:#37474f;">
+          <span style="background:rgba(255,255,255,0.88);padding:0 2px;border-radius:3px;line-height:1.15;">Lv.${m.lv || 1}${plusText}</span>
+          <span style="display:flex;align-items:center;gap:1px;background:rgba(255,255,255,0.8);border-radius:3px;">${lockMark ? `<span>${lockMark}</span>` : ''}${badge}</span>
         </div>
-        <div class="m-icon" style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;">${renderSprite(disp, 48, '9px')}</div>
+        <div class="m-icon">${renderSprite(disp, 48, '9px')}</div>
       </div>
     `;
   }).join('');
