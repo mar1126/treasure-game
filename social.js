@@ -366,25 +366,31 @@ let currentBookDetailSpeciesName = '';
 
 function getDiscoveredSpeciesSet() {
   const set = new Set();
+  const validSpeciesSet = (typeof ALL_MONSTER_SPECIES !== 'undefined' && Array.isArray(ALL_MONSTER_SPECIES))
+    ? new Set(ALL_MONSTER_SPECIES.map(sp => sp.name))
+    : null;
+  const addIfValid = (rawName) => {
+    if (!rawName) return;
+    const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(rawName) : rawName;
+    if (!validSpeciesSet || validSpeciesSet.has(nm)) {
+      set.add(nm);
+    }
+  };
   if (typeof discoveredSpecies === 'object' && discoveredSpecies) {
     Object.keys(discoveredSpecies).forEach(k => {
-      if (discoveredSpecies[k]) set.add(k);
+      if (discoveredSpecies[k]) addIfValid(k);
     });
   }
   if (Array.isArray(captured)) {
     captured.forEach(m => {
-      if (m && m.name) {
-        const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(m.name) : m.name;
-        set.add(nm);
-      }
+      if (m && m.name) addIfValid(m.name);
     });
   }
   if (typeof speciesSkins === 'object' && speciesSkins) {
     Object.keys(speciesSkins).forEach(k => {
       const sk = speciesSkins[k];
       if (sk && Array.isArray(sk.list) && sk.list.length > 0) {
-        const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(k) : k;
-        set.add(nm);
+        addIfValid(k);
       }
     });
   }
@@ -435,7 +441,7 @@ function renderMonsterBookGrid() {
     if (list.length === 0) continue;
 
     const stageInfo = typeof getStageInfo === 'function' ? getStageInfo(s) : { name: `ステージ${s}` };
-    const discCount = list.filter(sp => isAdmin || discovered.has(sp.name)).length;
+    const discCount = list.filter(sp => discovered.has(sp.name)).length;
 
     html += `
       <div style="margin-bottom:14px;">

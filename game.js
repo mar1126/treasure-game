@@ -123,6 +123,7 @@ let battleAllies = [null, null, null];
 let selectedMonIdx = -1;
 
 let speciesSkins = {};
+let discoveredSpecies = {};
 let claimedOfficialAssets = {};
 let aiBackgrounds = [];
 let aiStamps = [];

@@ -411,7 +411,12 @@ function executeVisualBreed() {
     customBgIdx: -1
   };
   captured.push(childMon);
+  if (typeof discoveredSpecies === 'object' && discoveredSpecies) {
+    const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(sp.name) : sp.name;
+    discoveredSpecies[nm] = true;
+  }
   if (!speciesSkins[sp.name]) speciesSkins[sp.name] = { list: [], activeIdx: -1 };
+  if (typeof updateHomeBookCount === 'function') updateHomeBookCount();
 
   const emptyParty = party.findIndex(x => x === null);
   if (emptyParty !== -1) party.splice(emptyParty, 1, childMon.id);

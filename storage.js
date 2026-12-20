@@ -514,6 +514,7 @@ function buildSavePayload() {
     staminaFastUnlocked: Boolean(typeof staminaFastUnlocked !== 'undefined' ? staminaFastUnlocked : false),
     waveStopMode: Boolean(typeof waveStopMode !== 'undefined' ? waveStopMode : false),
     speciesSkins: (typeof speciesSkins === 'object' && speciesSkins) ? speciesSkins : {},
+    discoveredSpecies: (typeof discoveredSpecies === 'object' && discoveredSpecies) ? discoveredSpecies : {},
     speciesOverrides: (typeof speciesOverrides === 'object' && speciesOverrides) ? speciesOverrides : {},
     claimedOfficialAssets: (typeof claimedOfficialAssets === 'object' && claimedOfficialAssets) ? claimedOfficialAssets : {},
     dismantledAssets: (typeof dismantledAssets === 'object' && dismantledAssets) ? dismantledAssets : {},
@@ -769,6 +770,7 @@ function refreshAllVisuals() {
   if (typeof renderBag === 'function') renderBag();
   if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
   if (typeof updateIconPreview === 'function') updateIconPreview(false);
+  if (typeof updateHomeBookCount === 'function') updateHomeBookCount();
   if (typeof updateUI === 'function') updateUI();
 }
 
@@ -856,6 +858,9 @@ function applySaveData(d) {
   if (typeof resetGriffonsToDefault === 'function') {
     resetGriffonsToDefault();
   }
+  if (d.discoveredSpecies && typeof d.discoveredSpecies === 'object') {
+    discoveredSpecies = { ...d.discoveredSpecies };
+  }
   if (d.claimedOfficialAssets && typeof d.claimedOfficialAssets === 'object') claimedOfficialAssets = d.claimedOfficialAssets;
   if (d.iconConfig && typeof d.iconConfig === 'object') iconConfig = d.iconConfig;
 
@@ -902,6 +907,32 @@ function applySaveData(d) {
     if (iconConfig && iconConfig.species && iconConfig.species !== 'デフォルト') {
       iconConfig.species = normalizeSpeciesName(iconConfig.species);
     }
+    if (typeof discoveredSpecies === 'object' && discoveredSpecies) {
+      const normalizedDiscovered = {};
+      Object.keys(discoveredSpecies).forEach(k => {
+        if (discoveredSpecies[k]) {
+          normalizedDiscovered[normalizeSpeciesName(k)] = true;
+        }
+      });
+      discoveredSpecies = normalizedDiscovered;
+    }
+  }
+
+  if (typeof discoveredSpecies !== 'object' || !discoveredSpecies) discoveredSpecies = {};
+  (captured || []).forEach(m => {
+    if (m && m.name) {
+      const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(m.name) : m.name;
+      discoveredSpecies[nm] = true;
+    }
+  });
+  if (speciesSkins && typeof speciesSkins === 'object') {
+    Object.keys(speciesSkins).forEach(k => {
+      const sk = speciesSkins[k];
+      if (sk && Array.isArray(sk.list) && sk.list.length > 0) {
+        const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(k) : k;
+        discoveredSpecies[nm] = true;
+      }
+    });
   }
 
   if (!window._offlineIncomeProcessed && d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {

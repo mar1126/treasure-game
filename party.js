@@ -184,8 +184,13 @@ function tryAutoRecruit(enemyObj) {
       locked: false
     };
     captured.push(newMon);
+    if (typeof discoveredSpecies === 'object' && discoveredSpecies) {
+      const nm = typeof normalizeSpeciesName === 'function' ? normalizeSpeciesName(newMon.name) : newMon.name;
+      discoveredSpecies[nm] = true;
+    }
     if (typeof addBattleLog === 'function') addBattleLog(`✨ 「${newMon.name}」が仲間になった！`, 'recruit');
     if (typeof renderCaptured === 'function') renderCaptured();
+    if (typeof updateHomeBookCount === 'function') updateHomeBookCount();
     if (typeof updateUI === 'function') updateUI();
     if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
     showToast(`「${newMon.name}」が仲間になった！`);
