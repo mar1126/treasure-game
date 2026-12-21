@@ -62,7 +62,7 @@ const TAVERN_RECIPES = [
     req: { slime_jelly: 3, forest_herb: 1 },
     baseGold: 150,
     gpsBonus: 25,
-    buffLabel: '酒場収益 +25G/秒 ＆ 獲得G +5%',
+    buffLabel: '酒場収益 +25G/時 ＆ 獲得G +5%',
     buff: { gps: 25, goldPct: 5, expPct: 0, atkPct: 0, hpPct: 0 }
   },
   {
@@ -74,7 +74,7 @@ const TAVERN_RECIPES = [
     req: { fresh_meat: 3, forest_herb: 2 },
     baseGold: 450,
     gpsBonus: 70,
-    buffLabel: '酒場収益 +70G/秒 ＆ 味方攻撃力 +6%',
+    buffLabel: '酒場収益 +70G/時 ＆ 味方攻撃力 +6%',
     buff: { gps: 70, goldPct: 0, expPct: 0, atkPct: 6, hpPct: 0 }
   },
   {
@@ -86,7 +86,7 @@ const TAVERN_RECIPES = [
     req: { honey_nectar: 2, slime_jelly: 2 },
     baseGold: 900,
     gpsBonus: 150,
-    buffLabel: '酒場収益 +150G/秒 ＆ 獲得EXP +8%',
+    buffLabel: '酒場収益 +150G/時 ＆ 獲得EXP +8%',
     buff: { gps: 150, goldPct: 0, expPct: 8, atkPct: 0, hpPct: 0 }
   },
   {
@@ -98,7 +98,7 @@ const TAVERN_RECIPES = [
     req: { fire_spice: 2, fresh_meat: 4, honey_nectar: 1 },
     baseGold: 2400,
     gpsBonus: 380,
-    buffLabel: '酒場収益 +380G/秒 ＆ 攻撃力 +10% ＆ HP +10%',
+    buffLabel: '酒場収益 +380G/時 ＆ 攻撃力 +10% ＆ HP +10%',
     buff: { gps: 380, goldPct: 0, expPct: 0, atkPct: 10, hpPct: 10 }
   },
   {
@@ -110,7 +110,7 @@ const TAVERN_RECIPES = [
     req: { star_sugar: 2, honey_nectar: 2, slime_jelly: 3 },
     baseGold: 5500,
     gpsBonus: 850,
-    buffLabel: '酒場収益 +850G/秒 ＆ 獲得G +15% ＆ 獲得EXP +15%',
+    buffLabel: '酒場収益 +850G/時 ＆ 獲得G +15% ＆ 獲得EXP +15%',
     buff: { gps: 850, goldPct: 15, expPct: 15, atkPct: 0, hpPct: 0 }
   },
   {
@@ -122,7 +122,7 @@ const TAVERN_RECIPES = [
     req: { dragon_sirloin: 1, star_sugar: 2, fire_spice: 2 },
     baseGold: 15000,
     gpsBonus: 2500,
-    buffLabel: '酒場収益 +2500G/秒 ＆ 全ステータス・報酬 +15%',
+    buffLabel: '酒場収益 +2500G/時 ＆ 全ステータス・報酬 +15%',
     buff: { gps: 2500, goldPct: 15, expPct: 15, atkPct: 15, hpPct: 15 }
   }
 ];
@@ -429,7 +429,7 @@ function renderTavernRecipesSection() {
     <div style="font-size:10.5px;color:#64748b;margin-bottom:8px;line-height:1.4;">
       バトルやモンスター逃がしで集めた食材で新メニューを開発！<br>
       <span style="color:#0284c7;font-weight:bold;">現在の料理＋遺物バフ合計:</span>
-      酒場 +${bonus.extraGps.toLocaleString()}G/秒 / 攻撃 +${bonus.atkPct}% / HP +${bonus.hpPct}% / G +${bonus.goldPct}% / EXP +${bonus.expPct}%
+      酒場 +${bonus.extraGps.toLocaleString()}G/時 / 攻撃 +${bonus.atkPct}% / HP +${bonus.hpPct}% / G +${bonus.goldPct}% / EXP +${bonus.expPct}%
     </div>
   `;
 

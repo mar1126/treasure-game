@@ -500,6 +500,8 @@ function buildSavePayload() {
     maxTrainingSlots: Number(typeof maxTrainingSlots !== 'undefined' ? maxTrainingSlots : 3) || 3,
     cafeLv: Number(typeof cafeLv !== 'undefined' ? cafeLv : 1) || 1,
     cafeUpgradeCost: Number(typeof cafeUpgradeCost !== 'undefined' ? cafeUpgradeCost : 80),
+    cafeLastPayoutDate: typeof cafeLastPayoutDate !== 'undefined' ? String(cafeLastPayoutDate || '') : '',
+    cafePendingDailyGold: Number(typeof cafePendingDailyGold !== 'undefined' ? cafePendingDailyGold : 0) || 0,
     staff: Array.isArray(typeof staff !== 'undefined' ? staff : null) ? staff : [null, null, null],
     materials: (typeof materials === 'object' && materials) ? materials : {},
     unlockedRecipes: Array.isArray(typeof unlockedRecipes !== 'undefined' ? unlockedRecipes : null) ? unlockedRecipes : [],
@@ -816,6 +818,8 @@ function applySaveData(d) {
 
   if (typeof d.cafeLv === 'number') cafeLv = d.cafeLv;
   if (typeof d.cafeUpgradeCost === 'number' && typeof cafeUpgradeCost !== 'undefined') cafeUpgradeCost = d.cafeUpgradeCost;
+  if (typeof d.cafeLastPayoutDate === 'string' && typeof cafeLastPayoutDate !== 'undefined') cafeLastPayoutDate = d.cafeLastPayoutDate;
+  if (typeof d.cafePendingDailyGold === 'number' && typeof cafePendingDailyGold !== 'undefined') cafePendingDailyGold = d.cafePendingDailyGold;
   if (Array.isArray(d.staff)) staff = d.staff;
 
   materials = (d.materials && typeof d.materials === 'object') ? d.materials : {};
@@ -935,26 +939,6 @@ function applySaveData(d) {
     });
   }
 
-  if (!window._offlineIncomeProcessed && d.savedAt && typeof getCafeIncome === 'function' && typeof gold !== 'undefined') {
-    const now = Date.now();
-    const elapsedSeconds = Math.floor((now - Number(d.savedAt)) / 1000);
-    if (elapsedSeconds >= 10 && elapsedSeconds > 0) {
-      window._offlineIncomeProcessed = true;
-      const effectiveSeconds = Math.min(elapsedSeconds, 12 * 3600);
-      const gps = getCafeIncome();
-      const offlineGain = Math.floor(gps * effectiveSeconds);
-      if (offlineGain > 0) {
-        gold += offlineGain;
-        if (typeof updateUI === 'function') updateUI();
-        const savedElapsed = effectiveSeconds;
-        setTimeout(() => {
-          showOfflineBonusModal(savedElapsed, offlineGain);
-        }, 800);
-      }
-    }
-    d.savedAt = now;
-  }
-
   const nameInp = document.getElementById('player-name');
   if (nameInp) nameInp.value = playerName;
   const hudName = document.getElementById('hud-name');
@@ -1035,6 +1019,7 @@ async function initCloudLoad() {
   let uid = getResolvedUserId();
   if (!uid) {
     isSaveReady = true;
+    if (typeof checkDailyCafePayout === 'function') checkDailyCafePayout(true);
     saveToLocalOnly();
     return;
   }
@@ -1077,10 +1062,12 @@ async function initCloudLoad() {
       }
     }
     isSaveReady = true;
+    if (typeof checkDailyCafePayout === 'function') checkDailyCafePayout(true);
     await syncSaveToCloud(true);
   } catch (e) {
     if (localData) {
       isSaveReady = true;
+      if (typeof checkDailyCafePayout === 'function') checkDailyCafePayout(true);
       saveToLocalOnly();
     }
     setSaveBadgeStatus('端末保存', false);

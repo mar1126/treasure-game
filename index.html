@@ -203,7 +203,7 @@
     <div class="fx-layer" id="fx-layer"></div>
     <div class="battle-header">
       <div class="area-badge" id="floor-text" onclick="openFloorSelectModal(event)">S1 街周辺 1-1 ▾</div>
-      <div>売上 +<span id="cafe-income-hud">0</span>G/秒</div>
+      <div>売上 +<span id="cafe-income-hud">0</span>G/時</div>
       <div style="display:flex;gap:3px;align-items:center;">
         <button class="hud-mini-btn active" id="hud-wave-mode-btn" onclick="toggleWaveStopMode(event)">階層連戦</button>
         <button class="hud-toggle-btn" id="hud-auto-btn" onclick="toggleAutoMode(event)">周回</button>
@@ -320,8 +320,8 @@
     <div class="tab-pane" id="tab-cafe">
       <div class="card">
         <div class="card-title">
-          <span>冒険者の酒場（放置収益） Lv.<span id="cafe-lv">1</span></span>
-          <span>+<span id="cafe-rate">0</span> G/秒</span>
+          <span>冒険者の酒場（毎日0時入金） Lv.<span id="cafe-lv">1</span></span>
+          <span>+<span id="cafe-rate">0</span> G/時</span>
         </div>
 
         <div id="cafe-live-stage" style="position:relative;height:140px;border-radius:12px;border:2px solid #81d4fa;overflow:hidden;margin-bottom:10px;background:linear-gradient(180deg,#b3e5fc 0%,#e0f7fa 50%,#dcedc8 51%,#c5e1a5 100%);"></div>

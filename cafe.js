@@ -18,20 +18,100 @@ function getCafeIncome() {
   return Math.floor(baseLv * 8 + staffBonus + recipeBonus);
 }
 
+function getCafeDailyIncome() {
+  return Math.floor(getCafeIncome() * 24);
+}
+
+function getJstDateKey(timestamp = Date.now()) {
+  const jst = new Date(timestamp + 9 * 60 * 60 * 1000);
+  return jst.toISOString().slice(0, 10);
+}
+
+function showDailyCafePayoutModal(payoutGold, nextPendingGold, dateKey) {
+  let modal = document.getElementById('daily-cafe-payout-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'daily-cafe-payout-modal';
+    modal.className = 'modal-overlay';
+    modal.style.zIndex = '1190';
+    modal.onclick = closeDailyCafePayoutModal;
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = `
+    <div class="modal-card" onclick="event.stopPropagation()" style="border-color:#ffb300;text-align:center;">
+      <div style="font-size:32px;margin-bottom:6px;">🍺</div>
+      <div style="font-size:16px;font-weight:bold;color:#e65100;margin-bottom:6px;">酒場の売上を受け取りました！</div>
+      <div style="font-size:11.5px;color:#546e7a;margin-bottom:12px;">
+        ${dateKey} 0:00（JST）確定分
+      </div>
+      <div style="background:#fff8e1;border:1.5px solid #ffe0b2;border-radius:12px;padding:12px;margin-bottom:10px;">
+        <div style="font-size:11px;color:#d84315;font-weight:bold;margin-bottom:4px;">前日0時に確定した1日分の売上</div>
+        <div style="font-size:20px;font-weight:900;color:#ef6c00;">+${Math.floor(payoutGold).toLocaleString()} G</div>
+      </div>
+      <div style="font-size:11px;color:#64748b;margin-bottom:14px;">
+        明日0時の入金予定額: <b style="color:#0277bd;">+${Math.floor(nextPendingGold).toLocaleString()} G</b><br>
+        <span style="font-size:10px;">（現在の時間売上レートで0時に確定しました）</span>
+      </div>
+      <button class="btn-coral" onclick="closeDailyCafePayoutModal()">確認</button>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function closeDailyCafePayoutModal() {
+  const modal = document.getElementById('daily-cafe-payout-modal');
+  if (modal) modal.style.display = 'none';
+  if (typeof updateUI === 'function') updateUI();
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+}
+
+function checkDailyCafePayout(showModal = true) {
+  if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
+  if (typeof gold === 'undefined') return;
+  const todayKey = getJstDateKey();
+  const lastDate = typeof cafeLastPayoutDate !== 'undefined' ? String(cafeLastPayoutDate || '') : '';
+
+  if (!lastDate) {
+    if (typeof cafeLastPayoutDate !== 'undefined') cafeLastPayoutDate = todayKey;
+    if (typeof cafePendingDailyGold !== 'undefined') cafePendingDailyGold = getCafeDailyIncome();
+    if (typeof renderCafe === 'function') renderCafe();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+    return;
+  }
+
+  if (lastDate < todayKey) {
+    const payout = Math.max(0, Math.floor(Number(typeof cafePendingDailyGold !== 'undefined' ? cafePendingDailyGold : 0) || 0));
+    const nextPending = getCafeDailyIncome();
+    if (payout > 0) {
+      gold += payout;
+    }
+    if (typeof cafePendingDailyGold !== 'undefined') cafePendingDailyGold = nextPending;
+    if (typeof cafeLastPayoutDate !== 'undefined') cafeLastPayoutDate = todayKey;
+
+    if (typeof renderCafe === 'function') renderCafe();
+    if (typeof updateUI === 'function') updateUI();
+    if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+
+    if (payout > 0 && showModal) {
+      setTimeout(() => showDailyCafePayoutModal(payout, nextPending, todayKey), 500);
+    }
+  }
+}
+
 window.getCafeIncome = getCafeIncome;
 window.calcCafeIncome = getCafeIncome;
+window.getCafeDailyIncome = getCafeDailyIncome;
+window.getJstDateKey = getJstDateKey;
+window.checkDailyCafePayout = checkDailyCafePayout;
+window.showDailyCafePayoutModal = showDailyCafePayoutModal;
+window.closeDailyCafePayoutModal = closeDailyCafePayoutModal;
 
-if (!window._tavernIncomeTimer) {
-  window._tavernIncomeTimer = setInterval(() => {
+if (!window._tavernDailyCheckTimer) {
+  window._tavernDailyCheckTimer = setInterval(() => {
     if (typeof isGameTabBlocked === 'function' && isGameTabBlocked()) return;
-    if (typeof cafeLv === 'undefined' || typeof gold === 'undefined') return;
-    const inc = getCafeIncome();
-    if (inc > 0) {
-      gold += inc;
-      const goldEl = document.getElementById('gold');
-      if (goldEl) goldEl.textContent = Math.floor(gold).toLocaleString();
-    }
-  }, 1000);
+    if (typeof isSaveReady !== 'undefined' && !isSaveReady) return;
+    checkDailyCafePayout(true);
+  }, 60000);
 }
 
 function upgradeCafe() {
@@ -127,6 +207,8 @@ function renderCafe() {
   const firstCard = pane.querySelector('.card');
 
   const income = getCafeIncome();
+  const dailyEstimate = getCafeDailyIncome();
+  const pendingDaily = Math.max(0, Math.floor(Number(typeof cafePendingDailyGold !== 'undefined' ? cafePendingDailyGold : 0) || 0));
   const lv = Number(typeof cafeLv !== 'undefined' ? cafeLv : 1) || 1;
   const cost = Number(typeof cafeUpgradeCost !== 'undefined' ? cafeUpgradeCost : (typeof cafeCost !== 'undefined' ? cafeCost : 80)) || 80;
 
@@ -158,13 +240,14 @@ function renderCafe() {
 
   if (firstCard && firstCard.id !== 'tavern-recipe-card') {
     firstCard.innerHTML = `
-      <div class="card-title">🍺 冒険者の酒場（放置収益）</div>
+      <div class="card-title">🍺 冒険者の酒場（毎日0時一括入金）</div>
       <div style="display:flex;justify-content:space-between;align-items:center;background:#fff3e0;border:1px solid #ffe0b2;border-radius:10px;padding:8px 10px;">
         <div>
           <div style="font-size:12px;font-weight:bold;color:#e65100;">酒場ランク Lv.${lv}</div>
-          <div style="font-size:13px;font-weight:900;color:#d84315;">現在売上: +${income.toLocaleString()} G / 秒</div>
+          <div style="font-size:13px;font-weight:900;color:#d84315;">現在レート: +${income.toLocaleString()} G / 時</div>
+          <div style="font-size:10.5px;color:#8d6e63;margin-top:2px;">明日0時入金予定: <b>+${pendingDaily.toLocaleString()} G</b>（次回確定見込: +${dailyEstimate.toLocaleString()} G/日）</div>
         </div>
-        <button onclick="upgradeCafe()" style="padding:8px 12px;border-radius:10px;border:none;background:#ff7043;color:#ffffff;font-size:11px;font-weight:bold;cursor:pointer;">拡張 (${cost.toLocaleString()}G)</button>
+        <button onclick="upgradeCafe()" style="padding:8px 12px;border-radius:10px;border:none;background:#ff7043;color:#ffffff;font-size:11px;font-weight:bold;cursor:pointer;flex-shrink:0;">拡張 (${cost.toLocaleString()}G)</button>
       </div>
       <div style="font-size:11.5px;font-weight:bold;color:#5d4037;margin-top:10px;">🐾 看板モンスター店員（最大3体）</div>
       ${staffHtml}

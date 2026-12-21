@@ -113,6 +113,8 @@ let landUpCost = 500;
 
 let cafeLv = 1;
 let cafeUpgradeCost = 80;
+let cafeLastPayoutDate = '';
+let cafePendingDailyGold = 0;
 let gardenBonus = 0;
 let staff = [null, null, null];
 
