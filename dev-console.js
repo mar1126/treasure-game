@@ -1010,6 +1010,15 @@ function runDevUiPreview() {
 
     const errScript = doc.createElement('script');
     errScript.textContent = `
+      if (typeof window.switchTab !== 'function') {
+        window.switchTab = function(tabName, btn) {
+          document.querySelectorAll('.tab-pane').forEach(function(p) { p.classList.remove('active'); });
+          document.querySelectorAll('.nav-item').forEach(function(b) { b.classList.remove('active'); });
+          var target = document.getElementById('tab-' + tabName);
+          if (target) target.classList.add('active');
+          if (btn) btn.classList.add('active');
+        };
+      }
       window.addEventListener('error', function(e) {
         const div = document.createElement('div');
         div.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:rgba(220,38,38,0.95);color:#fff;font-size:11px;padding:6px;z-index:99999;font-family:monospace;word-break:break-all;';

@@ -892,7 +892,7 @@ function handleWaveCleared() {
   if (typeof renderBag === 'function') renderBag();
   if (typeof renderTavernRecipesSection === 'function') renderTavernRecipesSection();
   if (typeof updateUI === 'function') updateUI();
-  if (typeof triggerAutoSave === 'function') triggerAutoSave(true);
+  if (typeof triggerAutoSave === 'function') triggerAutoSave(isBoss);
 }
 
 function updateBattleBarsOnly() {

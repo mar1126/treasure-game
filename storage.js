@@ -30,6 +30,9 @@ let lastLocalSavedHash = '';
 let knownServerAssetKeys = new Set();
 let savingBadgeTimer = null;
 let actionCheckTimer = null;
+var lastCloudAssetsSignature = '';
+var cloudSaveThrottleTimer = null;
+var CLOUD_SAVE_MIN_INTERVAL_MS = 10000;
 
 function isGameTabBlocked() {
   if (window.self !== window.top) return false;
@@ -553,6 +556,43 @@ function recordServerKnownAssets(data) {
   }
 }
 
+function getAssetsSignature(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+  const parts = [];
+  if (payload.speciesSkins && typeof payload.speciesSkins === 'object') {
+    const keys = Object.keys(payload.speciesSkins).sort();
+    for (const k of keys) {
+      const entry = payload.speciesSkins[k];
+      if (!entry || !Array.isArray(entry.list)) continue;
+      const fps = entry.list.map(item => {
+        const img = typeof item === 'string' ? item : item?.img;
+        return makeAssetFingerprint(img);
+      });
+      parts.push(`S:${k}:${entry.activeIdx}:${fps.join(',')}`);
+    }
+  }
+  if (Array.isArray(payload.aiBackgrounds)) {
+    const bgFps = payload.aiBackgrounds.map(bg => makeAssetFingerprint(typeof bg === 'string' ? bg : bg?.img));
+    parts.push(`B:${bgFps.join(',')}`);
+  }
+  if (Array.isArray(payload.aiStamps)) {
+    const stFps = payload.aiStamps.map(st => makeAssetFingerprint(typeof st === 'string' ? st : st?.img));
+    parts.push(`T:${stFps.join(',')}`);
+  }
+  if (payload.dismantledAssets && typeof payload.dismantledAssets === 'object') {
+    parts.push(`D:${Object.keys(payload.dismantledAssets).sort().join(',')}`);
+  }
+  return parts.join('|');
+}
+
+function buildCloudLitePayload(fullPayload) {
+  const lite = { ...fullPayload, _omitAssets: true };
+  delete lite.speciesSkins;
+  delete lite.aiBackgrounds;
+  delete lite.aiStamps;
+  return lite;
+}
+
 function getPayloadContentHash(payload) {
   const clone = { ...payload, savedAt: 0 };
   return JSON.stringify(clone);
@@ -672,12 +712,27 @@ async function syncSaveToCloud(force = false, forceFullAssets = false) {
     return;
   }
 
+  if (cloudSaveThrottleTimer) {
+    clearTimeout(cloudSaveThrottleTimer);
+    cloudSaveThrottleTimer = null;
+  }
+
   lastCloudSaveAt = Date.now();
   isSavingCloud = true;
   hasPendingCloudSave = false;
 
-  const { wirePayload, newlyAddedKeys } = buildCloudWirePayload(payload, forceFullAssets);
-  const saveJsonStr = JSON.stringify(wirePayload);
+  const assetsSig = getAssetsSignature(payload);
+  const assetsChanged = forceFullAssets || !lastCloudAssetsSignature || (assetsSig !== lastCloudAssetsSignature);
+
+  let saveJsonStr = '';
+  let newlyAddedKeys = [];
+  if (assetsChanged) {
+    const built = buildCloudWirePayload(payload, forceFullAssets);
+    saveJsonStr = JSON.stringify(built.wirePayload);
+    newlyAddedKeys = built.newlyAddedKeys;
+  } else {
+    saveJsonStr = JSON.stringify(buildCloudLitePayload(payload));
+  }
 
   if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
   savingBadgeTimer = setTimeout(() => {
@@ -695,7 +750,8 @@ async function syncSaveToCloud(force = false, forceFullAssets = false) {
         user_name: payload.userName,
         max_stage: payload.maxStage,
         max_floor: payload.maxFloor,
-        save_json: saveJsonStr
+        save_json: saveJsonStr,
+        is_delta: !assetsChanged
       })
     });
     if (!res.ok) {
@@ -706,9 +762,11 @@ async function syncSaveToCloud(force = false, forceFullAssets = false) {
     const resData = await res.json().catch(() => ({}));
     if (resData && resData.need_full_assets) {
       knownServerAssetKeys.clear();
+      lastCloudAssetsSignature = '';
       hasPendingCloudSave = true;
     } else {
       lastCloudSavedHash = contentHash;
+      lastCloudAssetsSignature = assetsSig;
       newlyAddedKeys.forEach(k => knownServerAssetKeys.add(k));
     }
     if (savingBadgeTimer) clearTimeout(savingBadgeTimer);
@@ -721,7 +779,15 @@ async function syncSaveToCloud(force = false, forceFullAssets = false) {
     isSavingCloud = false;
     if (hasPendingCloudSave) {
       hasPendingCloudSave = false;
-      syncSaveToCloud(true, false);
+      const elapsed = Date.now() - lastCloudSaveAt;
+      if (elapsed >= CLOUD_SAVE_MIN_INTERVAL_MS) {
+        syncSaveToCloud(true, false);
+      } else if (!cloudSaveThrottleTimer) {
+        cloudSaveThrottleTimer = setTimeout(() => {
+          cloudSaveThrottleTimer = null;
+          syncSaveToCloud(false, false);
+        }, CLOUD_SAVE_MIN_INTERVAL_MS - elapsed);
+      }
     }
   }
 }
@@ -735,11 +801,21 @@ function triggerAutoSave(immediateCloud = true) {
     saveToLocalOnly(payload);
   }
 
+  const assetsSig = getAssetsSignature(payload);
+  const assetsChanged = !lastCloudAssetsSignature || (assetsSig !== lastCloudAssetsSignature);
+  const elapsed = Date.now() - lastCloudSaveAt;
+
   if (autoSaveTimer) clearTimeout(autoSaveTimer);
-  if (immediateCloud) {
-    syncSaveToCloud(false);
+  if (assetsChanged) {
+    syncSaveToCloud(false, false);
+    return;
+  }
+
+  if (immediateCloud && elapsed >= CLOUD_SAVE_MIN_INTERVAL_MS) {
+    syncSaveToCloud(false, false);
   } else {
-    autoSaveTimer = setTimeout(() => syncSaveToCloud(false), 300);
+    const waitMs = Math.max(1500, CLOUD_SAVE_MIN_INTERVAL_MS - elapsed);
+    autoSaveTimer = setTimeout(() => syncSaveToCloud(false, false), waitMs);
   }
 }
 
@@ -747,8 +823,19 @@ function scheduleActionAutoSave() {
   if (!isSaveReady || isGameTabBlocked()) return;
   if (actionCheckTimer) clearTimeout(actionCheckTimer);
   actionCheckTimer = setTimeout(() => {
-    triggerAutoSave(true);
-  }, 120);
+    const payload = buildSavePayload();
+    const contentHash = getPayloadContentHash(payload);
+    if (contentHash !== lastLocalSavedHash) {
+      saveToLocalOnly(payload);
+    }
+    const assetsSig = getAssetsSignature(payload);
+    const assetsChanged = !lastCloudAssetsSignature || (assetsSig !== lastCloudAssetsSignature);
+    if (assetsChanged) {
+      triggerAutoSave(true);
+    } else {
+      triggerAutoSave(false);
+    }
+  }, 600);
 }
 
 if (!window._globalActionSaveBound) {
@@ -1042,6 +1129,7 @@ async function initCloudLoad() {
     if (row && row.save_json) {
       const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
       recordServerKnownAssets(cloudData);
+      lastCloudAssetsSignature = getAssetsSignature(cloudData);
 
       const cloudTime = Number(cloudData.savedAt) || 0;
       const localTime = Number(localData ? localData.savedAt : 0) || 0;
@@ -1093,6 +1181,7 @@ async function loadFromCloudById() {
     const cloudData = typeof row.save_json === 'string' ? JSON.parse(row.save_json) : row.save_json;
     knownServerAssetKeys.clear();
     recordServerKnownAssets(cloudData);
+    lastCloudAssetsSignature = getAssetsSignature(cloudData);
     applySaveData(cloudData);
     isSaveReady = true;
     saveToLocalOnly();
@@ -1110,13 +1199,18 @@ function sendBeaconSave() {
   if (!uid) return;
   try {
     const fullData = buildSavePayload();
-    const { wirePayload } = buildCloudWirePayload(fullData, false);
+    const assetsSig = getAssetsSignature(fullData);
+    const assetsChanged = !lastCloudAssetsSignature || (assetsSig !== lastCloudAssetsSignature);
+    const sendPayload = assetsChanged
+      ? buildCloudWirePayload(fullData, false).wirePayload
+      : buildCloudLitePayload(fullData);
     const bodyStr = JSON.stringify({
       user_id: uid,
       user_name: fullData.userName,
       max_stage: fullData.maxStage,
       max_floor: fullData.maxFloor,
-      save_json: JSON.stringify(wirePayload)
+      save_json: JSON.stringify(sendPayload),
+      is_delta: !assetsChanged
     });
 
     if (navigator && typeof navigator.sendBeacon === 'function' && bodyStr.length < 62000) {

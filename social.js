@@ -34,6 +34,7 @@ function switchTab(tabName, btn) {
     loadRanking();
   }
 }
+window.switchTab = switchTab;
 
 function escapeHtml(str) {
   return String(str || '')

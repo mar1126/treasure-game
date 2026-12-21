@@ -94,7 +94,10 @@ function resolveAssetRefs(incomingObj, assetMap) {
   return missingRef;
 }
 
+let _saveTableReady = false;
+
 async function ensureSaveTable(db) {
+  if (_saveTableReady) return;
   await db.prepare(`
     CREATE TABLE IF NOT EXISTS saves (
       user_id TEXT PRIMARY KEY,
@@ -119,6 +122,45 @@ async function ensureSaveTable(db) {
       PRIMARY KEY (user_id, chunk_index)
     )
   `).run();
+
+  _saveTableReady = true;
+}
+
+async function loadChunkedJson(db, userId) {
+  const { results } = await db.prepare(
+    'SELECT chunk_index, chunk_data FROM save_chunks WHERE user_id = ? ORDER BY chunk_index ASC'
+  ).bind(userId).all();
+  if (!results || results.length === 0) return null;
+  const fullStr = results.map(r => r.chunk_data || '').join('');
+  if (!fullStr) return null;
+  try {
+    return JSON.parse(fullStr);
+  } catch (e) {
+    return null;
+  }
+}
+
+async function saveAssetsToChunks(db, userId, assetsObj) {
+  const CHUNK_SIZE = 200000;
+  const assetsStr = JSON.stringify({
+    speciesSkins: (assetsObj && assetsObj.speciesSkins) ? assetsObj.speciesSkins : {},
+    aiBackgrounds: (assetsObj && Array.isArray(assetsObj.aiBackgrounds)) ? assetsObj.aiBackgrounds : [],
+    aiStamps: (assetsObj && Array.isArray(assetsObj.aiStamps)) ? assetsObj.aiStamps : []
+  });
+  await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(userId).run();
+  const totalChunks = Math.ceil(assetsStr.length / CHUNK_SIZE);
+  const stmts = [];
+  for (let i = 0; i < totalChunks; i++) {
+    const part = assetsStr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+    stmts.push(
+      db.prepare('INSERT INTO save_chunks (user_id, chunk_index, chunk_data) VALUES (?, ?, ?)')
+        .bind(userId, i, part)
+    );
+  }
+  for (let i = 0; i < stmts.length; i += 5) {
+    await db.batch(stmts.slice(i, i + 5));
+  }
+  return totalChunks;
 }
 
 async function loadExistingFullSaveJson(db, userId) {
@@ -174,6 +216,18 @@ export async function onRequestGet({ request, env }) {
       ).bind(userId).all();
       const fullJson = (results || []).map(r => r.chunk_data || '').join('');
       row.save_json = fullJson;
+    } else if (row.save_json) {
+      try {
+        const parsed = JSON.parse(row.save_json);
+        if (parsed && parsed._assetsChunked) {
+          const assetsObj = await loadChunkedJson(db, userId);
+          parsed.speciesSkins = (assetsObj && assetsObj.speciesSkins) ? assetsObj.speciesSkins : {};
+          parsed.aiBackgrounds = (assetsObj && Array.isArray(assetsObj.aiBackgrounds)) ? assetsObj.aiBackgrounds : [];
+          parsed.aiStamps = (assetsObj && Array.isArray(assetsObj.aiStamps)) ? assetsObj.aiStamps : [];
+          delete parsed._assetsChunked;
+          row.save_json = JSON.stringify(parsed);
+        }
+      } catch (e) {}
     }
 
     return new Response(JSON.stringify(row), {
@@ -205,36 +259,99 @@ export async function onRequestPost({ request, env }) {
     }
 
     let incomingObj = typeof save_json === 'string' ? JSON.parse(save_json) : save_json;
-    const existingObj = await loadExistingFullSaveJson(db, user_id);
+    const resolvedName = (user_name && user_name !== 'ハンター' && user_name !== '冒険者') ? user_name : user_id;
+
+    const existingRow = await db.prepare(
+      'SELECT save_json FROM saves WHERE user_id = ?'
+    ).bind(user_id).first();
+
+    let existingSavedAt = 0;
+    let existingInlineObj = null;
+    if (existingRow && existingRow.save_json && !existingRow.save_json.startsWith('__CHUNKED__:')) {
+      try {
+        const parsed = JSON.parse(existingRow.save_json);
+        existingSavedAt = Number(parsed && parsed.savedAt) || 0;
+        if (parsed && !parsed._assetsChunked) {
+          existingInlineObj = parsed;
+        }
+      } catch (e) {}
+    }
 
     // 古いパケットによるロールバック上書き防止
-    if (existingObj && existingObj.savedAt && incomingObj && incomingObj.savedAt) {
-      if (Number(incomingObj.savedAt) < Number(existingObj.savedAt)) {
+    if (existingSavedAt && incomingObj && incomingObj.savedAt) {
+      if (Number(incomingObj.savedAt) < existingSavedAt) {
         return new Response(JSON.stringify({ ok: true, skipped_older: true }), {
           headers: { 'Content-Type': 'application/json' }
         });
       }
     }
 
-    // ★画像フィンガープリント参照モード（スキン分解・並び替え等の超軽量保存）
+    // ★高速パス: アセット未変更（_omitAssets / is_delta）時はsave_chunksに一切触れず進行データのみ更新
+    if (is_delta || incomingObj._omitAssets) {
+      if (existingInlineObj) {
+        const hasInlineAssets = Boolean(
+          (existingInlineObj.speciesSkins && Object.keys(existingInlineObj.speciesSkins).length > 0) ||
+          (Array.isArray(existingInlineObj.aiBackgrounds) && existingInlineObj.aiBackgrounds.length > 0) ||
+          (Array.isArray(existingInlineObj.aiStamps) && existingInlineObj.aiStamps.length > 0)
+        );
+        if (hasInlineAssets) {
+          await saveAssetsToChunks(db, user_id, existingInlineObj);
+        }
+      }
+
+      delete incomingObj.speciesSkins;
+      delete incomingObj.aiBackgrounds;
+      delete incomingObj.aiStamps;
+      delete incomingObj._omitAssets;
+      delete incomingObj._assetRefMode;
+      incomingObj._assetsChunked = true;
+
+      const metaJsonStr = JSON.stringify(incomingObj);
+      await db.prepare(
+        `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+         ON CONFLICT(user_id) DO UPDATE SET
+           user_name = excluded.user_name,
+           max_stage = excluded.max_stage,
+           max_floor = excluded.max_floor,
+           save_json = excluded.save_json,
+           updated_at = CURRENT_TIMESTAMP`
+      ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, metaJsonStr).run();
+
+      return new Response(JSON.stringify({ ok: true, fast_path: true }), {
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    // ★画像フィンガープリント参照モード（スキン追加・分解・並び替え等）
     if (incomingObj._assetRefMode) {
-      const assetMap = buildExistingAssetLookup(existingObj);
+      const existingAssetsObj = existingInlineObj || await loadChunkedJson(db, user_id) || {};
+      if (existingAssetsObj && existingAssetsObj.savedAt && incomingObj && incomingObj.savedAt) {
+        if (Number(incomingObj.savedAt) < Number(existingAssetsObj.savedAt)) {
+          return new Response(JSON.stringify({ ok: true, skipped_older: true }), {
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+      }
+      const assetMap = buildExistingAssetLookup(existingAssetsObj);
       const missingRef = resolveAssetRefs(incomingObj, assetMap);
       if (missingRef) {
         return new Response(JSON.stringify({ ok: false, need_full_assets: true }), {
           headers: { 'Content-Type': 'application/json' }
         });
       }
-    } else if ((is_delta || incomingObj._omitAssets) && existingObj) {
-      incomingObj.speciesSkins = existingObj.speciesSkins || {};
-      incomingObj.aiBackgrounds = existingObj.aiBackgrounds || [];
-      incomingObj.aiStamps = existingObj.aiStamps || [];
-      delete incomingObj._omitAssets;
-    } else if (incomingObj._omitAssets) {
-      delete incomingObj._omitAssets;
+    } else if (existingRow && existingRow.save_json && existingRow.save_json.startsWith('__CHUNKED__:')) {
+      const existingObj = await loadChunkedJson(db, user_id);
+      if (existingObj && existingObj.savedAt && incomingObj && incomingObj.savedAt) {
+        if (Number(incomingObj.savedAt) < Number(existingObj.savedAt)) {
+          return new Response(JSON.stringify({ ok: true, skipped_older: true }), {
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+      }
     }
 
-    // 分解済みリストにある画像を裏のデータ（全スキン・背景・スタンプ・参照データ）から完全に完全消去
+    // 分解済みリストにある画像を裏のデータ（全スキン・背景・スタンプ・参照データ）から完全に消去
     if (incomingObj.dismantledAssets && typeof incomingObj.dismantledAssets === 'object') {
       const dMap = incomingObj.dismantledAssets;
       const isDead = (img) => {
@@ -270,50 +387,32 @@ export async function onRequestPost({ request, env }) {
       }
     }
 
-    const resolvedName = (user_name && user_name !== 'ハンター' && user_name !== '冒険者') ? user_name : user_id;
-    const jsonStr = JSON.stringify(incomingObj);
-    const CHUNK_SIZE = 200000;
+    // 画像アセットのみをsave_chunksへ分離保存
+    await saveAssetsToChunks(db, user_id, {
+      speciesSkins: incomingObj.speciesSkins || {},
+      aiBackgrounds: incomingObj.aiBackgrounds || [],
+      aiStamps: incomingObj.aiStamps || []
+    });
 
-    // D1の503タイムアウトを防止するため既存チャンク削除を実行
-    await db.prepare('DELETE FROM save_chunks WHERE user_id = ?').bind(user_id).run();
+    // 進行データ本体のみをsavesへ軽量保存
+    delete incomingObj.speciesSkins;
+    delete incomingObj.aiBackgrounds;
+    delete incomingObj.aiStamps;
+    delete incomingObj._omitAssets;
+    delete incomingObj._assetRefMode;
+    incomingObj._assetsChunked = true;
 
-    if (jsonStr.length <= CHUNK_SIZE) {
-      await db.prepare(
-        `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-         ON CONFLICT(user_id) DO UPDATE SET
-           user_name = excluded.user_name,
-           max_stage = excluded.max_stage,
-           max_floor = excluded.max_floor,
-           save_json = excluded.save_json,
-           updated_at = CURRENT_TIMESTAMP`
-      ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, jsonStr).run();
-    } else {
-      const totalChunks = Math.ceil(jsonStr.length / CHUNK_SIZE);
-      const stmts = [];
-      for (let i = 0; i < totalChunks; i++) {
-        const part = jsonStr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-        stmts.push(
-          db.prepare('INSERT INTO save_chunks (user_id, chunk_index, chunk_data) VALUES (?, ?, ?)')
-            .bind(user_id, i, part)
-        );
-      }
-      // D1の同時ステートメント数制限を回避するためチャンクを分割書き込み
-      for (let i = 0; i < stmts.length; i += 5) {
-        await db.batch(stmts.slice(i, i + 5));
-      }
-
-      await db.prepare(
-        `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-         ON CONFLICT(user_id) DO UPDATE SET
-           user_name = excluded.user_name,
-           max_stage = excluded.max_stage,
-           max_floor = excluded.max_floor,
-           save_json = excluded.save_json,
-           updated_at = CURRENT_TIMESTAMP`
-      ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, `__CHUNKED__:${totalChunks}`).run();
-    }
+    const metaJsonStr = JSON.stringify(incomingObj);
+    await db.prepare(
+      `INSERT INTO saves (user_id, user_name, max_stage, max_floor, save_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+       ON CONFLICT(user_id) DO UPDATE SET
+         user_name = excluded.user_name,
+         max_stage = excluded.max_stage,
+         max_floor = excluded.max_floor,
+         save_json = excluded.save_json,
+         updated_at = CURRENT_TIMESTAMP`
+    ).bind(user_id, resolvedName, Number(max_stage) || 1, Number(max_floor) || 1, metaJsonStr).run();
 
     return new Response(JSON.stringify({ ok: true }), {
       headers: { 'Content-Type': 'application/json' }
