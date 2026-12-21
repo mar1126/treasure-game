@@ -493,6 +493,7 @@ function buildSavePayload() {
     staminaUpdatedAt: Number(typeof staminaUpdatedAt !== 'undefined' ? staminaUpdatedAt : Date.now()) || Date.now(),
     stage: Number(typeof state !== 'undefined' && state?.stage) || 1,
     floor: Number(typeof state !== 'undefined' && state?.floor) || 1,
+    wave: Math.min(5, Math.max(1, Math.floor(Number(typeof state !== 'undefined' && state?.wave) || 1))),
     maxStage: Number(typeof state !== 'undefined' && state?.maxStage) || 1,
     maxFloor: Number(typeof state !== 'undefined' && state?.maxFloor) || 1,
     maxFloorByStage: (typeof state !== 'undefined' && state?.maxFloorByStage) ? state.maxFloorByStage : { 1: 1 },
@@ -888,8 +889,17 @@ function applySaveData(d) {
   if (typeof d.staminaUpdatedAt === 'number') staminaUpdatedAt = d.staminaUpdatedAt;
 
   if (typeof state === 'object' && state) {
+    const prevStage = state.stage;
+    const prevFloor = state.floor;
+    const prevWave = state.wave;
     if (d.stage) state.stage = Number(d.stage) || 1;
     if (d.floor) state.floor = Number(d.floor) || 1;
+    if (typeof d.wave === 'number' && Number.isFinite(d.wave)) {
+      state.wave = Math.min(5, Math.max(1, Math.floor(d.wave)));
+    }
+    if (!state.inBattle && (prevStage !== state.stage || prevFloor !== state.floor || prevWave !== state.wave)) {
+      state.enemies = [];
+    }
     if (d.maxStage) state.maxStage = Number(d.maxStage) || 1;
     if (d.maxFloor) state.maxFloor = Number(d.maxFloor) || 1;
     if (d.maxFloorByStage && typeof d.maxFloorByStage === 'object') {
@@ -1220,7 +1230,8 @@ function sendBeaconSave() {
       fetch('/api/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: bodyStr
+        body: bodyStr,
+        keepalive: true
       }).catch(() => {});
     }
   } catch (e) {}

@@ -1052,7 +1052,7 @@ function startBattle(ev) {
   stamina -= 1;
   staminaUpdatedAt = Date.now();
   state.inBattle = true;
-  state.wave = 1;
+  state.wave = Math.min(5, Math.max(1, Math.floor(Number(state.wave) || 1)));
   state.enemies = [];
   resetBattleActionBar();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
