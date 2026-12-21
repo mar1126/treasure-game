@@ -253,7 +253,7 @@ STAGE_DATA.forEach(stObj => {
     idx,
     name: m.name,
     elem: m.elem || 'none',
-    ct: m.ct,
+    ct: Number(((Number(m.ct) || 2.0) + 1.0).toFixed(2)),
     baseHp: m.hp,
     baseAtk: m.atk,
     baseDef: m.def,

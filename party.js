@@ -98,7 +98,8 @@ function getMonsterBattleStats(mon) {
   const maxHp = Math.floor((baseHp + (lv - 1) * 18 + bonusHp) * stageMul * plusMul * hpMul);
   const atk = Math.floor((baseAtk + (lv - 1) * 4.5 + bonusAtk) * stageMul * plusMul * atkMul);
   const def = Math.floor((baseDef + (lv - 1) * 1.5 + bonusDef) * stageMul * plusMul);
-  const ctMax = Math.max(0.85, (Number(mon.ct) || sp?.ct || 2.0) - plus * 0.04);
+  const baseCt = Number(sp?.ct) || Number(mon.ct) || 2.0;
+  const ctMax = Math.max(0.85, baseCt - plus * 0.04);
   return { maxHp, atk, def, ctMax };
 }
 
