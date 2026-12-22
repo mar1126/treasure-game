@@ -75,6 +75,46 @@ export async function onRequestPost({ request, env }) {
       });
     }
 
+    if (body.action === "delete" || body.action === "clear") {
+      const reqUserId = String(body.user_id || "").trim();
+      const adminListRaw = String(env.ADMIN_USER_IDS || env.ADMIN_USER_ID || "").trim();
+      if (adminListRaw) {
+        const adminIds = adminListRaw.split(",").map(s => s.trim()).filter(Boolean);
+        if (!reqUserId || !adminIds.includes(reqUserId)) {
+          return new Response(JSON.stringify({ ok: false, error: "Forbidden" }), {
+            status: 403,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+      } else if (!reqUserId) {
+        return new Response(JSON.stringify({ ok: false, error: "Forbidden" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+
+      if (body.action === "delete") {
+        const msgId = Number(body.message_id);
+        if (!msgId) {
+          return new Response(JSON.stringify({ ok: false, error: "Invalid message_id" }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" }
+          });
+        }
+        await db.prepare("DELETE FROM chat_messages WHERE id = ?").bind(msgId).run();
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { "Content-Type": "application/json" }
+        });
+      }
+
+      const targetChannel = body.channel === "question" ? "question" : "all";
+      await db.prepare("DELETE FROM chat_messages WHERE COALESCE(channel, 'all') = ?")
+        .bind(targetChannel).run();
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+
     const userId = String(body.user_id || "").slice(0, 40);
     const userName = String(body.user_name || "ハンター").slice(0, 20);
     const userIcon = String(body.user_icon || "");

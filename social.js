@@ -6,6 +6,103 @@ let currentShipTopTab = 'party';
 let chatStampDrawerOpen = false;
 let chatReactTargetId = null;
 let chatReactTargetName = '';
+let chatLoading = false;
+let chatRefreshCooldownUntil = 0;
+let chatRefreshTimer = null;
+
+function isChatAdmin() {
+  return typeof isAdminUser === 'function' && isAdminUser();
+}
+
+function updateChatAdminControls() {
+  const clearBtn = document.getElementById('ship-chat-clear-btn');
+  if (!clearBtn) return;
+  const show = currentShipTopTab !== 'party' && currentChatChannel !== 'guild' && isChatAdmin();
+  clearBtn.style.display = show ? 'inline-block' : 'none';
+}
+
+function updateChatRefreshBtnState() {
+  const btn = document.getElementById('ship-chat-refresh-btn');
+  if (!btn) return;
+  const remainMs = chatRefreshCooldownUntil - Date.now();
+  if (chatLoading) {
+    btn.disabled = true;
+    btn.textContent = '更新中...';
+    btn.style.opacity = '0.6';
+    btn.style.cursor = 'not-allowed';
+  } else if (remainMs > 0) {
+    const sec = Math.ceil(remainMs / 1000);
+    btn.disabled = true;
+    btn.textContent = `更新(${sec})`;
+    btn.style.opacity = '0.6';
+    btn.style.cursor = 'not-allowed';
+  } else {
+    btn.disabled = false;
+    btn.textContent = '更新';
+    btn.style.opacity = '1';
+    btn.style.cursor = 'pointer';
+    if (chatRefreshTimer) {
+      clearInterval(chatRefreshTimer);
+      chatRefreshTimer = null;
+    }
+  }
+}
+
+function refreshChatManual() {
+  if (chatLoading || Date.now() < chatRefreshCooldownUntil) return;
+  chatRefreshCooldownUntil = Date.now() + 5000;
+  if (chatRefreshTimer) clearInterval(chatRefreshTimer);
+  chatRefreshTimer = setInterval(updateChatRefreshBtnState, 250);
+  updateChatRefreshBtnState();
+  loadChat(false);
+}
+window.refreshChatManual = refreshChatManual;
+
+async function deleteChatMessage(msgId) {
+  if (!isChatAdmin() || !msgId) return;
+  if (!confirm('このメッセージを削除しますか？')) return;
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete',
+        message_id: msgId,
+        user_id: userId
+      })
+    });
+    if (!res.ok) throw new Error();
+    showToast('メッセージを削除しました');
+    loadChat(false);
+  } catch (e) {
+    showToast('削除に失敗しました');
+  }
+}
+window.deleteChatMessage = deleteChatMessage;
+
+async function clearChatChannel() {
+  if (!isChatAdmin() || currentChatChannel === 'guild') return;
+  const label = currentChatChannel === 'question' ? '質問' : '全体';
+  if (!confirm(`「${label}」チャットのメッセージをすべて削除しますか？`)) return;
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'clear',
+        channel: currentChatChannel,
+        user_id: userId
+      })
+    });
+    if (!res.ok) throw new Error();
+    lastChatId = 0;
+    showToast(`${label}チャットを全削除しました`);
+    loadChat(false);
+  } catch (e) {
+    showToast('全削除に失敗しました');
+  }
+}
+window.clearChatChannel = clearChatChannel;
 
 function switchShipTopTab(tab) {
   currentShipTopTab = (tab === 'all' || tab === 'question' || tab === 'guild') ? tab : 'party';
@@ -16,6 +113,7 @@ function switchShipTopTab(tab) {
   const partyBox = document.getElementById('ship-party-container');
   const chatHost = document.getElementById('ship-chat-host');
   const refreshBtn = document.getElementById('ship-chat-refresh-btn');
+  const clearBtn = document.getElementById('ship-chat-clear-btn');
   const chatPanel = document.getElementById('chat-panel-box');
   const chatInnerHeader = document.getElementById('chat-inner-header');
 
@@ -24,6 +122,7 @@ function switchShipTopTab(tab) {
     if (partyBox) partyBox.style.display = 'block';
     if (chatHost) chatHost.style.display = 'none';
     if (refreshBtn) refreshBtn.style.display = 'none';
+    if (clearBtn) clearBtn.style.display = 'none';
     return;
   }
 
@@ -37,6 +136,8 @@ function switchShipTopTab(tab) {
 
   renderChatStampBar();
   switchChatChannel(currentShipTopTab);
+  updateChatAdminControls();
+  updateChatRefreshBtnState();
   if (!chatPollTimer) chatPollTimer = setInterval(() => loadChat(true), 5000);
 }
 window.switchShipTopTab = switchShipTopTab;
@@ -229,6 +330,7 @@ function switchChatChannel(ch) {
   }
 
   cancelChatReaction();
+  updateChatAdminControls();
   lastChatId = 0;
   loadChat(false);
 }
@@ -294,8 +396,10 @@ async function loadChat(silent = false) {
   const box = document.getElementById('chat-messages');
   const feed = document.getElementById('ship-chat-feed');
   if (!box && !feed) return;
+  if (chatLoading && silent) return;
 
   if (currentChatChannel === 'guild') {
+    updateChatAdminControls();
     renderShipChatFeed([]);
     if (box) {
       box.innerHTML = '<div style="color:#64748b;text-align:center;padding:44px 16px;font-size:13px;font-weight:bold;">🏰 ギルド機能は今後実装予定です</div>';
@@ -304,6 +408,8 @@ async function loadChat(silent = false) {
   }
 
   const wasNearBottom = box ? (box.scrollHeight - box.scrollTop - box.clientHeight) < 80 : true;
+  chatLoading = true;
+  if (!silent) updateChatRefreshBtnState();
   try {
     const res = await fetch('/api/chat?channel=' + encodeURIComponent(currentChatChannel));
     if (!res.ok) throw new Error();
@@ -318,6 +424,7 @@ async function loadChat(silent = false) {
     const maxId = list[list.length - 1].id || 0;
     const hasNew = maxId > lastChatId;
     lastChatId = maxId;
+    const adminMode = isChatAdmin();
 
     box.innerHTML = list.map(m => {
       let cfg = null;
@@ -328,14 +435,18 @@ async function loadChat(silent = false) {
       const bodyHtml = m.stamp_img
         ? `<div style="margin-top:3px;"><img src="${m.stamp_img}" style="width:88px;height:88px;object-fit:contain;border-radius:8px;"></div>`
         : `<div style="font-size:13px;color:#1e293b;line-height:1.45;word-break:break-all;">${escapeHtml(m.message)}</div>`;
+      const deleteBtnHtml = adminMode
+        ? `<button onclick="event.stopPropagation();deleteChatMessage(${m.id})" style="margin-left:auto;background:#ffebee;color:#c62828;border:1px solid #ef9a9a;border-radius:5px;padding:1px 6px;font-size:10px;font-weight:bold;cursor:pointer;line-height:1.4;">削除</button>`
+        : '';
 
       return `
         <div onclick="startChatReaction(${m.id}, '${safeName.replace(/'/g, "\\'")}')" style="display:flex;align-items:flex-start;gap:9px;padding:9px 4px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
           ${renderMiniIconHtml(cfg)}
           <div style="flex:1;min-width:0;">
-            <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:2px;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
               <span style="font-size:12px;font-weight:bold;color:#1e293b;">${safeName}</span>
               <span style="font-size:10px;color:#94a3b8;">${timeStr}</span>
+              ${deleteBtnHtml}
             </div>
             ${bodyHtml}
             ${renderReactionBadges(m.id, m.reactions)}
@@ -354,6 +465,10 @@ async function loadChat(silent = false) {
   } catch (e) {
     if (!silent && box) box.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px;font-size:12px;">チャットを読み込めませんでした</div>';
     if (!silent && feed) feed.innerHTML = '<div style="color:#94a3b8;font-size:10.5px;text-align:center;padding:8px 0;">チャットを読み込めませんでした</div>';
+  } finally {
+    chatLoading = false;
+    updateChatRefreshBtnState();
+    updateChatAdminControls();
   }
 }
 

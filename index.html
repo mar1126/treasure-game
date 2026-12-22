@@ -311,7 +311,10 @@
             <button class="chat-ch-btn" data-ship-tab="question" onclick="switchShipTopTab('question')">質問</button>
             <button class="chat-ch-btn" data-ship-tab="guild" onclick="switchShipTopTab('guild')">ギルド</button>
           </div>
-          <button id="ship-chat-refresh-btn" class="ship-chat-expand" onclick="loadChat(false)" style="display:none;background:#e1f5fe;color:#0277bd;">更新</button>
+          <div style="display:inline-flex;align-items:center;gap:4px;">
+            <button id="ship-chat-clear-btn" class="ship-chat-expand" onclick="clearChatChannel()" style="display:none;background:#ffebee;color:#c62828;">全削除</button>
+            <button id="ship-chat-refresh-btn" class="ship-chat-expand" onclick="refreshChatManual()" style="display:none;background:#e1f5fe;color:#0277bd;">更新</button>
+          </div>
         </div>
       </div>
       <div id="ship-party-container">
@@ -476,7 +479,7 @@
             <button class="chat-ch-btn" data-ch="question" onclick="switchChatChannel('question')">質問</button>
             <button class="chat-ch-btn" data-ch="guild" onclick="switchChatChannel('guild')">ギルド</button>
           </div>
-          <button onclick="loadChat(false)" style="background:#e1f5fe;border:none;padding:4px 9px;border-radius:6px;font-size:11px;color:#0277bd;font-weight:bold;cursor:pointer;flex-shrink:0;">更新</button>
+          <button onclick="refreshChatManual()" style="background:#e1f5fe;border:none;padding:4px 9px;border-radius:6px;font-size:11px;color:#0277bd;font-weight:bold;cursor:pointer;flex-shrink:0;">更新</button>
         </div>
 
         <div style="position:relative;flex:1;overflow:hidden;background:#ffffff;">
@@ -726,7 +729,6 @@
     <button class="nav-item" onclick="switchTab('shop', this)">ショップ</button>
     <button class="nav-item" onclick="switchTab('bag', this)">倉庫</button>
     <button class="nav-item" onclick="switchTab('ai', this)">アトリエ</button>
-    <button class="nav-item" onclick="switchTab('chat', this)">チャット</button>
     <button class="nav-item" onclick="switchTab('rank', this)">ホーム</button>
   </nav>
 
