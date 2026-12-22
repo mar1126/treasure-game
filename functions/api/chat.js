@@ -8,11 +8,12 @@ async function ensureChatSchema(db) {
       message TEXT,
       stamp_img TEXT,
       reactions TEXT,
+      channel TEXT DEFAULT 'all',
       created_at INTEGER
     )
   `).run();
 
-  const cols = ["user_icon TEXT", "reactions TEXT"];
+  const cols = ["user_icon TEXT", "reactions TEXT", "channel TEXT DEFAULT 'all'"];
   for (const colDef of cols) {
     try {
       await db.prepare(`ALTER TABLE chat_messages ADD COLUMN ${colDef}`).run();
@@ -20,13 +21,19 @@ async function ensureChatSchema(db) {
   }
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   try {
     const db = env.DB || env.TREASURE_DB || env.DATABASE || Object.values(env).find(v => v && typeof v.prepare === 'function');
     if (!db) return new Response(JSON.stringify({ error: "No D1 DB" }), { status: 500 });
 
+    const url = new URL(request.url);
+    const ch = url.searchParams.get("channel") || "all";
+    const channel = ch === "question" ? "question" : "all";
+
     await ensureChatSchema(db);
-    const { results } = await db.prepare("SELECT * FROM chat_messages ORDER BY id DESC LIMIT 40").all();
+    const { results } = await db.prepare(
+      "SELECT * FROM chat_messages WHERE COALESCE(channel, 'all') = ? ORDER BY id DESC LIMIT 40"
+    ).bind(channel).all();
     return new Response(JSON.stringify((results || []).reverse()), {
       headers: { "Content-Type": "application/json" }
     });
@@ -73,17 +80,20 @@ export async function onRequestPost({ request, env }) {
     const userIcon = String(body.user_icon || "");
     const message = String(body.message || "").slice(0, 140);
     const stampImg = String(body.stamp_img || "");
+    const channel = body.channel === "question" ? "question" : "all";
 
     if (!message && !stampImg) {
       return new Response(JSON.stringify({ ok: false }), { status: 400 });
     }
 
     await db.prepare(
-      "INSERT INTO chat_messages (user_id, user_name, user_icon, message, stamp_img, reactions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(userId, userName, userIcon, message, stampImg, "[]", Date.now()).run();
+      "INSERT INTO chat_messages (user_id, user_name, user_icon, message, stamp_img, reactions, channel, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(userId, userName, userIcon, message, stampImg, "[]", channel, Date.now()).run();
 
-    // 古いチャットログの蓄積を防ぐため、最新50件を残して物理削除
-    await db.prepare("DELETE FROM chat_messages WHERE id NOT IN (SELECT id FROM chat_messages ORDER BY id DESC LIMIT 50)").run();
+    // 古いチャットログの蓄積を防ぐため、チャンネルごとに最新50件を残して物理削除
+    await db.prepare(
+      "DELETE FROM chat_messages WHERE COALESCE(channel, 'all') = ? AND id NOT IN (SELECT id FROM chat_messages WHERE COALESCE(channel, 'all') = ? ORDER BY id DESC LIMIT 50)"
+    ).bind(channel, channel).run();
 
     return new Response(JSON.stringify({ ok: true }), {
       headers: { "Content-Type": "application/json" }

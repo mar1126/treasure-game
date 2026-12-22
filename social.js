@@ -1,6 +1,7 @@
 // チャット・スタンプリアクション・ランキング・アイコン設定・タブ切替 (social.js)
 let chatPollTimer = null;
 let lastChatId = 0;
+let currentChatChannel = 'all';
 let chatStampDrawerOpen = false;
 let chatReactTargetId = null;
 let chatReactTargetName = '';
@@ -158,14 +159,114 @@ function scrollChatToBottom() {
   if (btn) btn.style.display = 'none';
 }
 
+function switchChatChannel(ch) {
+  currentChatChannel = (ch === 'question' || ch === 'guild') ? ch : 'all';
+  document.querySelectorAll('.chat-ch-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.ch === currentChatChannel);
+  });
+
+  const isGuild = currentChatChannel === 'guild';
+  const shipInpRow = document.getElementById('ship-chat-input-row');
+  const shipInp = document.getElementById('ship-chat-input');
+  const chatInpBar = document.getElementById('chat-input-bar');
+  const chatInp = document.getElementById('chat-input');
+  const drawer = document.getElementById('chat-stamp-drawer');
+
+  if (shipInpRow) shipInpRow.style.display = isGuild ? 'none' : 'flex';
+  if (chatInpBar) chatInpBar.style.display = isGuild ? 'none' : 'flex';
+  if (isGuild && drawer) {
+    chatStampDrawerOpen = false;
+    drawer.style.display = 'none';
+  }
+  if (!isGuild) {
+    const label = currentChatChannel === 'question' ? '質問チャットに発言...' : '全体チャットに発言...';
+    if (shipInp) shipInp.placeholder = label;
+    if (chatInp) chatInp.placeholder = currentChatChannel === 'question' ? '質問を140字以内で入力' : '140字以内';
+  }
+
+  cancelChatReaction();
+  lastChatId = 0;
+  loadChat(false);
+}
+window.switchChatChannel = switchChatChannel;
+
+function openChatTabFromBar() {
+  const navBtn = Array.from(document.querySelectorAll('.nav-item')).find(b => {
+    const attr = b.getAttribute('onclick') || '';
+    return attr.includes("'chat'");
+  });
+  switchTab('chat', navBtn || null);
+}
+window.openChatTabFromBar = openChatTabFromBar;
+
+function renderShipChatFeed(list) {
+  const feed = document.getElementById('ship-chat-feed');
+  if (!feed) return;
+  if (currentChatChannel === 'guild') {
+    feed.innerHTML = '<div style="color:#64748b;font-size:10.5px;text-align:center;padding:8px 0;">🏰 ギルド機能は今後実装予定です</div>';
+    return;
+  }
+  if (!Array.isArray(list) || list.length === 0) {
+    feed.innerHTML = '<div style="color:#94a3b8;font-size:10.5px;text-align:center;padding:8px 0;">まだメッセージはありません</div>';
+    return;
+  }
+  const recent = list.slice(-3);
+  feed.innerHTML = recent.map(m => {
+    const safeName = escapeHtml(m.user_name || 'ハンター');
+    const body = m.stamp_img ? '[スタンプ]' : escapeHtml(m.message || '');
+    return `<div class="ship-chat-row"><b>${safeName}</b>${body}</div>`;
+  }).join('');
+  feed.scrollTop = feed.scrollHeight;
+}
+
+async function sendShipChat() {
+  if (currentChatChannel === 'guild') return;
+  const inp = document.getElementById('ship-chat-input');
+  const text = inp ? inp.value.trim() : '';
+  if (!text) return;
+  if (inp) inp.value = '';
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: userId,
+        user_name: playerName,
+        icon_json: JSON.stringify(iconConfig),
+        channel: currentChatChannel,
+        message: text,
+        stamp_img: ''
+      })
+    });
+    if (!res.ok) throw new Error();
+    loadChat(false);
+  } catch (e) {
+    showToast('チャット送信に失敗しました');
+  }
+}
+window.sendShipChat = sendShipChat;
+
 async function loadChat(silent = false) {
   const box = document.getElementById('chat-messages');
-  if (!box) return;
-  const wasNearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 80;
+  const feed = document.getElementById('ship-chat-feed');
+  if (!box && !feed) return;
+
+  if (currentChatChannel === 'guild') {
+    renderShipChatFeed([]);
+    if (box) {
+      box.innerHTML = '<div style="color:#64748b;text-align:center;padding:36px 16px;font-size:13px;line-height:1.6;">🏰 <b>ギルドチャット（未実装）</b><br><span style="font-size:11px;color:#94a3b8;">今後のアップデートでギルド機能が追加された際に利用できるようになります。</span></div>';
+    }
+    return;
+  }
+
+  const wasNearBottom = box ? (box.scrollHeight - box.scrollTop - box.clientHeight) < 80 : true;
   try {
-    const res = await fetch('/api/chat');
+    const res = await fetch('/api/chat?channel=' + encodeURIComponent(currentChatChannel));
     if (!res.ok) throw new Error();
     const list = await res.json();
+    renderShipChatFeed(list);
+
+    if (!box) return;
     if (!Array.isArray(list) || list.length === 0) {
       box.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:24px;font-size:12px;">まだメッセージはありません</div>';
       return;
@@ -207,11 +308,13 @@ async function loadChat(silent = false) {
       if (btn) btn.style.display = 'block';
     }
   } catch (e) {
-    if (!silent) box.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px;font-size:12px;">チャットを読み込めませんでした</div>';
+    if (!silent && box) box.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px;font-size:12px;">チャットを読み込めませんでした</div>';
+    if (!silent && feed) feed.innerHTML = '<div style="color:#94a3b8;font-size:10.5px;text-align:center;padding:8px 0;">チャットを読み込めませんでした</div>';
   }
 }
 
 async function sendChat(stampImg = null) {
+  if (currentChatChannel === 'guild') return;
   const inp = document.getElementById('chat-input');
   const text = stampImg ? '' : (inp ? inp.value.trim() : '');
   if (!stampImg && !text) return;
@@ -224,6 +327,7 @@ async function sendChat(stampImg = null) {
         user_id: userId,
         user_name: playerName,
         icon_json: JSON.stringify(iconConfig),
+        channel: currentChatChannel,
         message: text,
         stamp_img: stampImg || ''
       })
@@ -604,3 +708,13 @@ function saveAdminSpeciesOverride() {
   showToast('種族デフォルトを更新しました');
 }
 window.saveAdminSpeciesOverride = saveAdminSpeciesOverride;
+
+function initShipChatBar() {
+  loadChat(false);
+  if (!chatPollTimer) chatPollTimer = setInterval(() => loadChat(true), 5000);
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initShipChatBar);
+} else {
+  initShipChatBar();
+}
