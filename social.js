@@ -2,9 +2,44 @@
 let chatPollTimer = null;
 let lastChatId = 0;
 let currentChatChannel = 'all';
+let currentShipTopTab = 'party';
 let chatStampDrawerOpen = false;
 let chatReactTargetId = null;
 let chatReactTargetName = '';
+
+function switchShipTopTab(tab) {
+  currentShipTopTab = (tab === 'all' || tab === 'question' || tab === 'guild') ? tab : 'party';
+  document.querySelectorAll('#ship-top-tabs .chat-ch-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.shipTab === currentShipTopTab);
+  });
+
+  const partyBox = document.getElementById('ship-party-container');
+  const chatHost = document.getElementById('ship-chat-host');
+  const refreshBtn = document.getElementById('ship-chat-refresh-btn');
+  const chatPanel = document.getElementById('chat-panel-box');
+  const chatInnerHeader = document.getElementById('chat-inner-header');
+
+  if (currentShipTopTab === 'party') {
+    cancelChatReaction();
+    if (partyBox) partyBox.style.display = 'block';
+    if (chatHost) chatHost.style.display = 'none';
+    if (refreshBtn) refreshBtn.style.display = 'none';
+    return;
+  }
+
+  if (partyBox) partyBox.style.display = 'none';
+  if (chatHost) chatHost.style.display = 'block';
+  if (refreshBtn) refreshBtn.style.display = 'inline-block';
+  if (chatPanel && chatHost && chatPanel.parentElement !== chatHost) {
+    chatHost.appendChild(chatPanel);
+  }
+  if (chatInnerHeader) chatInnerHeader.style.display = 'none';
+
+  renderChatStampBar();
+  switchChatChannel(currentShipTopTab);
+  if (!chatPollTimer) chatPollTimer = setInterval(() => loadChat(true), 5000);
+}
+window.switchShipTopTab = switchShipTopTab;
 
 function switchTab(tabName, btn) {
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
@@ -13,7 +48,9 @@ function switchTab(tabName, btn) {
   if (target) target.classList.add('active');
   if (btn) btn.classList.add('active');
 
-  if (tabName === 'cafe') {
+  if (tabName === 'ship') {
+    switchShipTopTab(currentShipTopTab);
+  } else if (tabName === 'cafe') {
     if (typeof renderCafe === 'function') renderCafe();
   } else if (tabName === 'shop') {
     if (typeof renderShop === 'function') renderShop();
@@ -26,6 +63,13 @@ function switchTab(tabName, btn) {
     if (typeof renderStampBuilderUI === 'function') renderStampBuilderUI();
     if (typeof renderStamps === 'function') renderStamps();
   } else if (tabName === 'chat') {
+    const chatTabPane = document.getElementById('tab-chat');
+    const chatPanel = document.getElementById('chat-panel-box');
+    const chatInnerHeader = document.getElementById('chat-inner-header');
+    if (chatPanel && chatTabPane && chatPanel.parentElement !== chatTabPane) {
+      chatTabPane.appendChild(chatPanel);
+    }
+    if (chatInnerHeader) chatInnerHeader.style.display = 'flex';
     renderChatStampBar();
     loadChat(false);
     if (!chatPollTimer) chatPollTimer = setInterval(() => loadChat(true), 5000);
@@ -161,7 +205,7 @@ function scrollChatToBottom() {
 
 function switchChatChannel(ch) {
   currentChatChannel = (ch === 'question' || ch === 'guild') ? ch : 'all';
-  document.querySelectorAll('.chat-ch-btn').forEach(btn => {
+  document.querySelectorAll('.chat-ch-btn[data-ch]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.ch === currentChatChannel);
   });
 
@@ -254,7 +298,7 @@ async function loadChat(silent = false) {
   if (currentChatChannel === 'guild') {
     renderShipChatFeed([]);
     if (box) {
-      box.innerHTML = '<div style="color:#64748b;text-align:center;padding:36px 16px;font-size:13px;line-height:1.6;">🏰 <b>ギルドチャット（未実装）</b><br><span style="font-size:11px;color:#94a3b8;">今後のアップデートでギルド機能が追加された際に利用できるようになります。</span></div>';
+      box.innerHTML = '<div style="color:#64748b;text-align:center;padding:44px 16px;font-size:13px;font-weight:bold;">🏰 ギルド機能は今後実装予定です</div>';
     }
     return;
   }

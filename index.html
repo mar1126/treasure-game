@@ -303,23 +303,18 @@
 
   <div class="main-content">
     <div class="tab-pane active" id="tab-ship">
-      <div class="ship-chat-bar" id="ship-chat-bar">
-        <div class="ship-chat-head">
-          <div class="chat-ch-tabs">
-            <button class="chat-ch-btn active" data-ch="all" onclick="switchChatChannel('all')">全体</button>
-            <button class="chat-ch-btn" data-ch="question" onclick="switchChatChannel('question')">質問</button>
-            <button class="chat-ch-btn" data-ch="guild" onclick="switchChatChannel('guild')">ギルド</button>
+      <div class="ship-chat-bar" id="ship-chat-bar" style="padding:6px 10px;">
+        <div class="ship-chat-head" style="margin-bottom:0;">
+          <div class="chat-ch-tabs" id="ship-top-tabs">
+            <button class="chat-ch-btn active" data-ship-tab="party" onclick="switchShipTopTab('party')">編成</button>
+            <button class="chat-ch-btn" data-ship-tab="all" onclick="switchShipTopTab('all')">全体</button>
+            <button class="chat-ch-btn" data-ship-tab="question" onclick="switchShipTopTab('question')">質問</button>
+            <button class="chat-ch-btn" data-ship-tab="guild" onclick="switchShipTopTab('guild')">ギルド</button>
           </div>
-          <button class="ship-chat-expand" onclick="openChatTabFromBar()">💬 チャットへ ▸</button>
-        </div>
-        <div class="ship-chat-feed" id="ship-chat-feed" onclick="openChatTabFromBar()">
-          <div style="color:#94a3b8;font-size:10.5px;">読み込み中...</div>
-        </div>
-        <div class="ship-chat-input-row" id="ship-chat-input-row">
-          <input id="ship-chat-input" maxlength="140" placeholder="全体チャットに発言..." onkeydown="if(event.key==='Enter')sendShipChat()">
-          <button id="ship-chat-send-btn" onclick="sendShipChat()">送信</button>
+          <button id="ship-chat-refresh-btn" class="ship-chat-expand" onclick="loadChat(false)" style="display:none;background:#e1f5fe;color:#0277bd;">更新</button>
         </div>
       </div>
+      <div id="ship-party-container">
       <div class="card">
         <div class="grid-3" id="party-slots"></div>
       </div>
@@ -353,6 +348,8 @@
           <div class="grid-5" id="breed-mon-grid"></div>
         </div>
       </div>
+      </div>
+      <div id="ship-chat-host" style="display:none;"></div>
     </div>
 
     <div class="tab-pane" id="tab-cafe">
@@ -472,8 +469,8 @@
       </div>
     </div>
     <div class="tab-pane" id="tab-chat">
-      <div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 335px);min-height:310px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid #e2e8f0;background:#ffffff;gap:6px;">
+      <div id="chat-panel-box" class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 335px);min-height:310px;">
+        <div id="chat-inner-header" style="display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid #e2e8f0;background:#ffffff;gap:6px;">
           <div class="chat-ch-tabs">
             <button class="chat-ch-btn active" data-ch="all" onclick="switchChatChannel('all')">全体</button>
             <button class="chat-ch-btn" data-ch="question" onclick="switchChatChannel('question')">質問</button>
