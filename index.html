@@ -89,14 +89,14 @@
     .stamina-box { background: #e8f5e9; border: 1px solid #a5d6a7; padding: 1px 6px; border-radius: 12px; color: #2e7d32; white-space: nowrap; }
     .gold-box { background: #fff8e7; border: 1px solid #ffe082; padding: 1px 6px; border-radius: 12px; color: #d98200; white-space: nowrap; }
     .gem-box { background: #e1f5fe; border: 1px solid #81d4fa; padding: 1px 6px; border-radius: 12px; color: #0277bd; white-space: nowrap; }
-    .main-content { flex: 1; overflow-y: auto; padding: 6px 0 60px; }
+    .main-content { flex: 1; overflow-y: auto; padding: 4px 0 42px; }
 
 
     .tab-pane { display: none; }
     .tab-pane.active { display: block; }
     .card { background: #ffffff; border-top: 1px solid #dceef5; border-bottom: 1px solid #dceef5; border-left: none; border-right: none; border-radius: 0; padding: 12px; margin-bottom: 10px; }
-    .ship-chat-bar { background: #ffffff; border-top: 1px solid #dceef5; border-bottom: 1px solid #dceef5; padding: 6px 10px 8px; margin-bottom: 8px; }
-    .ship-chat-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+    .ship-chat-bar { background: #ffffff; border-top: 1px solid #dceef5; border-bottom: 1px solid #dceef5; height: 38px; padding: 0 10px; margin-bottom: 6px; display: flex; align-items: center; }
+    .ship-chat-head { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 0; }
     .chat-ch-tabs { display: inline-flex; gap: 4px; background: #eef6fa; padding: 2px; border-radius: 8px; }
     .chat-ch-btn { border: none; background: transparent; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: bold; color: #64748b; cursor: pointer; white-space: nowrap; }
     .chat-ch-btn.active { background: #ffffff; color: #0277bd; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
@@ -180,7 +180,7 @@
     #icon-preview-box { width: 136px; height: 136px; border-radius: 0; border: 3px solid #d4af37; box-shadow: 0 4px 14px rgba(0,0,0,0.28), inset 0 0 0 2px rgba(255,248,220,0.9), 0 0 0 1.5px #8c6d1f; background: #ffffff; background-size: cover; background-position: center; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
     .slider-row { display: flex; align-items: center; justify-content: space-between; font-size: 12px; margin: 6px 0; }
     .slider-row input { width: 65%; }
-    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 58px; background: #ffffff; border-top: 1px solid #d0e8f2; display: flex; justify-content: space-around; align-items: center; z-index: 100; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 38px; background: #ffffff; border-top: 1px solid #d0e8f2; display: flex; justify-content: space-around; align-items: center; z-index: 100; }
     .nav-item { background: none; border: none; color: #78909c; font-size: 11px; font-weight: bold; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; flex: 1; height: 100%; border-right: 1px solid #f1f5f9; }
     .nav-item:last-child { border-right: none; }
     .nav-item.active { color: #ff7043; background: #fff8f6; }
@@ -213,6 +213,12 @@
         var target = document.getElementById('tab-' + tabName);
         if (target) target.classList.add('active');
         if (btn) btn.classList.add('active');
+      };
+    }
+    if (typeof window.toggleBattleLogDrawer !== 'function') {
+      window.toggleBattleLogDrawer = function() {
+        var drawer = document.getElementById('battle-log-drawer');
+        if (drawer) drawer.classList.toggle('open');
       };
     }
   </script>
@@ -302,8 +308,8 @@
 
   <div class="main-content">
     <div class="tab-pane active" id="tab-ship">
-      <div class="ship-chat-bar" id="ship-chat-bar" style="padding:6px 10px;">
-        <div class="ship-chat-head" style="margin-bottom:0;">
+      <div class="ship-chat-bar" id="ship-chat-bar">
+        <div class="ship-chat-head">
           <div class="chat-ch-tabs" id="ship-top-tabs">
             <button class="chat-ch-btn active" data-ship-tab="party" onclick="switchShipTopTab('party')">編成</button>
             <button class="chat-ch-btn" data-ship-tab="all" onclick="switchShipTopTab('all')">全体</button>
