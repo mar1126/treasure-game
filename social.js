@@ -177,6 +177,11 @@ function switchTab(tabName, btn) {
   } else if (tabName === 'rank') {
     updateIconPreview(false);
     updateHomeBookCount();
+    const skillAdminBtn = document.getElementById('home-open-skill-admin-btn');
+    if (skillAdminBtn) {
+      const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
+      skillAdminBtn.style.display = isAdmin ? 'flex' : 'none';
+    }
     loadRanking();
   }
 }
@@ -677,12 +682,6 @@ function openMonsterBookModal() {
   const discovered = getDiscoveredSpeciesSet();
   const ratioEl = document.getElementById('book-discovered-ratio');
   if (ratioEl) ratioEl.textContent = `${discovered.size}/${list.length || 100}`;
-
-  const skillAdminBtn = document.getElementById('book-open-skill-admin-btn');
-  if (skillAdminBtn) {
-    const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
-    skillAdminBtn.style.display = isAdmin ? 'inline-block' : 'none';
-  }
 
   renderMonsterBookGrid();
   modal.style.display = 'flex';
