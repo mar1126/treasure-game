@@ -458,8 +458,8 @@ function ensureWaveEnemies() {
       hp: maxHp,
       atk,
       def,
-      maxCt: sp.ct || 2.0,
-      ct: Number(((i * 0.4)).toFixed(2)),
+      ctMax: Number(sp.ct) || 2.5,
+      ct: 0,
       isBoss
     });
   }
