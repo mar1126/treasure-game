@@ -617,6 +617,66 @@ function resetBattleActionBar() {
   updateBattleActionBar('ally', '', false);
 }
 
+function resetFloorSummary() {
+  if (typeof state === 'undefined' || !state) return;
+  state.floorSummary = {
+    gold: 0,
+    exp: 0,
+    gem: 0,
+    items: {},
+    specials: []
+  };
+}
+
+function ensureFloorSummary() {
+  if (typeof state === 'undefined' || !state) return null;
+  if (!state.floorSummary || typeof state.floorSummary !== 'object') {
+    resetFloorSummary();
+  }
+  if (!state.floorSummary.items || typeof state.floorSummary.items !== 'object') {
+    state.floorSummary.items = {};
+  }
+  if (!Array.isArray(state.floorSummary.specials)) {
+    state.floorSummary.specials = [];
+  }
+  return state.floorSummary;
+}
+
+function addFloorSummary(goldGain, expGain, gemBonus, lootList) {
+  const sum = ensureFloorSummary();
+  if (!sum) return;
+  sum.gold = (Number(sum.gold) || 0) + (Number(goldGain) || 0);
+  sum.exp = (Number(sum.exp) || 0) + (Number(expGain) || 0);
+  sum.gem = (Number(sum.gem) || 0) + (Number(gemBonus) || 0);
+
+  if (Array.isArray(lootList)) {
+    lootList.forEach(entry => {
+      const text = String(entry || '').trim();
+      if (!text) return;
+      const m = text.match(/^(.+?)×(\d+)$/);
+      if (m) {
+        const name = m[1];
+        const qty = Number(m[2]) || 0;
+        if (qty > 0) {
+          sum.items[name] = (Number(sum.items[name]) || 0) + qty;
+        }
+      } else {
+        sum.specials.push(text);
+      }
+    });
+  }
+}
+
+function formatFloorSummaryText() {
+  const sum = ensureFloorSummary();
+  if (!sum) return '';
+  const gemPart = sum.gem > 0 ? ` / +${sum.gem} GEM` : '';
+  const itemParts = Object.keys(sum.items).map(name => `${name}×${sum.items[name]}`);
+  const allLoot = [...itemParts, ...sum.specials];
+  const lootPart = allLoot.length > 0 ? ` ｜ ${allLoot.join('・')}` : '';
+  return `合計: +${sum.gold}G / EXP +${sum.exp}${gemPart}${lootPart}`;
+}
+
 function calcBattleDamage(rawAtk, defVal, elemMult = 1.0, skillMult = 1.0) {
   const atk = Math.max(1, Number(rawAtk) || 1);
   const def = Math.max(0, Number(defVal) || 0);
@@ -804,6 +864,8 @@ function handleWaveCleared() {
     showBattleBanner(`撃破！ +${goldGain}G / EXP +${expGain}${lootSuffix}`);
   }
 
+  addFloorSummary(goldGain, expGain, gemBonus, lootList);
+
   addBattleLog(
     `🏆 ${isBoss ? 'BOSS撃破' : 'WAVEクリア'}！ +${goldGain}G / EXP +${expGain}${gemBonus > 0 ? ` / +${gemBonus} GEM` : ''}${lootSuffix}`,
     'reward'
@@ -872,7 +934,9 @@ function handleWaveCleared() {
     if (state.stage > (Number(state.maxStage) || 1)) state.maxStage = state.stage;
     if (state.floor > (Number(state.maxFloor) || 1)) state.maxFloor = state.floor;
 
-    addBattleLog(`🚩 S${stageNum} ${floorNum}F クリア！`, 'system');
+    const floorSummaryText = formatFloorSummaryText();
+    addBattleLog(`🚩 S${stageNum} ${floorNum}F クリア！ ${floorSummaryText}`, 'reward');
+    resetFloorSummary();
     state.enemies = [];
     if (waveStopMode || !autoActive) {
       state.inBattle = false;
@@ -1006,6 +1070,7 @@ function tickBattleLoop() {
       wipePending = false;
       if (!state || !state.inBattle) return;
       addBattleLog('💀 パーティが全滅してしまった…', 'enemy');
+      resetFloorSummary();
       state.inBattle = false;
       state.wave = 1;
       state.enemies = [];
@@ -1058,6 +1123,7 @@ function startBattle(ev) {
   staminaUpdatedAt = Date.now();
   state.inBattle = true;
   state.wave = Math.min(5, Math.max(1, Math.floor(Number(state.wave) || 1)));
+  if (state.wave === 1) resetFloorSummary();
   state.enemies = [];
   resetBattleActionBar();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
@@ -1072,6 +1138,7 @@ function retreatBattle(ev) {
   if (!state.inBattle) return;
   clearBattlePendingTimers();
   addBattleLog('🏃 バトルから退却しました', 'system');
+  resetFloorSummary();
   state.inBattle = false;
   state.wave = 1;
   state.enemies = [];

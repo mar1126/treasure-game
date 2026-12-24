@@ -117,6 +117,7 @@ function jumpToStageFloor(s, f) {
     state.wave = 1;
     state.enemies = [];
   }
+  if (typeof resetFloorSummary === 'function') resetFloorSummary();
   closeFloorSelectModal();
   renderStageBackground();
   if (typeof resetBattleAllies === 'function') resetBattleAllies();
