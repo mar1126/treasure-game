@@ -247,6 +247,10 @@ const ALL_MONSTER_SPECIES = [];
 const STAGE_MONSTERS = {};
 
 STAGE_DATA.forEach(stObj => {
+  const st = stObj.stage;
+  const hpComp = 1 / (1 + (st - 1) * 0.115);
+  const atkComp = 1 / (1 + (st - 1) * 0.28);
+  const defComp = 1 / (1 + (st - 1) * 0.12);
   const list = stObj.monsters.map((m, idx) => ({
     id: `s${stObj.stage}_${idx}`,
     stage: stObj.stage,
@@ -254,9 +258,9 @@ STAGE_DATA.forEach(stObj => {
     name: m.name,
     elem: m.elem || 'none',
     ct: Number(((Number(m.ct) || 2.0) + 1.0).toFixed(2)),
-    baseHp: m.hp,
-    baseAtk: m.atk,
-    baseDef: m.def,
+    baseHp: Math.max(40, Math.round(m.hp * hpComp)),
+    baseAtk: Math.max(8, Math.round(m.atk * atkComp)),
+    baseDef: Math.max(2, Math.round(m.def * defComp)),
     inheritRate: m.inherit,
     innateTrait: m.trait,
     innateSkill: m.skill,
@@ -287,9 +291,9 @@ function getFixedWaveEnemies(stg, floor, wave) {
   const sameSpeciesWave = ((floor * 3 + wave) % 3 === 0) && count >= 2;
   const mainIdx = (floor + wave * 2) % 10;
 
-  const stageScale = Math.pow(2.4, stg - 1);
-  const floorScale = 1 + (floor - 1) * 0.13;
-  const waveScale = (wave === 5) ? 1.32 : (1 + (wave - 1) * 0.05);
+  const stageScale = Math.pow(1.26, stg - 1);
+  const floorScale = 1 + (floor - 1) * 0.08;
+  const waveScale = (wave === 5) ? 1.35 : (1 + (wave - 1) * 0.04);
   const totalMult = stageScale * floorScale * waveScale;
 
   const enemies = [];
@@ -303,7 +307,7 @@ function getFixedWaveEnemies(stg, floor, wave) {
       sp = curPool[pickIdx];
     }
 
-    const maxHp = Math.floor(sp.baseHp * 1.45 * totalMult);
+    const maxHp = Math.floor(sp.baseHp * 1.30 * totalMult);
     enemies.push({
       slot: i,
       name: (wave === 5 && i === 0) ? `[強敵] ${sp.name}` : sp.name,
@@ -311,8 +315,8 @@ function getFixedWaveEnemies(stg, floor, wave) {
       elem: sp.elem,
       maxHp,
       hp: maxHp,
-      atk: Math.floor(sp.baseAtk * 0.78 * totalMult),
-      def: Math.floor(sp.baseDef * 0.95 * totalMult),
+      atk: Math.floor(sp.baseAtk * 0.95 * totalMult),
+      def: Math.floor(sp.baseDef * 0.65 * totalMult),
       ct: sp.ct,
       curCt: i * 0.35,
       expReward: Math.floor((14 + stg * 16 + floor * 3) * (wave === 5 ? 1.5 : 1.0) / count),

@@ -82,23 +82,22 @@ function getMonsterBattleStats(mon) {
   const lv = Math.max(1, Number(mon.lv) || 1);
   const plus = getMonsterPlus(mon);
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(mon.name) : null;
-  const stageMul = 1 + ((Number(sp?.stage) || 1) - 1) * 0.25;
   const plusMul = 1 + Math.log2(plus + 1) * 0.22;
 
   const tavernBonus = typeof getTavernRecipeBonus === 'function' ? getTavernRecipeBonus() : { atkPct: 0, hpPct: 0 };
   const hpMul = 1 + (tavernBonus.hpPct || 0) / 100;
   const atkMul = 1 + (tavernBonus.atkPct || 0) / 100;
 
-  const baseHp = Number(mon.baseHp) || sp?.baseHp || 65;
-  const baseAtk = Number(mon.baseAtk) || sp?.baseAtk || 14;
-  const baseDef = Number(mon.baseDef) || sp?.baseDef || 4;
+  const baseHp = sp?.baseHp || Number(mon.baseHp) || 65;
+  const baseAtk = sp?.baseAtk || Number(mon.baseAtk) || 14;
+  const baseDef = sp?.baseDef || Number(mon.baseDef) || 4;
   const bonusHp = Number(mon.bonusHp) || 0;
   const bonusAtk = Number(mon.bonusAtk) || 0;
   const bonusDef = Number(mon.bonusDef) || 0;
 
-  const maxHp = Math.floor(((baseHp + (lv - 1) * 18) * stageMul * plusMul + bonusHp) * hpMul);
-  const atk = Math.floor(((baseAtk + (lv - 1) * 4.5) * stageMul * plusMul + bonusAtk) * atkMul);
-  const def = Math.floor((baseDef + (lv - 1) * 3.0) * stageMul * plusMul + bonusDef);
+  const maxHp = Math.floor(((baseHp + (lv - 1) * 18) * plusMul + bonusHp) * hpMul);
+  const atk = Math.floor(((baseAtk + (lv - 1) * 4.5) * plusMul + bonusAtk) * atkMul);
+  const def = Math.floor((baseDef + (lv - 1) * 3.0) * plusMul + bonusDef);
   const baseCt = Number(sp?.ct) || Number(mon.ct) || 2.0;
   const ctMax = Math.max(0.85, baseCt - Math.log2(plus + 1) * 0.1);
   return { maxHp, atk, def, ctMax };
