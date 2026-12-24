@@ -617,6 +617,13 @@ function resetBattleActionBar() {
   updateBattleActionBar('ally', '', false);
 }
 
+function calcBattleDamage(rawAtk, defVal, elemMult = 1.0, skillMult = 1.0) {
+  const atk = Math.max(1, Number(rawAtk) || 1);
+  const def = Math.max(0, Number(defVal) || 0);
+  const base = Math.max(atk * 0.18, atk - def * 0.55);
+  return Math.max(1, Math.floor(base * elemMult * skillMult));
+}
+
 function performAllyTurn(slotIdx) {
   const unit = battleAllies[slotIdx];
   if (!unit || unit.hp <= 0) return;
@@ -686,11 +693,9 @@ function performAllyTurn(slotIdx) {
   let totalDealt = 0;
   const hitDetails = [];
   targets.forEach(({ e, i }) => {
-    let dmg = Math.floor(baseAtk * (0.9 + Math.random() * 0.25));
     const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, e.elem) : 1.0;
-    dmg = Math.floor(dmg * elemMult);
-    if (useSkill && skill) dmg = Math.floor(dmg * (skill.mult || skill.power || 1.45));
-    dmg = Math.max(1, dmg);
+    const skillMult = (useSkill && skill) ? (skill.mult || skill.power || 1.45) : 1.0;
+    const dmg = calcBattleDamage(baseAtk * (0.9 + Math.random() * 0.25), e.def, elemMult, skillMult);
     totalDealt += dmg;
 
     const wasAlive = e.hp > 0;
@@ -731,7 +736,7 @@ function performTankTurn() {
 
   const hitDetails = [];
   livingEnemies.forEach(({ e, i }) => {
-    const dmg = Math.max(1, Math.floor(tankAtk * (0.9 + Math.random() * 0.2)));
+    const dmg = calcBattleDamage(tankAtk * (0.9 + Math.random() * 0.2), e.def, 1.0, 1.0);
     const wasAlive = e.hp > 0;
     e.hp = Math.max(0, e.hp - dmg);
     triggerUnitMotion(`enemy-slot-${i}`, 'hit-motion');
@@ -762,7 +767,7 @@ function performEnemyTurn(enemyIdx) {
   const atkElem = (enemySkill && enemySkill.elem) ? enemySkill.elem : (enemy.elem || 'none');
   const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, target.a.elem) : 1.0;
   const skillMul = enemySkill ? 1.15 : 1.0;
-  const dmg = Math.max(1, Math.floor(enemy.atk * (0.85 + Math.random() * 0.25) * elemMult * skillMul));
+  const dmg = calcBattleDamage(enemy.atk * (0.85 + Math.random() * 0.25), target.a.def, elemMult, skillMul);
 
   target.a.hp = Math.max(0, target.a.hp - dmg);
   triggerUnitMotion(`ally-slot-${target.i}`, 'hit-motion');

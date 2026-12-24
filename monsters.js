@@ -312,7 +312,7 @@ function getFixedWaveEnemies(stg, floor, wave) {
       maxHp,
       hp: maxHp,
       atk: Math.floor(sp.baseAtk * 0.78 * totalMult),
-      def: Math.floor(sp.baseDef * 0.65 * totalMult),
+      def: Math.floor(sp.baseDef * 0.95 * totalMult),
       ct: sp.ct,
       curCt: i * 0.35,
       expReward: Math.floor((14 + stg * 16 + floor * 3) * (wave === 5 ? 1.5 : 1.0) / count),
