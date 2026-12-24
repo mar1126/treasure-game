@@ -145,6 +145,47 @@ const MONSTER_SKILLS = [
   { id: 'shackle_chains',   name: '氷縛の鎖',       elem: 'water', type: 'debuff', mult: 0, rate: 0.20, aoe: true, status: { id: 'freeze', chance: 0.50, duration: 1 }, debuff: { stat: 'ct', val: 0.20, duration: 3 }, desc: '50%の確率で敵全体を凍結させ、CT速度を20%低下させる' }
 ];
 
+// 初期名を保持しない純粋な上書き方式（固定通し番号 no を付与）
+MONSTER_SKILLS.forEach((s, idx) => {
+  if (typeof s.no !== 'number') s.no = idx + 1;
+});
+
+var skillOverrides = {};
+
+function applySkillOverridesFromJson(raw) {
+  if (!raw) return false;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    skillOverrides = parsed;
+    let changed = false;
+    MONSTER_SKILLS.forEach(s => {
+      const nextName = skillOverrides[s.id];
+      if (typeof nextName === 'string' && nextName.trim() && s.name !== nextName.trim()) {
+        s.name = nextName.trim();
+        changed = true;
+      }
+    });
+    return changed;
+  } catch (e) {
+    return false;
+  }
+}
+
+function setSkillNameOverride(skillId, newName) {
+  const sk = MONSTER_SKILLS.find(s => s.id === skillId);
+  const trimmed = String(newName || '').trim();
+  if (!sk || !trimmed) return false;
+  sk.name = trimmed;
+  if (typeof skillOverrides !== 'object' || !skillOverrides) skillOverrides = {};
+  skillOverrides[skillId] = trimmed;
+  return true;
+}
+
+function getSkillOverridesJson() {
+  return JSON.stringify(skillOverrides && typeof skillOverrides === 'object' ? skillOverrides : {});
+}
+
 function getSkillById(skillId) {
   return MONSTER_SKILLS.find(s => s.id === skillId) || MONSTER_SKILLS[0];
 }

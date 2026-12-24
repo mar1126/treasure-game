@@ -93,6 +93,47 @@ const MONSTER_TRAITS = [
   { id: 'beast_charmer',        name: '魔物の友愛',       desc: 'バトル後のモンスター仲間加入率が10%上昇する',           stat: 'catchRate',      val: 0.10, cat: 'utility' }
 ];
 
+// 初期名を保持しない純粋な上書き方式（固定通し番号 no を付与）
+MONSTER_TRAITS.forEach((t, idx) => {
+  if (typeof t.no !== 'number') t.no = idx + 1;
+});
+
+var traitOverrides = {};
+
+function applyTraitOverridesFromJson(raw) {
+  if (!raw) return false;
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    traitOverrides = parsed;
+    let changed = false;
+    MONSTER_TRAITS.forEach(t => {
+      const nextName = traitOverrides[t.id];
+      if (typeof nextName === 'string' && nextName.trim() && t.name !== nextName.trim()) {
+        t.name = nextName.trim();
+        changed = true;
+      }
+    });
+    return changed;
+  } catch (e) {
+    return false;
+  }
+}
+
+function setTraitNameOverride(traitId, newName) {
+  const tr = MONSTER_TRAITS.find(t => t.id === traitId);
+  const trimmed = String(newName || '').trim();
+  if (!tr || !trimmed) return false;
+  tr.name = trimmed;
+  if (typeof traitOverrides !== 'object' || !traitOverrides) traitOverrides = {};
+  traitOverrides[traitId] = trimmed;
+  return true;
+}
+
+function getTraitOverridesJson() {
+  return JSON.stringify(traitOverrides && typeof traitOverrides === 'object' ? traitOverrides : {});
+}
+
 function getMonsterTrait(traitId) {
   return MONSTER_TRAITS.find(t => t.id === traitId) || MONSTER_TRAITS[0];
 }

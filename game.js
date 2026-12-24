@@ -527,6 +527,18 @@ try {
   if (cachedAssets) officialAssets = JSON.parse(cachedAssets);
 } catch (e) {}
 
+function applyMetaOverridesFromAssets(map) {
+  if (!map || typeof map !== 'object') return;
+  if (map['meta:skill_overrides'] && typeof applySkillOverridesFromJson === 'function') {
+    applySkillOverridesFromJson(map['meta:skill_overrides']);
+  }
+  if (map['meta:trait_overrides'] && typeof applyTraitOverridesFromJson === 'function') {
+    applyTraitOverridesFromJson(map['meta:trait_overrides']);
+  }
+}
+
+applyMetaOverridesFromAssets(officialAssets);
+
 function getAssetSignature(str) {
   const s = String(str || '');
   let h = 0;
@@ -609,6 +621,7 @@ async function loadOfficialAssets() {
         const hasLocalCache = officialAssets && Object.keys(officialAssets).length > 0;
         if (hasServerData || !hasLocalCache) {
           officialAssets = map;
+          applyMetaOverridesFromAssets(map);
           try {
             localStorage.setItem('ff_official_assets_cache', JSON.stringify(map));
             localStorage.setItem('ff_official_assets_updated_at', Date.now().toString());

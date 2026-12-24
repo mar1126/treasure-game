@@ -609,11 +609,14 @@
   <div class="modal-overlay" id="monster-book-modal" onclick="closeMonsterBookModal()" style="z-index:1075;padding:0;">
     <div class="modal-card" onclick="event.stopPropagation()" style="width:100%;height:100%;max-width:100%;max-height:100%;border-radius:0;border:none;display:flex;flex-direction:column;padding:12px 14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;flex-shrink:0;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div style="font-size:16px;font-weight:bold;color:#0277bd;">📖 モンスター図鑑</div>
-          <div style="font-size:11px;font-weight:bold;color:#e65100;background:#fff3e0;padding:2px 8px;border-radius:10px;">発見: <span id="book-discovered-ratio">0/100</span></div>
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <div style="font-size:16px;font-weight:bold;color:#0277bd;white-space:nowrap;">📖 モンスター図鑑</div>
+          <div style="font-size:11px;font-weight:bold;color:#e65100;background:#fff3e0;padding:2px 8px;border-radius:10px;white-space:nowrap;">発見: <span id="book-discovered-ratio">0/100</span></div>
         </div>
-        <button class="btn-gray" style="background:#cbd5e1;color:#334155;width:auto;padding:4px 12px;font-size:11px;" onclick="closeMonsterBookModal()">閉じる</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button id="book-open-skill-admin-btn" class="btn-blue" style="display:none;width:auto;padding:4px 10px;font-size:10.5px;white-space:nowrap;" onclick="openSkillAdminModal()">スキル名編集</button>
+          <button class="btn-gray" style="background:#cbd5e1;color:#334155;width:auto;padding:4px 12px;font-size:11px;white-space:nowrap;" onclick="closeMonsterBookModal()">閉じる</button>
+        </div>
       </div>
       <div id="book-grid" style="overflow-y:auto;flex:1;padding:4px 1px;"></div>
     </div>
@@ -664,6 +667,23 @@
       <div style="display:flex;gap:6px;margin-top:10px;">
         <button class="btn-gray" style="background:#cbd5e1;color:#334155;width:100%;" onclick="closeBookDetailModal()">閉じる</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 管理者専用 スキル・パッシブ名称編集モーダル -->
+  <div class="modal-overlay" id="skill-admin-modal" onclick="closeSkillAdminModal()" style="z-index:1170;padding:0;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="width:100%;height:100%;max-width:100%;max-height:100%;border-radius:0;border:none;display:flex;flex-direction:column;padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;flex-shrink:0;">
+        <div style="font-size:15px;font-weight:bold;color:#0277bd;">【管理者】スキル・パッシブ名称編集</div>
+        <button class="btn-gray" style="background:#cbd5e1;color:#334155;width:auto;padding:4px 12px;font-size:11px;" onclick="closeSkillAdminModal()">閉じる</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;flex-shrink:0;">
+        <button id="skill-admin-tab-skill" class="sub-tab-btn active" style="background:#e1f5fe;color:#0277bd;border:1.5px solid #4fc3f7;" onclick="switchSkillAdminTab('skill')">アクティブスキル</button>
+        <button id="skill-admin-tab-trait" class="sub-tab-btn" style="background:#f1f5f9;color:#475569;border:1.5px solid #cbd5e1;" onclick="switchSkillAdminTab('trait')">パッシブスキル</button>
+      </div>
+      <input class="inp" id="skill-admin-search" placeholder="番号・名前・説明で絞り込み..." oninput="renderSkillAdminList()" style="margin-bottom:8px;flex-shrink:0;">
+      <div style="font-size:10.5px;color:#64748b;margin-bottom:6px;flex-shrink:0;">※保存すると全プレイヤーへ即時反映されます（空欄保存不可・常に上書き）</div>
+      <div id="skill-admin-list" style="overflow-y:auto;flex:1;padding-right:2px;"></div>
     </div>
   </div>
 

@@ -678,6 +678,12 @@ function openMonsterBookModal() {
   const ratioEl = document.getElementById('book-discovered-ratio');
   if (ratioEl) ratioEl.textContent = `${discovered.size}/${list.length || 100}`;
 
+  const skillAdminBtn = document.getElementById('book-open-skill-admin-btn');
+  if (skillAdminBtn) {
+    const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
+    skillAdminBtn.style.display = isAdmin ? 'inline-block' : 'none';
+  }
+
   renderMonsterBookGrid();
   modal.style.display = 'flex';
 }
@@ -867,6 +873,188 @@ function saveAdminSpeciesOverride() {
   showToast('種族デフォルトを更新しました');
 }
 window.saveAdminSpeciesOverride = saveAdminSpeciesOverride;
+
+let currentSkillAdminTab = 'skill';
+
+function openSkillAdminModal() {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  const modal = document.getElementById('skill-admin-modal');
+  if (!modal) return;
+  const searchInp = document.getElementById('skill-admin-search');
+  if (searchInp) searchInp.value = '';
+  switchSkillAdminTab(currentSkillAdminTab);
+  modal.style.display = 'flex';
+}
+window.openSkillAdminModal = openSkillAdminModal;
+
+function closeSkillAdminModal() {
+  const modal = document.getElementById('skill-admin-modal');
+  if (modal) modal.style.display = 'none';
+}
+window.closeSkillAdminModal = closeSkillAdminModal;
+
+function switchSkillAdminTab(tab) {
+  currentSkillAdminTab = tab === 'trait' ? 'trait' : 'skill';
+  const skBtn = document.getElementById('skill-admin-tab-skill');
+  const trBtn = document.getElementById('skill-admin-tab-trait');
+  if (skBtn) {
+    const active = currentSkillAdminTab === 'skill';
+    skBtn.classList.toggle('active', active);
+    skBtn.style.background = active ? '#e1f5fe' : '#f1f5f9';
+    skBtn.style.color = active ? '#0277bd' : '#475569';
+    skBtn.style.borderColor = active ? '#4fc3f7' : '#cbd5e1';
+  }
+  if (trBtn) {
+    const active = currentSkillAdminTab === 'trait';
+    trBtn.classList.toggle('active', active);
+    trBtn.style.background = active ? '#e1f5fe' : '#f1f5f9';
+    trBtn.style.color = active ? '#0277bd' : '#475569';
+    trBtn.style.borderColor = active ? '#4fc3f7' : '#cbd5e1';
+  }
+  renderSkillAdminList();
+}
+window.switchSkillAdminTab = switchSkillAdminTab;
+
+function renderSkillAdminList() {
+  const box = document.getElementById('skill-admin-list');
+  if (!box) return;
+  const q = String(document.getElementById('skill-admin-search')?.value || '').trim().toLowerCase();
+  const isSkill = currentSkillAdminTab === 'skill';
+  const rawList = isSkill
+    ? (typeof MONSTER_SKILLS !== 'undefined' && Array.isArray(MONSTER_SKILLS) ? MONSTER_SKILLS : [])
+    : (typeof MONSTER_TRAITS !== 'undefined' && Array.isArray(MONSTER_TRAITS) ? MONSTER_TRAITS : []);
+
+  const filtered = rawList.filter(item => {
+    if (!q) return true;
+    const noStr = `no.${String(item.no || 0).padStart(3, '0')} ${item.no || ''}`;
+    return noStr.includes(q)
+      || String(item.name || '').toLowerCase().includes(q)
+      || String(item.desc || '').toLowerCase().includes(q)
+      || String(item.id || '').toLowerCase().includes(q);
+  });
+
+  if (filtered.length === 0) {
+    box.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:24px;">該当する項目がありません</div>';
+    return;
+  }
+
+  box.innerHTML = filtered.map(item => {
+    const noLabel = `No.${String(item.no || 0).padStart(3, '0')}`;
+    const safeId = escapeHtml(item.id);
+    const argId = String(item.id || '').replace(/'/g, "\\'");
+    const safeName = escapeHtml(item.name || '');
+    const safeDesc = escapeHtml(item.desc || '');
+    const saveFn = isSkill ? 'saveAdminSkillName' : 'saveAdminTraitName';
+    const subTag = isSkill
+      ? `${escapeHtml(item.type || 'attack')} / ${escapeHtml(item.elem || 'none')}`
+      : escapeHtml(item.cat || '');
+
+    return `
+      <div style="border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#f8fafc;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span style="font-size:10.5px;font-weight:bold;color:#0288d1;font-family:monospace;">${noLabel}</span>
+          <span style="font-size:9.5px;color:#64748b;background:#e2e8f0;padding:1px 6px;border-radius:6px;">${subTag}</span>
+        </div>
+        <div style="font-size:10px;color:#475569;margin-bottom:6px;line-height:1.35;">${safeDesc}</div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <input class="inp" id="skill-admin-inp-${safeId}" value="${safeName}" maxlength="24" style="margin-bottom:0;flex:1;padding:6px 8px;font-size:12.5px;">
+          <button class="btn-blue" style="width:auto;padding:6px 12px;font-size:11.5px;flex-shrink:0;" onclick="${saveFn}('${argId}', this)">保存</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+window.renderSkillAdminList = renderSkillAdminList;
+
+async function persistAdminMetaOverride(assetKey, nextJson, btnEl) {
+  const prevText = btnEl ? btnEl.textContent : '保存';
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = '保存中...';
+  }
+  try {
+    const res = await fetch('/api/assets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: userId,
+        asset_key: assetKey,
+        image_data: nextJson
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'save_failed');
+    }
+    if (typeof officialAssets !== 'object' || !officialAssets) officialAssets = {};
+    officialAssets[assetKey] = nextJson;
+    try {
+      localStorage.setItem('ff_official_assets_cache', JSON.stringify(officialAssets));
+      localStorage.setItem('ff_official_assets_updated_at', Date.now().toString());
+    } catch (e) {}
+    return true;
+  } catch (e) {
+    showToast('サーバー保存に失敗しました');
+    return false;
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = prevText;
+    }
+  }
+}
+
+async function saveAdminSkillName(skillId, btnEl) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  const inp = document.getElementById(`skill-admin-inp-${skillId}`);
+  const trimmed = String(inp ? inp.value : '').trim();
+  if (!trimmed) {
+    showToast('空欄では保存できません');
+    if (inp) inp.focus();
+    return;
+  }
+  const baseMap = (typeof skillOverrides === 'object' && skillOverrides && !Array.isArray(skillOverrides)) ? { ...skillOverrides } : {};
+  baseMap[skillId] = trimmed;
+  const ok = await persistAdminMetaOverride('meta:skill_overrides', JSON.stringify(baseMap), btnEl);
+  if (!ok) return;
+  if (typeof setSkillNameOverride === 'function') setSkillNameOverride(skillId, trimmed);
+  if (typeof renderParty === 'function') renderParty();
+  if (typeof renderCaptured === 'function') renderCaptured();
+  if (typeof renderTraining === 'function') renderTraining();
+  if (typeof updateUI === 'function') updateUI();
+  renderMonsterBookGrid();
+  if (currentBookDetailSpeciesName && document.getElementById('book-detail-modal')?.style.display === 'flex') {
+    openBookDetailModal(currentBookDetailSpeciesName);
+  }
+  showToast(`「${trimmed}」に更新しました（全プレイヤー共通）`);
+}
+window.saveAdminSkillName = saveAdminSkillName;
+
+async function saveAdminTraitName(traitId, btnEl) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  const inp = document.getElementById(`skill-admin-inp-${traitId}`);
+  const trimmed = String(inp ? inp.value : '').trim();
+  if (!trimmed) {
+    showToast('空欄では保存できません');
+    if (inp) inp.focus();
+    return;
+  }
+  const baseMap = (typeof traitOverrides === 'object' && traitOverrides && !Array.isArray(traitOverrides)) ? { ...traitOverrides } : {};
+  baseMap[traitId] = trimmed;
+  const ok = await persistAdminMetaOverride('meta:trait_overrides', JSON.stringify(baseMap), btnEl);
+  if (!ok) return;
+  if (typeof setTraitNameOverride === 'function') setTraitNameOverride(traitId, trimmed);
+  if (typeof renderParty === 'function') renderParty();
+  if (typeof renderCaptured === 'function') renderCaptured();
+  if (typeof renderTraining === 'function') renderTraining();
+  if (typeof updateUI === 'function') updateUI();
+  renderMonsterBookGrid();
+  if (currentBookDetailSpeciesName && document.getElementById('book-detail-modal')?.style.display === 'flex') {
+    openBookDetailModal(currentBookDetailSpeciesName);
+  }
+  showToast(`「${trimmed}」に更新しました（全プレイヤー共通）`);
+}
+window.saveAdminTraitName = saveAdminTraitName;
 
 function initShipChatBar() {
   loadChat(false);

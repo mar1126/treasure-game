@@ -59,8 +59,9 @@ export async function onRequestPost({ request, env }) {
 
     const key = String(body.asset_key || "").slice(0, 60);
     const imageData = String(body.image_data || "");
+    const isMeta = key.startsWith("meta:");
 
-    if (!key || !imageData || !imageData.startsWith("data:image/")) {
+    if (!key || !imageData || (!isMeta && !imageData.startsWith("data:image/"))) {
       return new Response(JSON.stringify({ ok: false, error: "Invalid payload" }), {
         status: 400,
         headers: { "Content-Type": "application/json" }
