@@ -776,6 +776,7 @@ async function runDevResume() {
   const resumeBtn = document.getElementById('dev-resume-btn');
   if (resumeBtn) resumeBtn.style.display = 'none';
   const state = { ...devLastRunState };
+  setDevStatus('🔄 直前の状態を引き継ぎ、続きから生成・処理を再開中...');
   await runDevChatSubmit(state.actionType, true, state);
 }
 

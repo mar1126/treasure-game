@@ -348,7 +348,7 @@ export async function onRequestPost(context) {
             let geminiRes;
             try {
               const controller = new AbortController();
-              const timer = setTimeout(() => controller.abort(), 110000);
+              const timer = setTimeout(() => controller.abort(), 95000);
               geminiRes = await fetch(geminiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
