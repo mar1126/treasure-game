@@ -347,9 +347,12 @@ export async function onRequestPost(context) {
             const geminiUrl = `${geminiOrigin}/v1beta/models/${targetModel}:generateContent?key=${encodeURIComponent(apiKey)}`;
             let geminiRes;
             try {
+              const controller = new AbortController();
+              const timer = setTimeout(() => controller.abort(), 110000);
               geminiRes = await fetch(geminiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
                 body: JSON.stringify({
                   contents: [{ parts }],
                   ...(useSearch === true ? { tools: [{ googleSearch: {} }] } : {}),
@@ -360,8 +363,10 @@ export async function onRequestPost(context) {
                   }
                 })
               });
+              clearTimeout(timer);
             } catch (err) {
-              attemptErrors.push(`${targetModel}:通信エラー`);
+              const isAbort = err && (err.name === 'AbortError' || String(err).includes('abort'));
+              attemptErrors.push(`${targetModel}:${isAbort ? 'タイムアウト' : '通信エラー'}`);
               break;
             }
 
@@ -697,7 +702,7 @@ async function fetchWithRetry(url, options, maxRetries = 2) {
 }
 function parsePatchResponse(text, defaultRepo) {
   let cleanText = String(text || '').trim();
-  cleanText = cleanText.replace(/^```[a-zA-Z]*\(\r?\n/, '').replace(/\r\)?\n```$/, '').trim();
+  cleanText = cleanText.replace(/^```[a-zA-Z]*\r?\n/, '').replace(/\r?\n```$/, '').trim();
 
   let summary = '一括差分パッチを作成しました';
   const sumMatch = cleanText.match(/<<<SUMMARY>>>([\s\S]*?)(?=<<<FILE>>>|$)/);
