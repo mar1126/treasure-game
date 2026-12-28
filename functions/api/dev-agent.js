@@ -503,20 +503,23 @@ export async function onRequestPost(context) {
               await env.USER_DATA.put(kvKey, JSON.stringify({
                 ok: true,
                 status: 'running',
-                progress: msg
+                progress: msg,
+                jobId: newJobId
               }), { expirationTtl: 3600 });
             });
             if (res.status === 200 && res.data && res.data.ok) {
               await env.USER_DATA.put(kvKey, JSON.stringify({
                 ...res.data,
-                status: 'done'
+                status: 'done',
+                jobId: newJobId
               }), { expirationTtl: 3600 });
             } else {
               await env.USER_DATA.put(kvKey, JSON.stringify({
                 ok: false,
                 status: 'error',
                 httpStatus: res.status || 500,
-                error: (res.data && res.data.error) || '生成に失敗しました'
+                error: (res.data && res.data.error) || '生成に失敗しました',
+                jobId: newJobId
               }), { expirationTtl: 3600 });
             }
           } catch (bgErr) {
@@ -524,7 +527,8 @@ export async function onRequestPost(context) {
               ok: false,
               status: 'error',
               httpStatus: 500,
-              error: 'バックグラウンド処理エラー: ' + (bgErr && bgErr.message ? bgErr.message : String(bgErr))
+              error: 'バックグラウンド処理エラー: ' + (bgErr && bgErr.message ? bgErr.message : String(bgErr)),
+              jobId: newJobId
             }), { expirationTtl: 3600 });
           }
         })());
