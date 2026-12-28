@@ -733,9 +733,14 @@ function parsePatchResponse(text, defaultRepo) {
     for (const pb of patchBlocks) {
       const sIdx = pb.indexOf('<<<SEARCH>>>');
       const rIdx = pb.indexOf('<<<REPLACE>>>');
+'.length);
+      const reasonIdx = afterReplace.indexOf('
+    }
+<<<REPLACE>>>
       if (sIdx < 0 || rIdx < 0 || rIdx < sIdx) continue;
 
-'.length);
+      const searchContent = pb.slice(sIdx + '<<<SEARCH>>>'.length, rIdx).trim();
+      const afterReplace = pb.slice(rIdx + '<<<REPLACE>>>'.length);
       const reasonIdx = afterReplace.indexOf('<<<REPLACE>>>'.length);
       const reasonIdx = afterReplace.indexOf('
     }
