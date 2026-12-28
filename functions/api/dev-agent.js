@@ -735,8 +735,8 @@ function parsePatchResponse(text, defaultRepo) {
       const rIdx = pb.indexOf('<<<REPLACE>>>');
       if (sIdx < 0 || rIdx < 0 || rIdx < sIdx) continue;
 
-      const searchCode = pb.slice(sIdx + '<<<SEARCH>>>'.length, rIdx).replace(/^\r?\n|\r?\n$/g, '');
-      const afterReplace = pb.slice(rIdx + '<<<REPLACE>>>'.length);
+'.length);
+      const reasonIdx = afterReplace.indexOf('<<<REPLACE>>>'.length);
       const reasonIdx = afterReplace.indexOf('<<<REASON>>>');
 
       let replaceCode = '';
