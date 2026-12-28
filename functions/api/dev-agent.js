@@ -737,21 +737,7 @@ function parsePatchResponse(text, defaultRepo) {
 
 '.length);
       const reasonIdx = afterReplace.indexOf('<<<REPLACE>>>'.length);
-      const reasonIdx = afterReplace.indexOf('<<<REASON>>>');
-
-      let replaceCode = '';
-      if (reasonIdx >= 0) {
-        replaceCode = afterReplace.slice(0, reasonIdx).replace(/^\r?\n|\r?\n$/g, '');
-        let reasonText = afterReplace.slice(reasonIdx + '<<<REASON>>>'.length).trim();
-        reasonText = reasonText.replace(/<<<\/REASON>>>/g, '').trim();
-        if (reasonText) reasons.push(reasonText);
-      } else {
-        replaceCode = afterReplace.replace(/^\r?\n|\r?\n$/g, '');
-      }
-
-      if (searchCode) {
-        patches.push({ search: searchCode, replace: replaceCode });
-      }
+      const reasonIdx = afterReplace.indexOf('
     }
 
     if (patches.length > 0) {
