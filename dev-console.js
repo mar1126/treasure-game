@@ -92,117 +92,73 @@ async function fetchDevAgentStream(payload, statusEl) {
     body: JSON.stringify(payload)
   });
 
-  const contentType = res.headers.get('content-type') || '';
-  if (!contentType.includes('text/event-stream')) {
-    const rawResp = await res.text();
-    let data = {};
-    let isJson = false;
-    try {
-      data = JSON.parse(rawResp);
-      isJson = true;
-    } catch (_) {}
-    if (!res.ok || !isJson || !data.ok) {
-      const errDetail = (isJson && data.error) ? data.error : rawResp;
-      throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
-    }
+  const rawResp = await res.text();
+  let data = {};
+  let isJson = false;
+  try {
+    data = JSON.parse(rawResp);
+    isJson = true;
+  } catch (_) {}
 
-    // 非同期KVジョブが開始された場合は3秒ごとに結果を確認（100秒タイムアウト完全回避＋ネットワーク一時不配に耐えるリトライ機能）
-    if (data.asyncStarted && data.jobId) {
-      const startTime = Date.now();
-      const maxWaitMs = 300000;
-      let consecutiveErrors = 0;
-      while (Date.now() - startTime < maxWaitMs) {
-        await new Promise(r => setTimeout(r, 3000));
-        const sec = Math.floor((Date.now() - startTime) / 1000);
-        let pollRes, pollData = {};
-        try {
-          pollRes = await fetch('/api/dev-agent', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'check_job',
-              jobId: data.jobId,
-              userId: payload.userId
-            })
-          });
-          pollData = await pollRes.json().catch(() => ({}));
-        } catch (e) {
-          consecutiveErrors++;
-          if (consecutiveErrors <= 5) {
-            setDevStatus(`通信一時不配のため再確認中...（${consecutiveErrors}/5回失敗・経過 ${sec}秒）`);
-            continue;
-          }
-          throw e;
-        }
+  if (!res.ok || !isJson || !data.ok) {
+    const errDetail = (isJson && data.error) ? data.error : rawResp;
+    throw new Error(formatDevErrorWithJapaneseHelp(res.status, errDetail));
+  }
 
-        if (!pollRes.ok) {
-          if ((pollRes.status === 502 || pollRes.status === 503 || pollRes.status === 504) && consecutiveErrors <= 5) {
-            consecutiveErrors++;
-            setDevStatus(`サーバー一時混雑中（HTTP ${pollRes.status}）。ジョブ状態を再確認中...（経過 ${sec}秒）`);
-            continue;
-          }
-          throw new Error(formatDevErrorWithJapaneseHelp(pollRes.status, pollData.error || 'ジョブ確認失敗'));
-        }
-
-        consecutiveErrors = 0;
-        if (pollData.status === 'running') {
-          setDevStatus(`${pollData.progress || 'バックグラウンド生成中...'}（経過 ${sec}秒）`);
+  // 非同期KVジョブが開始された場合は3秒ごとに結果を確認（100秒タイムアウト完全回避＋ネットワーク一時不配に耐えるリトライ機能）
+  if (data.asyncStarted && data.jobId) {
+    const startTime = Date.now();
+    const maxWaitMs = 300000;
+    let consecutiveErrors = 0;
+    while (Date.now() - startTime < maxWaitMs) {
+      await new Promise(r => setTimeout(r, 3000));
+      const sec = Math.floor((Date.now() - startTime) / 1000);
+      let pollRes, pollData = {};
+      try {
+        pollRes = await fetch('/api/dev-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'check_job',
+            jobId: data.jobId,
+            userId: payload.userId
+          })
+        });
+        pollData = await pollRes.json().catch(() => ({}));
+      } catch (e) {
+        consecutiveErrors++;
+        if (consecutiveErrors <= 5) {
+          setDevStatus(`通信一時不配のため再確認中...（${consecutiveErrors}/5回失敗・経過 ${sec}秒）`);
           continue;
         }
-        if (pollData.status === 'done') {
-          return pollData;
-        }
-        if (pollData.status === 'error') {
-          throw new Error(formatDevErrorWithJapaneseHelp(pollData.httpStatus || 500, pollData.error));
-        }
+        throw e;
       }
-      throw new Error(formatDevErrorWithJapaneseHelp(504, 'バックグラウンド生成が5分を超えたためタイムアウトしました。'));
-    }
 
-    return data;
-  }
+      if (!pollRes.ok) {
+        if ((pollRes.status === 502 || pollRes.status === 503 || pollRes.status === 504) && consecutiveErrors <= 5) {
+          consecutiveErrors++;
+          setDevStatus(`サーバー一時混雑中（HTTP ${pollRes.status}）。ジョブ状態を再確認中...（経過 ${sec}秒）`);
+          continue;
+        }
+        throw new Error(formatDevErrorWithJapaneseHelp(pollRes.status, pollData.error || 'ジョブ確認失敗'));
+      }
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  let finalData = null;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith(':') || !trimmed.startsWith('data:')) continue;
-      const jsonStr = trimmed.slice(5).trim();
-      if (!jsonStr) continue;
-
-      let evt;
-      try {
-        evt = JSON.parse(jsonStr);
-      } catch (_) {
+      consecutiveErrors = 0;
+      if (pollData.status === 'running') {
+        setDevStatus(`${pollData.progress || 'バックグラウンド生成中...'}（経過 ${sec}秒）`);
         continue;
       }
-
-      if (evt.type === 'status' && evt.text) {
-        setDevStatus(evt.text);
-      } else if (evt.type === 'result' && evt.data) {
-        finalData = evt.data;
-      } else if (evt.type === 'error') {
-        throw new Error(formatDevErrorWithJapaneseHelp(evt.status || 500, evt.error));
+      if (pollData.status === 'done') {
+        return pollData;
+      }
+      if (pollData.status === 'error') {
+        throw new Error(formatDevErrorWithJapaneseHelp(pollData.httpStatus || 500, pollData.error));
       }
     }
+    throw new Error(formatDevErrorWithJapaneseHelp(504, 'バックグラウンド生成が5分を超えたためタイムアウトしました。'));
   }
 
-  if (!finalData) {
-    throw new Error(formatDevErrorWithJapaneseHelp(500, 'サーバーからの完了応答を受信する前に接続が終了しました。'));
-  }
-
-  return finalData;
+  return data;
 }
 function copyDevText(text, btn) {
   if (!text) return;
@@ -1132,7 +1088,11 @@ async function runDevBatchCommit() {
 
     if (devCachedFiles.length > 0) {
       changes.forEach(c => {
-        const hit = devCachedFiles.find(cf => (cf.repo === c.repo || !c.repo) && cf.path === c.path);
+        const cRepo = String(c.repo || '').trim();
+        const hit = devCachedFiles.find(cf => {
+          const cfRepo = String(cf.repo || '').trim();
+          return cf.path === c.path && (cfRepo === cRepo || !cfRepo || !cRepo);
+        });
         if (hit) hit.content = c.code;
       });
       devCacheLoadedAt = Date.now();
