@@ -1041,13 +1041,7 @@ function runDevUiPreview() {
       window.addEventListener('error', function(e) {
         const div = document.createElement('div');
         div.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:rgba(220,38,38,0.95);color:#fff;font-size:11px;padding:6px;z-index:99999;font-family:monospace;word-break:break-all;';
-        div.textContent = '⚠️ プレビュー内エラー: ' + (e.message || e.reason || '実行エラーが発生しました');
-        document.body && document.body.appendChild(div);
-      });
-      window.addEventListener('unhandledrejection', function(e) {
-        const div = document.createElement('div');
-        div.style.cssText = 'position:fixed;bottom:0;left:0;right:0;background:rgba(220,38,38,0.95);color:#fff;font-size:11px;padding:6px;z-index:99999;font-family:monospace;word-break:break-all;';
-        div.textContent = '⚠️ プレビュー内非同期エラー: ' + (e.reason && e.reason.message ? e.reason.message : e.reason);
+        div.textContent = '⚠️ プレビュー内エラー: ' + e.message;
         document.body && document.body.appendChild(div);
       });
     `;
