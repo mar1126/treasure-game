@@ -733,16 +733,25 @@ function parsePatchResponse(text, defaultRepo) {
     for (const pb of patchBlocks) {
       const sIdx = pb.indexOf('<<<SEARCH>>>');
       const rIdx = pb.indexOf('<<<REPLACE>>>');
-'.length);
-      const reasonIdx = afterReplace.indexOf('
-    }
-<<<REPLACE>>>
       if (sIdx < 0 || rIdx < 0 || rIdx < sIdx) continue;
 
-      const searchContent = pb.slice(sIdx + '<<<SEARCH>>>'.length, rIdx).trim();
+      const searchCode = pb.slice(sIdx + '<<<SEARCH>>>'.length, rIdx).replace(/^\r?\n|\r?\n$/g, '');
       const afterReplace = pb.slice(rIdx + '<<<REPLACE>>>'.length);
-      const reasonIdx = afterReplace.indexOf('<<<REPLACE>>>'.length);
-      const reasonIdx = afterReplace.indexOf('
+      const reasonIdx = afterReplace.indexOf('<<<REASON>>>');
+
+      let replaceCode = '';
+      if (reasonIdx >= 0) {
+        replaceCode = afterReplace.slice(0, reasonIdx).replace(/^\r?\n|\r?\n$/g, '');
+        let reasonText = afterReplace.slice(reasonIdx + '<<<REASON>>>'.length).trim();
+        reasonText = reasonText.replace(/<<<\/REASON>>>/g, '').trim();
+        if (reasonText) reasons.push(reasonText);
+      } else {
+        replaceCode = afterReplace.replace(/^\r?\n|\r?\n$/g, '');
+      }
+
+      if (searchCode) {
+        patches.push({ search: searchCode, replace: replaceCode });
+      }
     }
 
     if (patches.length > 0) {
