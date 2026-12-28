@@ -919,12 +919,13 @@ async function runDevChatSubmit(actionType, isResume = false, resumeState = null
       } else {
         devBatchFiles = newFiles;
       }
-    devLastRunState = null;
-    if (resumeBtn) resumeBtn.style.display = 'none';
 
-    const summaryText = data.summary || '一括修正案を作成しました';
-    devChatHistory.push({ role: 'ai', text: `【修正案を作成しました】\n${summaryText}\n対象ファイル: ${devBatchFiles.map(f => f.path).join(', ') || 'なし'}` });
-    renderDevChatLog();
+      devLastRunState = null;
+      if (resumeBtn) resumeBtn.style.display = 'none';
+
+      const summaryText = data.summary || '一括修正案を作成しました';
+      devChatHistory.push({ role: 'ai', text: `【修正案を作成しました】\n${summaryText}\n対象ファイル: ${devBatchFiles.map(f => f.path).join(', ') || 'なし'}` });
+      renderDevChatLog();
 
       document.getElementById('dev-summary-text').textContent = summaryText;
       const listEl = document.getElementById('dev-files-list');
