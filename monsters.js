@@ -101,67 +101,67 @@ const STAGE_DATA = [
       { name: 'ウィスプ', elem: 'light', ct: 1.6, hp: 56, atk: 14, def: 3, inherit: 14, trait: 'focus', skill: 'light_ray' },
       { name: 'ケイブラット', elem: 'dark', ct: 1.6, hp: 60, atk: 13, def: 3, inherit: 14, trait: 'drain_soul', skill: 'shadow_bite' },
       { name: 'キラービー', elem: 'sky', ct: 1.7, hp: 62, atk: 15, def: 3, inherit: 16, trait: 'skill_mastery', skill: 'gale_arrow' },
-      { name: 'ホブゴブリン', elem: 'fire', ct: 2.0, hp: 82, atk: 16, def: 6, inherit: 17, trait: 'valor', skill: 'flame_slash' }
+      { name: 'ホブゴブリン', elem: 'fire', ct: 2.0, hp: 82, atk: 16, def: 6, inherit: 17, trait: 'mighty_blow', skill: 'flame_slash' }
     ]
   },
   {
     stage: 2, name: '深緑の森',
     monsters: [
       { name: 'ポイズンマッシュ', elem: 'dark', ct: 2.2, hp: 84, atk: 13, def: 8, inherit: 15, trait: 'iron_guard', skill: 'toxic_cloud' },
-      { name: 'シルフ', elem: 'sky', ct: 1.5, hp: 68, atk: 16, def: 4, inherit: 16, trait: 'agility', skill: 'aero_cutter' },
-      { name: 'リザードマン', elem: 'water', ct: 1.9, hp: 82, atk: 17, def: 6, inherit: 16, trait: 'valor', skill: 'aqua_thrust', img: '/images/mon_lizard.png' },
-      { name: 'ピクシー', elem: 'light', ct: 1.6, hp: 76, atk: 18, def: 5, inherit: 18, trait: 'first_edge', skill: 'light_ray' },
-      { name: 'キラーマンティス', elem: 'sky', ct: 1.6, hp: 80, atk: 20, def: 5, inherit: 18, trait: 'focus', skill: 'aero_cutter' },
-      { name: 'インプ', elem: 'fire', ct: 1.9, hp: 74, atk: 21, def: 4, inherit: 17, trait: 'skill_mastery', skill: 'fire_ball' },
-      { name: 'ブラックパンサー', elem: 'dark', ct: 1.8, hp: 80, atk: 19, def: 6, inherit: 16, trait: 'drain_soul', skill: 'shadow_fang' },
-      { name: 'トレント', elem: 'earth', ct: 2.5, hp: 112, atk: 16, def: 11, inherit: 19, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'ワーウルフ', elem: 'dark', ct: 1.7, hp: 92, atk: 22, def: 6, inherit: 18, trait: 'guts', skill: 'double_strike' },
-      { name: 'グリズリー', elem: 'earth', ct: 2.3, hp: 110, atk: 23, def: 8, inherit: 19, trait: 'vitality', skill: 'earth_quake', img: '/images/mon_grizzly.png' }
+      { name: 'シルフ', elem: 'sky', ct: 1.5, hp: 68, atk: 16, def: 4, inherit: 16, trait: 'evasion_step', skill: 'aero_cutter' },
+      { name: 'リザードマン', elem: 'water', ct: 1.9, hp: 82, atk: 17, def: 6, inherit: 16, trait: 'armor_pierce', skill: 'aqua_thrust', img: '/images/mon_lizard.png' },
+      { name: 'ピクシー', elem: 'light', ct: 1.6, hp: 76, atk: 18, def: 5, inherit: 18, trait: 'heal_boost', skill: 'minor_heal' },
+      { name: 'キラーマンティス', elem: 'sky', ct: 1.6, hp: 80, atk: 20, def: 5, inherit: 18, trait: 'crit_edge', skill: 'bleed_slash' },
+      { name: 'インプ', elem: 'fire', ct: 1.9, hp: 74, atk: 21, def: 4, inherit: 17, trait: 'chain_caster', skill: 'fire_ball' },
+      { name: 'ブラックパンサー', elem: 'dark', ct: 1.8, hp: 80, atk: 19, def: 6, inherit: 16, trait: 'bleed_touch', skill: 'shadow_fang' },
+      { name: 'トレント', elem: 'earth', ct: 2.5, hp: 112, atk: 16, def: 11, inherit: 19, trait: 'regeneration', skill: 'rock_crush' },
+      { name: 'ワーウルフ', elem: 'dark', ct: 1.7, hp: 92, atk: 22, def: 6, inherit: 18, trait: 'guts', skill: 'wild_flurry' },
+      { name: 'グリズリー', elem: 'earth', ct: 2.3, hp: 110, atk: 23, def: 8, inherit: 19, trait: 'fortress', skill: 'earth_quake', img: '/images/mon_grizzly.png' }
     ]
   },
   {
     stage: 3, name: '古代遺跡',
     monsters: [
-      { name: 'スケルトン', elem: 'dark', ct: 1.8, hp: 92, atk: 23, def: 6, inherit: 17, trait: 'first_edge', skill: 'cross_slash' },
-      { name: 'ロックゴーレム', elem: 'earth', ct: 2.5, hp: 128, atk: 20, def: 14, inherit: 18, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'ガーゴイル', elem: 'earth', ct: 2.1, hp: 116, atk: 24, def: 11, inherit: 18, trait: 'iron_guard', skill: 'heavy_blow' },
-      { name: 'ゴースト', elem: 'dark', ct: 1.7, hp: 88, atk: 25, def: 5, inherit: 17, trait: 'agility', skill: 'dark_mist' },
-      { name: 'ミミック', elem: 'dark', ct: 1.9, hp: 102, atk: 26, def: 8, inherit: 18, trait: 'fortune', skill: 'shadow_bite' },
-      { name: 'リビングアーマー', elem: 'earth', ct: 2.3, hp: 130, atk: 24, def: 13, inherit: 19, trait: 'iron_guard', skill: 'shield_bash' },
-      { name: 'ポイズンスコーピオン', elem: 'dark', ct: 1.8, hp: 96, atk: 26, def: 7, inherit: 17, trait: 'focus', skill: 'deadly_venom' },
-      { name: 'グリフォン', elem: 'sky', ct: 1.6, hp: 108, atk: 28, def: 8, inherit: 20, trait: 'first_edge', skill: 'sky_dive' },
-      { name: 'ゲイザー', elem: 'dark', ct: 2.0, hp: 92, atk: 29, def: 6, inherit: 19, trait: 'skill_mastery', skill: 'nightmare_gaze' },
-      { name: '古代の守護巨像', elem: 'light', ct: 2.4, hp: 136, atk: 29, def: 14, inherit: 21, trait: 'vitality', skill: 'holy_beam' }
+      { name: 'スケルトン', elem: 'dark', ct: 1.8, hp: 92, atk: 23, def: 6, inherit: 17, trait: 'executioner', skill: 'cross_slash' },
+      { name: 'ロックゴーレム', elem: 'earth', ct: 2.5, hp: 128, atk: 20, def: 14, inherit: 18, trait: 'damage_cut', skill: 'stone_slam' },
+      { name: 'ガーゴイル', elem: 'earth', ct: 2.1, hp: 116, atk: 24, def: 11, inherit: 18, trait: 'thorns', skill: 'crush_armor' },
+      { name: 'ゴースト', elem: 'dark', ct: 1.7, hp: 88, atk: 25, def: 5, inherit: 17, trait: 'status_resist', skill: 'dark_mist' },
+      { name: 'ミミック', elem: 'dark', ct: 1.9, hp: 102, atk: 26, def: 8, inherit: 18, trait: 'lucky_drop', skill: 'assassinate' },
+      { name: 'リビングアーマー', elem: 'earth', ct: 2.3, hp: 130, atk: 24, def: 13, inherit: 19, trait: 'start_barrier', skill: 'shield_bash' },
+      { name: 'ポイズンスコーピオン', elem: 'dark', ct: 1.8, hp: 96, atk: 26, def: 7, inherit: 17, trait: 'poison_touch', skill: 'deadly_venom' },
+      { name: 'グリフォン', elem: 'sky', ct: 1.6, hp: 108, atk: 28, def: 8, inherit: 20, trait: 'double_chance', skill: 'sky_dive' },
+      { name: 'ゲイザー', elem: 'dark', ct: 2.0, hp: 92, atk: 29, def: 6, inherit: 19, trait: 'status_master', skill: 'nightmare_gaze' },
+      { name: '古代の守護巨像', elem: 'light', ct: 2.4, hp: 136, atk: 29, def: 14, inherit: 21, trait: 'endure', skill: 'holy_beam' }
     ]
   },
   {
     stage: 4, name: '灼熱の火山',
     monsters: [
-      { name: 'マグマスライム', elem: 'fire', ct: 1.8, hp: 108, atk: 24, def: 7, inherit: 17, trait: 'vitality', skill: 'fire_ball' },
-      { name: 'ファイアバット', elem: 'fire', ct: 1.5, hp: 98, atk: 27, def: 6, inherit: 17, trait: 'agility', skill: 'ember_spark' },
+      { name: 'マグマスライム', elem: 'fire', ct: 1.8, hp: 108, atk: 24, def: 7, inherit: 17, trait: 'status_immune_burn', skill: 'magma_crush' },
+      { name: 'ファイアバット', elem: 'fire', ct: 1.5, hp: 98, atk: 27, def: 6, inherit: 17, trait: 'burn_touch', skill: 'ember_spark' },
       { name: 'サラマンダー', elem: 'fire', ct: 1.8, hp: 114, atk: 28, def: 8, inherit: 18, trait: 'fire_soul', skill: 'flame_breath' },
-      { name: 'マグマゴーレム', elem: 'earth', ct: 2.4, hp: 144, atk: 26, def: 15, inherit: 19, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'フレイムハウンド', elem: 'fire', ct: 1.7, hp: 116, atk: 30, def: 8, inherit: 18, trait: 'valor', skill: 'fire_fang' },
-      { name: 'フレイムインプ', elem: 'fire', ct: 1.9, hp: 106, atk: 31, def: 7, inherit: 18, trait: 'skill_mastery', skill: 'fire_ball' },
-      { name: 'フレイムホーク', elem: 'sky', ct: 1.6, hp: 104, atk: 30, def: 7, inherit: 18, trait: 'agility', skill: 'gale_storm' },
-      { name: 'ラヴァワーム', elem: 'earth', ct: 2.2, hp: 138, atk: 29, def: 12, inherit: 19, trait: 'guts', skill: 'earth_quake' },
-      { name: 'マグマビートル', elem: 'fire', ct: 1.8, hp: 118, atk: 31, def: 9, inherit: 19, trait: 'focus', skill: 'burn_claw' },
-      { name: 'イフリート', elem: 'fire', ct: 2.0, hp: 148, atk: 34, def: 10, inherit: 21, trait: 'fire_soul', skill: 'blaze_nova' }
+      { name: 'マグマゴーレム', elem: 'earth', ct: 2.4, hp: 144, atk: 26, def: 15, inherit: 19, trait: 'fire_guard', skill: 'terra_guard_strike' },
+      { name: 'フレイムハウンド', elem: 'fire', ct: 1.7, hp: 116, atk: 30, def: 8, inherit: 18, trait: 'full_hp_power', skill: 'berserk_rage' },
+      { name: 'フレイムインプ', elem: 'fire', ct: 1.9, hp: 106, atk: 31, def: 7, inherit: 18, trait: 'arcane_surge', skill: 'inferno_wave' },
+      { name: 'フレイムホーク', elem: 'sky', ct: 1.6, hp: 104, atk: 30, def: 7, inherit: 18, trait: 'tempo_up', skill: 'gale_storm' },
+      { name: 'ラヴァワーム', elem: 'earth', ct: 2.2, hp: 138, atk: 29, def: 12, inherit: 19, trait: 'last_stand', skill: 'tectonic_rift' },
+      { name: 'マグマビートル', elem: 'fire', ct: 1.8, hp: 118, atk: 31, def: 9, inherit: 19, trait: 'burn_detonate', skill: 'burn_claw' },
+      { name: 'イフリート', elem: 'fire', ct: 2.0, hp: 148, atk: 34, def: 10, inherit: 21, trait: 'opening_atk_buff', skill: 'blaze_nova' }
     ]
   },
   {
     stage: 5, name: '氷結の雪原',
     monsters: [
-      { name: 'フロストスライム', elem: 'water', ct: 1.8, hp: 124, atk: 32, def: 9, inherit: 19, trait: 'vitality', skill: 'water_pulse' },
-      { name: 'アイスウルフ', elem: 'water', ct: 1.6, hp: 126, atk: 35, def: 8, inherit: 20, trait: 'agility', skill: 'frost_bite' },
-      { name: 'スノウファルコン', elem: 'sky', ct: 1.6, hp: 120, atk: 36, def: 8, inherit: 20, trait: 'focus', skill: 'gale_storm' },
-      { name: 'イエティ', elem: 'earth', ct: 2.3, hp: 162, atk: 36, def: 13, inherit: 21, trait: 'guts', skill: 'heavy_blow' },
+      { name: 'フロストスライム', elem: 'water', ct: 1.8, hp: 124, atk: 32, def: 9, inherit: 19, trait: 'status_immune_freeze', skill: 'water_pulse' },
+      { name: 'アイスウルフ', elem: 'water', ct: 1.6, hp: 126, atk: 35, def: 8, inherit: 20, trait: 'crit_master', skill: 'frost_bite' },
+      { name: 'スノウファルコン', elem: 'sky', ct: 1.6, hp: 120, atk: 36, def: 8, inherit: 20, trait: 'lightning_reflex', skill: 'sky_volley' },
+      { name: 'イエティ', elem: 'earth', ct: 2.3, hp: 162, atk: 36, def: 13, inherit: 21, trait: 'berserk_blood', skill: 'power_break' },
       { name: '氷の精霊', elem: 'water', ct: 1.8, hp: 122, atk: 38, def: 8, inherit: 20, trait: 'water_soul', skill: 'blizzard_breath' },
-      { name: 'クリスタルゴーレム', elem: 'earth', ct: 2.5, hp: 168, atk: 34, def: 16, inherit: 21, trait: 'iron_guard', skill: 'earth_quake' },
-      { name: 'オーロラウィスプ', elem: 'light', ct: 1.7, hp: 124, atk: 39, def: 9, inherit: 21, trait: 'light_soul', skill: 'holy_beam' },
-      { name: 'フロストワイバーン', elem: 'sky', ct: 1.9, hp: 146, atk: 40, def: 10, inherit: 22, trait: 'sky_soul', skill: 'gale_storm' },
-      { name: 'フェンリル', elem: 'dark', ct: 1.6, hp: 144, atk: 42, def: 10, inherit: 22, trait: 'first_edge', skill: 'shadow_fang' },
-      { name: 'フロストドラゴン', elem: 'water', ct: 2.2, hp: 185, atk: 43, def: 14, inherit: 23, trait: 'water_soul', skill: 'absolute_zero' }
+      { name: 'クリスタルゴーレム', elem: 'earth', ct: 2.5, hp: 168, atk: 34, def: 16, inherit: 21, trait: 'water_guard', skill: 'gravity_press' },
+      { name: 'オーロラウィスプ', elem: 'light', ct: 1.7, hp: 124, atk: 39, def: 9, inherit: 21, trait: 'light_soul', skill: 'flash_flare' },
+      { name: 'フロストワイバーン', elem: 'sky', ct: 1.9, hp: 146, atk: 40, def: 10, inherit: 22, trait: 'sky_guard', skill: 'icicle_lance' },
+      { name: 'フェンリル', elem: 'dark', ct: 1.6, hp: 144, atk: 42, def: 10, inherit: 22, trait: 'giant_killer', skill: 'execute_strike' },
+      { name: 'フロストドラゴン', elem: 'water', ct: 2.2, hp: 185, atk: 43, def: 14, inherit: 23, trait: 'debuff_aura_spd', skill: 'absolute_zero' }
     ]
   }
 ];
@@ -169,76 +169,76 @@ STAGE_DATA.push(
   {
     stage: 6, name: '天空の浮島',
     monsters: [
-      { name: 'クラウドスライム', elem: 'sky', ct: 1.7, hp: 136, atk: 37, def: 9, inherit: 19, trait: 'vitality', skill: 'wind_slash' },
-      { name: 'ストームイーグル', elem: 'sky', ct: 1.5, hp: 128, atk: 40, def: 8, inherit: 19, trait: 'agility', skill: 'gale_storm' },
-      { name: 'ハーピー', elem: 'sky', ct: 1.6, hp: 132, atk: 41, def: 9, inherit: 20, trait: 'fortune', skill: 'aero_cutter' },
-      { name: 'スカイオウル', elem: 'sky', ct: 1.6, hp: 134, atk: 42, def: 9, inherit: 20, trait: 'focus', skill: 'sky_dive', img: '/images/mon_owl.png' },
-      { name: 'テンペストレイ', elem: 'sky', ct: 1.7, hp: 142, atk: 43, def: 10, inherit: 20, trait: 'sky_soul', skill: 'gale_storm' },
-      { name: 'ペガサス', elem: 'light', ct: 1.6, hp: 150, atk: 43, def: 12, inherit: 21, trait: 'first_edge', skill: 'holy_beam' },
-      { name: 'サンダーバード', elem: 'sky', ct: 1.5, hp: 144, atk: 46, def: 10, inherit: 21, trait: 'agility', skill: 'heaven_thunder' },
-      { name: 'スカイゴーレム', elem: 'earth', ct: 2.4, hp: 192, atk: 40, def: 18, inherit: 21, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'エンジェル', elem: 'light', ct: 1.8, hp: 158, atk: 47, def: 13, inherit: 22, trait: 'light_soul', skill: 'angelic_ray' },
-      { name: 'ストームドラゴン', elem: 'sky', ct: 2.0, hp: 210, atk: 49, def: 16, inherit: 23, trait: 'sky_soul', skill: 'tempest_wing' }
+      { name: 'クラウドスライム', elem: 'sky', ct: 1.7, hp: 136, atk: 37, def: 9, inherit: 19, trait: 'status_immune_para', skill: 'tailwind_strike' },
+      { name: 'ストームイーグル', elem: 'sky', ct: 1.5, hp: 128, atk: 40, def: 8, inherit: 19, trait: 'agility_plus', skill: 'sonic_combo' },
+      { name: 'ハーピー', elem: 'sky', ct: 1.6, hp: 132, atk: 41, def: 9, inherit: 20, trait: 'beast_charmer', skill: 'gale_blind' },
+      { name: 'スカイオウル', elem: 'sky', ct: 1.6, hp: 134, atk: 42, def: 9, inherit: 20, trait: 'para_touch', skill: 'haste_wind', img: '/images/mon_owl.png' },
+      { name: 'テンペストレイ', elem: 'sky', ct: 1.7, hp: 142, atk: 43, def: 10, inherit: 20, trait: 'sky_soul', skill: 'spark_chain' },
+      { name: 'ペガサス', elem: 'light', ct: 1.6, hp: 150, atk: 43, def: 12, inherit: 21, trait: 'buff_extend', skill: 'party_heal' },
+      { name: 'サンダーバード', elem: 'sky', ct: 1.5, hp: 144, atk: 46, def: 10, inherit: 21, trait: 'focus_plus', skill: 'heaven_thunder' },
+      { name: 'スカイゴーレム', elem: 'earth', ct: 2.4, hp: 192, atk: 40, def: 18, inherit: 21, trait: 'opening_def_buff', skill: 'iron_formation' },
+      { name: 'エンジェル', elem: 'light', ct: 1.8, hp: 158, atk: 47, def: 13, inherit: 22, trait: 'aura_heal', skill: 'angelic_ray' },
+      { name: 'ストームドラゴン', elem: 'sky', ct: 2.0, hp: 210, atk: 49, def: 16, inherit: 23, trait: 'aura_spd', skill: 'tempest_wing' }
     ]
   },
   {
     stage: 7, name: '幽玄の沼地',
     monsters: [
-      { name: 'アクアスライム', elem: 'water', ct: 1.8, hp: 155, atk: 43, def: 12, inherit: 19, trait: 'vitality', skill: 'water_pulse' },
-      { name: 'ポイズントード', elem: 'dark', ct: 2.0, hp: 168, atk: 45, def: 13, inherit: 20, trait: 'iron_guard', skill: 'toxic_cloud' },
-      { name: 'マッドクラブ', elem: 'earth', ct: 2.3, hp: 194, atk: 44, def: 17, inherit: 20, trait: 'iron_guard', skill: 'rock_crush', img: '/images/mon_crab.png' },
-      { name: 'スワンプサーペント', elem: 'water', ct: 1.8, hp: 162, atk: 49, def: 12, inherit: 21, trait: 'water_soul', skill: 'aqua_thrust' },
-      { name: 'ミストジェリー', elem: 'dark', ct: 1.9, hp: 156, atk: 51, def: 11, inherit: 21, trait: 'skill_mastery', skill: 'dark_mist' },
-      { name: 'ボッグウィスプ', elem: 'dark', ct: 1.7, hp: 152, atk: 53, def: 10, inherit: 21, trait: 'drain_soul', skill: 'shadow_wave' },
-      { name: 'ボッグトレント', elem: 'earth', ct: 2.4, hp: 206, atk: 48, def: 18, inherit: 22, trait: 'vitality', skill: 'earth_quake' },
-      { name: 'ボッグリーチ', elem: 'dark', ct: 1.9, hp: 174, atk: 55, def: 12, inherit: 22, trait: 'dark_soul', skill: 'shadow_wave' },
-      { name: 'スワンプトータス', elem: 'water', ct: 2.1, hp: 198, atk: 56, def: 14, inherit: 23, trait: 'water_soul', skill: 'tidal_wave' },
-      { name: 'ヒュドラ', elem: 'water', ct: 2.1, hp: 226, atk: 59, def: 16, inherit: 24, trait: 'drain_soul', skill: 'grand_deluge' }
+      { name: 'アクアスライム', elem: 'water', ct: 1.8, hp: 155, atk: 43, def: 12, inherit: 19, trait: 'elem_harmony', skill: 'healing_rain_atk' },
+      { name: 'ポイズントード', elem: 'dark', ct: 2.0, hp: 168, atk: 45, def: 13, inherit: 20, trait: 'status_immune_poison', skill: 'venom_fang' },
+      { name: 'マッドクラブ', elem: 'earth', ct: 2.3, hp: 194, atk: 44, def: 17, inherit: 20, trait: 'earth_guard', skill: 'mire_trap', img: '/images/mon_crab.png' },
+      { name: 'スワンプサーペント', elem: 'water', ct: 1.8, hp: 162, atk: 49, def: 12, inherit: 21, trait: 'poison_detonate', skill: 'hydro_break' },
+      { name: 'ミストジェリー', elem: 'dark', ct: 1.9, hp: 156, atk: 51, def: 11, inherit: 21, trait: 'status_hunter', skill: 'venom_miasma' },
+      { name: 'ボッグウィスプ', elem: 'dark', ct: 1.7, hp: 152, atk: 53, def: 10, inherit: 21, trait: 'debuff_extend', skill: 'curse_bolt' },
+      { name: 'ボッグトレント', elem: 'earth', ct: 2.4, hp: 206, atk: 48, def: 18, inherit: 22, trait: 'vitality_plus', skill: 'earth_aegis' },
+      { name: 'ボッグリーチ', elem: 'dark', ct: 1.9, hp: 174, atk: 55, def: 12, inherit: 22, trait: 'drain_soul_plus', skill: 'blood_drain' },
+      { name: 'スワンプトータス', elem: 'water', ct: 2.1, hp: 198, atk: 56, def: 14, inherit: 23, trait: 'aura_hp', skill: 'tidal_wave' },
+      { name: 'ヒュドラ', elem: 'water', ct: 2.1, hp: 226, atk: 59, def: 16, inherit: 24, trait: 'regeneration_plus', skill: 'grand_deluge' }
     ]
   },
   {
     stage: 8, name: '竜の渓谷',
     monsters: [
-      { name: 'プチドラゴン', elem: 'fire', ct: 1.7, hp: 174, atk: 58, def: 13, inherit: 21, trait: 'valor', skill: 'fire_fang' },
-      { name: 'ロックドレイク', elem: 'earth', ct: 2.1, hp: 204, atk: 56, def: 17, inherit: 21, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'ワイバーン', elem: 'sky', ct: 1.7, hp: 186, atk: 62, def: 14, inherit: 22, trait: 'sky_soul', skill: 'sky_dive', img: '/images/mon_wyvern.png' },
-      { name: 'サンドワーム', elem: 'earth', ct: 2.2, hp: 210, atk: 60, def: 16, inherit: 21, trait: 'earth_soul', skill: 'earth_quake' },
-      { name: 'シードラゴン', elem: 'water', ct: 1.9, hp: 196, atk: 64, def: 14, inherit: 22, trait: 'water_soul', skill: 'tidal_wave' },
-      { name: 'バジリスク', elem: 'dark', ct: 1.8, hp: 192, atk: 66, def: 14, inherit: 23, trait: 'dark_soul', skill: 'shadow_fang' },
-      { name: 'キマイラ', elem: 'fire', ct: 1.9, hp: 205, atk: 68, def: 15, inherit: 23, trait: 'guts', skill: 'blaze_nova' },
-      { name: 'ベヒーモス', elem: 'earth', ct: 2.4, hp: 238, atk: 66, def: 19, inherit: 24, trait: 'vitality', skill: 'earth_quake' },
-      { name: 'アースドラゴン', elem: 'earth', ct: 2.2, hp: 234, atk: 70, def: 18, inherit: 24, trait: 'earth_soul', skill: 'earth_quake' },
-      { name: 'フレイムドラゴン', elem: 'fire', ct: 2.0, hp: 248, atk: 74, def: 18, inherit: 25, trait: 'fire_soul', skill: 'meteor_flame' }
+      { name: 'プチドラゴン', elem: 'fire', ct: 1.7, hp: 174, atk: 58, def: 13, inherit: 21, trait: 'valor_plus', skill: 'pierce_thrust' },
+      { name: 'ロックドレイク', elem: 'earth', ct: 2.1, hp: 204, atk: 56, def: 17, inherit: 21, trait: 'iron_guard_plus', skill: 'reckless_charge' },
+      { name: 'ワイバーン', elem: 'sky', ct: 1.7, hp: 186, atk: 62, def: 14, inherit: 22, trait: 'first_edge_plus', skill: 'lightning_spear', img: '/images/mon_wyvern.png' },
+      { name: 'サンドワーム', elem: 'earth', ct: 2.2, hp: 210, atk: 60, def: 16, inherit: 21, trait: 'earth_soul', skill: 'sand_blast' },
+      { name: 'シードラゴン', elem: 'water', ct: 1.9, hp: 196, atk: 64, def: 14, inherit: 22, trait: 'elem_ward', skill: 'trident_wave' },
+      { name: 'バジリスク', elem: 'dark', ct: 1.8, hp: 192, atk: 66, def: 14, inherit: 23, trait: 'dark_soul', skill: 'shadow_wave' },
+      { name: 'キマイラ', elem: 'fire', ct: 1.9, hp: 205, atk: 68, def: 15, inherit: 23, trait: 'guts_plus', skill: 'war_cry' },
+      { name: 'ベヒーモス', elem: 'earth', ct: 2.4, hp: 238, atk: 66, def: 19, inherit: 24, trait: 'aura_def', skill: 'howl_slash' },
+      { name: 'アースドラゴン', elem: 'earth', ct: 2.2, hp: 234, atk: 70, def: 18, inherit: 24, trait: 'def_break_touch', skill: 'whirlwind_slash' },
+      { name: 'フレイムドラゴン', elem: 'fire', ct: 2.0, hp: 248, atk: 74, def: 18, inherit: 25, trait: 'giant_killer_plus', skill: 'meteor_flame' }
     ]
   },
   {
     stage: 9, name: '魔王城前',
     monsters: [
-      { name: 'グレムリン', elem: 'dark', ct: 1.6, hp: 196, atk: 75, def: 15, inherit: 22, trait: 'agility', skill: 'dark_mist' },
-      { name: 'ミノタウロス', elem: 'earth', ct: 2.1, hp: 236, atk: 74, def: 20, inherit: 23, trait: 'iron_guard', skill: 'rock_crush' },
-      { name: 'デュラハン', elem: 'dark', ct: 1.9, hp: 228, atk: 78, def: 19, inherit: 23, trait: 'iron_guard', skill: 'shadow_wave' },
-      { name: 'ファントムホース', elem: 'dark', ct: 1.6, hp: 214, atk: 82, def: 16, inherit: 24, trait: 'first_edge', skill: 'nightmare_gaze' },
-      { name: 'バンシー', elem: 'dark', ct: 1.8, hp: 204, atk: 81, def: 15, inherit: 24, trait: 'drain_soul', skill: 'shadow_wave' },
-      { name: 'ケルベロス', elem: 'fire', ct: 1.6, hp: 226, atk: 86, def: 17, inherit: 24, trait: 'fire_soul', skill: 'blaze_nova' },
-      { name: 'マンティコア', elem: 'fire', ct: 1.8, hp: 232, atk: 85, def: 17, inherit: 24, trait: 'guts', skill: 'crimson_burst' },
-      { name: 'リッチ', elem: 'dark', ct: 1.9, hp: 212, atk: 89, def: 16, inherit: 25, trait: 'skill_mastery', skill: 'abyss_orb' },
-      { name: 'アークデーモン', elem: 'dark', ct: 1.8, hp: 254, atk: 90, def: 19, inherit: 25, trait: 'dark_soul', skill: 'abyss_orb' },
-      { name: 'デーモンロード', elem: 'dark', ct: 1.9, hp: 285, atk: 94, def: 22, inherit: 26, trait: 'dark_soul', skill: 'abyss_orb' }
+      { name: 'グレムリン', elem: 'dark', ct: 1.6, hp: 196, atk: 75, def: 15, inherit: 22, trait: 'atk_break_touch', skill: 'intimidate_roar' },
+      { name: 'ミノタウロス', elem: 'earth', ct: 2.1, hp: 236, atk: 74, def: 20, inherit: 23, trait: 'armor_pierce_plus', skill: 'melt_armor' },
+      { name: 'デュラハン', elem: 'dark', ct: 1.9, hp: 228, atk: 78, def: 19, inherit: 23, trait: 'dark_guard', skill: 'abyssal_doom' },
+      { name: 'ファントムホース', elem: 'dark', ct: 1.6, hp: 214, atk: 82, def: 16, inherit: 24, trait: 'debuff_aura_atk', skill: 'weakening_curse' },
+      { name: 'バンシー', elem: 'dark', ct: 1.8, hp: 204, atk: 81, def: 15, inherit: 24, trait: 'debuff_aura_def', skill: 'soul_harvest' },
+      { name: 'ケルベロス', elem: 'fire', ct: 1.6, hp: 226, atk: 86, def: 17, inherit: 24, trait: 'crit_edge_plus', skill: 'hellfire_rain' },
+      { name: 'マンティコア', elem: 'fire', ct: 1.8, hp: 232, atk: 85, def: 17, inherit: 24, trait: 'executioner_plus', skill: 'crimson_burst' },
+      { name: 'リッチ', elem: 'dark', ct: 1.9, hp: 212, atk: 89, def: 16, inherit: 25, trait: 'skill_mastery_plus', skill: 'abyss_orb' },
+      { name: 'アークデーモン', elem: 'dark', ct: 1.8, hp: 254, atk: 90, def: 19, inherit: 25, trait: 'crit_master_plus', skill: 'dragon_aura' },
+      { name: 'デーモンロード', elem: 'dark', ct: 1.9, hp: 285, atk: 94, def: 22, inherit: 26, trait: 'aura_atk', skill: 'shackle_chains' }
     ]
   },
   {
     stage: 10, name: '創世の神殿',
     monsters: [
-      { name: 'ホーリーウィスプ', elem: 'light', ct: 1.6, hp: 224, atk: 93, def: 18, inherit: 24, trait: 'focus', skill: 'light_ray' },
-      { name: 'セレスティアルバード', elem: 'sky', ct: 1.5, hp: 232, atk: 96, def: 18, inherit: 25, trait: 'agility', skill: 'tempest_wing' },
-      { name: 'スフィンクス', elem: 'light', ct: 2.0, hp: 268, atk: 98, def: 22, inherit: 25, trait: 'wisdom', skill: 'radiant_burst' },
-      { name: 'オリハルコンゴーレム', elem: 'earth', ct: 2.4, hp: 312, atk: 96, def: 27, inherit: 26, trait: 'iron_guard', skill: 'earth_quake' },
-      { name: 'ユニコーン', elem: 'light', ct: 1.6, hp: 248, atk: 101, def: 20, inherit: 26, trait: 'first_edge', skill: 'divine_purge' },
-      { name: 'アークグリフォン', elem: 'sky', ct: 1.6, hp: 256, atk: 104, def: 21, inherit: 26, trait: 'sky_soul', skill: 'tempest_wing' },
-      { name: 'リヴァイアサン', elem: 'water', ct: 2.1, hp: 294, atk: 103, def: 23, inherit: 27, trait: 'water_soul', skill: 'grand_deluge', img: '/images/mon_whale.png' },
-      { name: 'フェニックス', elem: 'fire', ct: 1.6, hp: 258, atk: 109, def: 20, inherit: 27, trait: 'guts', skill: 'phoenix_flare' },
-      { name: 'セラフィム', elem: 'light', ct: 1.7, hp: 276, atk: 112, def: 23, inherit: 28, trait: 'light_soul', skill: 'radiant_burst' },
-      { name: 'エンシェントドラゴン', elem: 'light', ct: 2.0, hp: 340, atk: 118, def: 28, inherit: 30, trait: 'light_soul', skill: 'radiant_burst' }
+      { name: 'ホーリーウィスプ', elem: 'light', ct: 1.6, hp: 224, atk: 93, def: 18, inherit: 24, trait: 'light_guard', skill: 'regen_breeze' },
+      { name: 'セレスティアルバード', elem: 'sky', ct: 1.5, hp: 232, atk: 96, def: 18, inherit: 25, trait: 'evasion_step_plus', skill: 'thunder_claw' },
+      { name: 'スフィンクス', elem: 'light', ct: 2.0, hp: 268, atk: 98, def: 22, inherit: 25, trait: 'wisdom_plus', skill: 'focus_mind' },
+      { name: 'オリハルコンゴーレム', elem: 'earth', ct: 2.4, hp: 312, atk: 96, def: 27, inherit: 26, trait: 'damage_cut_plus', skill: 'holy_shield_bash' },
+      { name: 'ユニコーン', elem: 'light', ct: 1.6, hp: 248, atk: 101, def: 20, inherit: 26, trait: 'status_resist_plus', skill: 'divine_purge' },
+      { name: 'アークグリフォン', elem: 'sky', ct: 1.6, hp: 256, atk: 104, def: 21, inherit: 26, trait: 'fortune_plus', skill: 'hero_anthem' },
+      { name: 'リヴァイアサン', elem: 'water', ct: 2.1, hp: 294, atk: 103, def: 23, inherit: 27, trait: 'start_barrier_plus', skill: 'aqua_cure', img: '/images/mon_whale.png' },
+      { name: 'フェニックス', elem: 'fire', ct: 1.6, hp: 258, atk: 109, def: 20, inherit: 27, trait: 'thorns_plus', skill: 'phoenix_flare' },
+      { name: 'セラフィム', elem: 'light', ct: 1.7, hp: 276, atk: 112, def: 23, inherit: 28, trait: 'heal_boost_plus', skill: 'grand_heal' },
+      { name: 'エンシェントドラゴン', elem: 'light', ct: 2.0, hp: 340, atk: 118, def: 28, inherit: 30, trait: 'legend_aura', skill: 'radiant_burst' }
     ]
   }
 );
@@ -253,6 +253,7 @@ STAGE_DATA.forEach(stObj => {
   const defComp = 1 / (1 + (st - 1) * 0.12);
   const list = stObj.monsters.map((m, idx) => ({
     id: `s${stObj.stage}_${idx}`,
+    no: (stObj.stage - 1) * 10 + idx + 1,
     stage: stObj.stage,
     idx,
     name: m.name,
@@ -380,46 +381,12 @@ try {
   speciesOverrides = {};
 }
 
-function resetGriffonsToDefault() {
-  try {
-    delete speciesOverrides['グリフォン'];
-    delete speciesOverrides['アークグリフォン'];
-    const raw = localStorage.getItem('ff_species_overrides');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        delete parsed['グリフォン'];
-        delete parsed['アークグリフォン'];
-        localStorage.setItem('ff_species_overrides', JSON.stringify(parsed));
-      }
-    }
-  } catch (e) {}
-
-  const g = ALL_MONSTER_SPECIES.find(x => x.id === 's3_7');
-  if (g) {
-    g.name = 'グリフォン';
-    g.elem = 'sky';
-    g.innateSkill = 'sky_dive';
-    g.innateTrait = 'first_edge';
-  }
-  const ag = ALL_MONSTER_SPECIES.find(x => x.id === 's10_5');
-  if (ag) {
-    ag.name = 'アークグリフォン';
-    ag.elem = 'sky';
-    ag.innateSkill = 'tempest_wing';
-    ag.innateTrait = 'sky_soul';
-  }
-}
-window.resetGriffonsToDefault = resetGriffonsToDefault;
-
 function loadAndApplyOverrides() {
-  resetGriffonsToDefault();
   if (!speciesOverrides || typeof speciesOverrides !== 'object') {
     speciesOverrides = {};
     return;
   }
   Object.keys(speciesOverrides).forEach(origName => {
-    if (origName === 'グリフォン' || origName === 'アークグリフォン') return;
     const override = speciesOverrides[origName];
     if (!override) return;
     const sp = ALL_MONSTER_SPECIES.find(x => x.name === origName);
