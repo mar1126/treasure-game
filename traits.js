@@ -90,7 +90,33 @@ const MONSTER_TRAITS = [
   { id: 'wisdom',               name: '早熟の知恵',       desc: '獲得経験値が18%増加する',                               stat: 'exp',            val: 0.18, cat: 'utility' },
   { id: 'fortune',              name: 'トレジャーハント', desc: '獲得ゴールドが18%増加する',                             stat: 'gold',           val: 0.18, cat: 'utility' },
   { id: 'lucky_drop',           name: '強運の星',         desc: 'バトル時の素材ドロップ率が15%上昇する',                 stat: 'dropRate',       val: 0.15, cat: 'utility' },
-  { id: 'beast_charmer',        name: '魔物の友愛',       desc: 'バトル後のモンスター仲間加入率が10%上昇する',           stat: 'catchRate',      val: 0.10, cat: 'utility' }
+  { id: 'beast_charmer',        name: '魔物の友愛',       desc: 'バトル後のモンスター仲間加入率が10%上昇する',           stat: 'catchRate',      val: 0.10, cat: 'utility' },
+
+  // === 上位・拡張パッシブスキル（No.077〜No.100） ===
+  { id: 'valor_plus',           name: '剛勇の心得',       desc: '攻撃力が20%上昇する',                                   stat: 'atk',            val: 0.20, cat: 'offense' },
+  { id: 'vitality_plus',        name: '大樹の生命',       desc: '最大HPが24%上昇する',                                   stat: 'hp',             val: 0.24, cat: 'defense' },
+  { id: 'iron_guard_plus',      name: '鋼鉄の守り',       desc: '防御力が26%上昇する',                                   stat: 'def',            val: 0.26, cat: 'defense' },
+  { id: 'agility_plus',         name: '神風の身のこなし', desc: '行動間隔（CT）が14%短縮される',                         stat: 'ct',             val: 0.14, cat: 'speed' },
+  { id: 'focus_plus',           name: '鷹の目',           desc: 'スキル発動率が12%上昇する',                             stat: 'rate',           val: 0.12, cat: 'skill' },
+  { id: 'skill_mastery_plus',   name: '奥義の極み',       desc: 'スキル威力が24%上昇する',                               stat: 'skillMult',      val: 0.24, cat: 'skill' },
+  { id: 'first_edge_plus',      name: '電光石火',         desc: '戦闘開始時のCTゲージが55%溜まる',                       stat: 'initCt',         val: 0.55, cat: 'speed' },
+  { id: 'guts_plus',            name: '不屈の逆襲',       desc: 'HP50%以下で攻撃力が35%上昇する',                        stat: 'lowHpAtk',       val: 0.35, cat: 'offense' },
+  { id: 'drain_soul_plus',      name: 'ソウルイーター',   desc: '攻撃時に与ダメージの15%HP回復',                         stat: 'heal',           val: 0.15, cat: 'sustain' },
+  { id: 'crit_edge_plus',       name: '必殺の眼',         desc: 'クリティカル率が20%上昇する',                           stat: 'critRate',       val: 0.20, cat: 'offense' },
+  { id: 'crit_master_plus',     name: '一撃必殺',         desc: 'クリティカルダメージが45%上昇する',                     stat: 'critDmg',        val: 0.45, cat: 'offense' },
+  { id: 'executioner_plus',     name: '死神の刈り',       desc: 'HP40%以下の敵への与ダメージが32%上昇する',              stat: 'execDmg',        val: 0.32, cat: 'offense' },
+  { id: 'giant_killer_plus',    name: '竜殺しの誓い',     desc: 'ボス（強敵）への与ダメージが28%上昇する',              stat: 'bossDmg',        val: 0.28, cat: 'offense' },
+  { id: 'armor_pierce_plus',    name: '破甲の一撃',       desc: '敵の防御力を35%無視してダメージを与える',               stat: 'penetration',    val: 0.35, cat: 'offense' },
+  { id: 'regeneration_plus',    name: '不死鳥の再生',     desc: '自身の行動ごとに最大HPの9%回復する',                    stat: 'regen',          val: 0.09, cat: 'sustain' },
+  { id: 'thorns_plus',          name: '反撃の棘',         desc: '受けたダメージの28%を攻撃者に反射する',                 stat: 'reflect',        val: 0.28, cat: 'defense' },
+  { id: 'evasion_step_plus',    name: '残像の歩法',       desc: '18%の確率で敵の攻撃を回避する',                         stat: 'evasion',        val: 0.18, cat: 'defense' },
+  { id: 'damage_cut_plus',      name: '絶対防御',         desc: '受けるすべてのダメージを15%軽減する',                   stat: 'dmgCut',         val: 0.15, cat: 'defense' },
+  { id: 'start_barrier_plus',   name: '聖光の障壁',       desc: '戦闘開始時に最大HPの25%分のシールドを獲得する',         stat: 'startShield',    val: 0.25, cat: 'defense' },
+  { id: 'heal_boost_plus',      name: '聖女の祈り',       desc: '自身が行う回復スキルの回復量が35%上昇する',             stat: 'healPower',      val: 0.35, cat: 'sustain' },
+  { id: 'status_resist_plus',   name: '明鏡止水',         desc: 'すべての状態異常にかかる確率を70%軽減する',             stat: 'statusResist',   val: 0.70, cat: 'status' },
+  { id: 'wisdom_plus',          name: '賢者の導き',       desc: '獲得経験値が25%増加する',                               stat: 'exp',            val: 0.25, cat: 'utility' },
+  { id: 'fortune_plus',         name: '黄金の祝福',       desc: '獲得ゴールドが25%増加する',                             stat: 'gold',           val: 0.25, cat: 'utility' },
+  { id: 'legend_aura',          name: '創世の覇気',       desc: 'バトル中、味方全体の攻撃力を12%上昇させる',             stat: 'aura_atk',       val: 0.12, cat: 'buff' }
 ];
 
 // 初期名を保持しない純粋な上書き方式（固定通し番号 no を付与）
