@@ -753,7 +753,7 @@ function performAllyTurn(slotIdx) {
   let totalDealt = 0;
   const hitDetails = [];
   targets.forEach(({ e, i }) => {
-    const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, e.elem) : 1.0;
+    const elemMult = typeof getElementMultiplier === 'function' ? getElementMultiplier(atkElem, e.elem) : 1.0;
     const skillMult = (useSkill && skill) ? (skill.mult || skill.power || 1.45) : 1.0;
     const dmg = calcBattleDamage(baseAtk * (0.9 + Math.random() * 0.25), e.def, elemMult, skillMult);
     totalDealt += dmg;
@@ -825,7 +825,7 @@ function performEnemyTurn(enemyIdx) {
     : null;
 
   const atkElem = (enemySkill && enemySkill.elem) ? enemySkill.elem : (enemy.elem || 'none');
-  const elemMult = typeof getElemMultiplier === 'function' ? getElemMultiplier(atkElem, target.a.elem) : 1.0;
+  const elemMult = typeof getElementMultiplier === 'function' ? getElementMultiplier(atkElem, target.a.elem) : 1.0;
   const skillMul = enemySkill ? 1.15 : 1.0;
   const dmg = calcBattleDamage(enemy.atk * (0.85 + Math.random() * 0.25), target.a.def, elemMult, skillMul);
 
