@@ -247,26 +247,31 @@ const ALL_MONSTER_SPECIES = [];
 const STAGE_MONSTERS = {};
 
 STAGE_DATA.forEach(stObj => {
-  const st = stObj.stage;
-  const hpComp = 1 / (1 + (st - 1) * 0.115);
-  const atkComp = 1 / (1 + (st - 1) * 0.28);
-  const defComp = 1 / (1 + (st - 1) * 0.12);
-  const list = stObj.monsters.map((m, idx) => ({
-    id: `s${stObj.stage}_${idx}`,
-    no: (stObj.stage - 1) * 10 + idx + 1,
-    stage: stObj.stage,
-    idx,
-    name: m.name,
-    elem: m.elem || 'none',
-    ct: Number(((Number(m.ct) || 2.0) + 1.0).toFixed(2)),
-    baseHp: Math.max(40, Math.round(m.hp * hpComp)),
-    baseAtk: Math.max(8, Math.round(m.atk * atkComp)),
-    baseDef: Math.max(2, Math.round(m.def * defComp)),
-    inheritRate: m.inherit,
-    innateTrait: m.trait,
-    innateSkill: m.skill,
-    imgFile: m.img || null
-  }));
+  const count = stObj.monsters.length || 1;
+  const avgHp = stObj.monsters.reduce((sum, x) => sum + (Number(x.hp) || 100), 0) / count;
+  const avgAtk = stObj.monsters.reduce((sum, x) => sum + (Number(x.atk) || 18), 0) / count;
+  const avgDef = stObj.monsters.reduce((sum, x) => sum + (Number(x.def) || 8), 0) / count;
+  const list = stObj.monsters.map((m, idx) => {
+    const hpRatio = Math.max(0.84, Math.min(1.22, (Number(m.hp) || avgHp) / avgHp));
+    const atkRatio = Math.max(0.84, Math.min(1.20, (Number(m.atk) || avgAtk) / avgAtk));
+    const defRatio = Math.max(0.75, Math.min(1.35, (Number(m.def) || avgDef) / avgDef));
+    return {
+      id: `s${stObj.stage}_${idx}`,
+      no: (stObj.stage - 1) * 10 + idx + 1,
+      stage: stObj.stage,
+      idx,
+      name: m.name,
+      elem: m.elem || 'none',
+      ct: Number(((Number(m.ct) || 2.0) + 1.0).toFixed(2)),
+      baseHp: Math.round(100 * hpRatio),
+      baseAtk: Math.round(18 * atkRatio),
+      baseDef: Math.round(8 * defRatio),
+      inheritRate: 20,
+      innateTrait: m.trait,
+      innateSkill: m.skill,
+      imgFile: m.img || null
+    };
+  });
   STAGE_MONSTERS[stObj.stage] = list;
   ALL_MONSTER_SPECIES.push(...list);
 });
@@ -292,7 +297,7 @@ function getFixedWaveEnemies(stg, floor, wave) {
   const sameSpeciesWave = ((floor * 3 + wave) % 3 === 0) && count >= 2;
   const mainIdx = (floor + wave * 2) % 10;
 
-  const stageScale = Math.pow(1.26, stg - 1);
+  const stageScale = Math.pow(1.36, stg - 1);
   const floorScale = 1 + (floor - 1) * 0.08;
   const waveScale = (wave === 5) ? 1.35 : (1 + (wave - 1) * 0.04);
   const totalMult = stageScale * floorScale * waveScale;
@@ -308,7 +313,7 @@ function getFixedWaveEnemies(stg, floor, wave) {
       sp = curPool[pickIdx];
     }
 
-    const maxHp = Math.floor(sp.baseHp * 1.30 * totalMult);
+    const maxHp = Math.floor(sp.baseHp * 0.85 * totalMult);
     enemies.push({
       slot: i,
       name: (wave === 5 && i === 0) ? `[強敵] ${sp.name}` : sp.name,
@@ -316,8 +321,8 @@ function getFixedWaveEnemies(stg, floor, wave) {
       elem: sp.elem,
       maxHp,
       hp: maxHp,
-      atk: Math.floor(sp.baseAtk * 0.95 * totalMult),
-      def: Math.floor(sp.baseDef * 0.65 * totalMult),
+      atk: Math.floor(sp.baseAtk * 0.68 * totalMult),
+      def: Math.floor(sp.baseDef * 0.35 * totalMult),
       ct: 0,
       ctMax: Number(sp.ct) || 2.5,
       curCt: 0,
