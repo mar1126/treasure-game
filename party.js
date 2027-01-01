@@ -91,32 +91,33 @@ function getMonsterCtModifiers(mon) {
   let startCtPct = 0;
   let auraSpdBonus = 0;
   let enemySlowBonus = 0;
+  let hasTempoUp = false;
 
   traitIds.forEach(tid => {
     const tr = typeof getMonsterTrait === 'function' ? getMonsterTrait(tid) : null;
-    if (tr && typeof tr.ctMul === 'number' && tr.ctMul > 0) {
+    if (tid === 'tempo_up') {
+      hasTempoUp = true;
+    } else if (tid === 'agility' || tid === 'agility_plus') {
+      ctMul *= 0.90;
+    } else if (tid === 'lightning_reflex') {
+      ctMul *= 0.85;
+      startCtPct = Math.max(startCtPct, 0.15);
+    } else if (tid === 'mighty_blow') {
+      ctMul *= 1.05;
+    } else if (tid === 'arcane_surge') {
+      ctMul *= 1.06;
+    } else if (tr && typeof tr.ctMul === 'number' && tr.ctMul > 0) {
       ctMul *= tr.ctMul;
     } else if (tr && typeof tr.ctCut === 'number' && tr.ctCut > 0) {
       ctMul *= Math.max(0.5, 1 - tr.ctCut);
     } else if (tr && typeof tr.spdPct === 'number' && tr.spdPct > 0) {
       ctMul *= 1 / (1 + tr.spdPct / 100);
-    } else if (tid === 'agility') {
-      ctMul *= 0.88;
-    } else if (tid === 'agility_plus') {
-      ctMul *= 0.82;
-    } else if (tid === 'tempo_up') {
-      ctMul *= 0.86;
-    } else if (tid === 'lightning_reflex') {
-      ctMul *= 0.90;
-      startCtPct = Math.max(startCtPct, 0.35);
     }
 
-    if (tid === 'first_edge') {
-      startCtPct = Math.max(startCtPct, 0.30);
-    } else if (tid === 'first_edge_plus') {
-      startCtPct = Math.max(startCtPct, 0.50);
+    if (tid === 'first_edge' || tid === 'first_edge_plus') {
+      startCtPct = Math.max(startCtPct, 0.40);
     } else if (tid === 'aura_spd') {
-      auraSpdBonus += 0.08;
+      auraSpdBonus += 0.06;
     } else if (tid === 'debuff_aura_spd') {
       enemySlowBonus += 0.08;
     }
@@ -126,7 +127,8 @@ function getMonsterCtModifiers(mon) {
     ctMul: Math.max(0.55, ctMul),
     startCtPct: Math.min(0.85, startCtPct),
     auraSpdBonus: Math.min(0.24, auraSpdBonus),
-    enemySlowBonus: Math.min(0.24, enemySlowBonus)
+    enemySlowBonus: Math.min(0.24, enemySlowBonus),
+    hasTempoUp
   };
 }
 
@@ -161,7 +163,8 @@ function getMonsterBattleStats(mon) {
     ctMax,
     startCtPct: ctMod.startCtPct,
     auraSpdBonus: ctMod.auraSpdBonus,
-    enemySlowBonus: ctMod.enemySlowBonus
+    enemySlowBonus: ctMod.enemySlowBonus,
+    hasTempoUp: ctMod.hasTempoUp
   };
 }
 
@@ -204,6 +207,8 @@ function resetBattleAllies() {
       baseCtMax: ctMax,
       hasteTimer: 0,
       hasteMul: 1.0,
+      hasTempoUp: Boolean(st.hasTempoUp),
+      tempoStacks: 0,
       enemySlowBonus: Number(st.enemySlowBonus) || 0
     };
   });

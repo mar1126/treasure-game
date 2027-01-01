@@ -692,6 +692,9 @@ function performAllyTurn(slotIdx) {
   if (livingEnemies.length === 0) return;
 
   triggerUnitMotion(`ally-slot-${slotIdx}`, 'atk-motion');
+  if (unit.hasTempoUp) {
+    unit.tempoStacks = Math.min(5, (Number(unit.tempoStacks) || 0) + 1);
+  }
 
   const skillIds = (unit.monRef && Array.isArray(unit.monRef.skills) && unit.monRef.skills.length > 0)
     ? unit.monRef.skills
@@ -1063,9 +1066,12 @@ function tickBattleLoop() {
   battleAllies.forEach((a, idx) => {
     if (!a || a.hp <= 0) return;
     let allyStep = step;
+    if (a.hasTempoUp && a.tempoStacks > 0) {
+      allyStep *= (1 + Math.min(5, a.tempoStacks) * 0.04);
+    }
     if (a.hasteTimer && a.hasteTimer > 0) {
       a.hasteTimer = Math.max(0, a.hasteTimer - step);
-      allyStep = step * (Number(a.hasteMul) || 1.25);
+      allyStep *= (Number(a.hasteMul) || 1.25);
       if (a.hasteTimer <= 0) a.hasteMul = 1.0;
     }
     a.ct = (a.ct || 0) + allyStep;
