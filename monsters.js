@@ -251,10 +251,25 @@ STAGE_DATA.forEach(stObj => {
   const avgHp = stObj.monsters.reduce((sum, x) => sum + (Number(x.hp) || 100), 0) / count;
   const avgAtk = stObj.monsters.reduce((sum, x) => sum + (Number(x.atk) || 18), 0) / count;
   const avgDef = stObj.monsters.reduce((sum, x) => sum + (Number(x.def) || 8), 0) / count;
+  const avgCt = stObj.monsters.reduce((sum, x) => sum + (Number(x.ct) || 1.9), 0) / count;
   const list = stObj.monsters.map((m, idx) => {
-    const hpRatio = Math.max(0.84, Math.min(1.22, (Number(m.hp) || avgHp) / avgHp));
-    const atkRatio = Math.max(0.84, Math.min(1.20, (Number(m.atk) || avgAtk) / avgAtk));
-    const defRatio = Math.max(0.75, Math.min(1.35, (Number(m.def) || avgDef) / avgDef));
+    const rawHp = (Number(m.hp) || avgHp) / avgHp;
+    const rawAtk = (Number(m.atk) || avgAtk) / avgAtk;
+    const rawDef = (Number(m.def) || avgDef) / avgDef;
+    const rawCt = Number(m.ct) || avgCt;
+    const ctRatio = rawCt / avgCt;
+
+    // 特徴（速攻・耐久・重火力）を残しつつ、行動速度とのトレードオフで合計予算を調整
+    const ctBudgetAdjust = Math.max(-0.18, Math.min(0.22, (ctRatio - 1.0) * 0.65));
+    const targetSum = 3.0 + ctBudgetAdjust;
+    const rawSum = rawHp + rawAtk + rawDef || 3.0;
+    const scale = targetSum / rawSum;
+
+    const hpRatio = Math.max(0.82, Math.min(1.24, rawHp * scale));
+    const atkRatio = Math.max(0.82, Math.min(1.24, rawAtk * scale));
+    const defRatio = Math.max(0.75, Math.min(1.38, rawDef * scale));
+    const ctVal = Math.max(2.45, Math.min(3.45, Number((2.9 + (rawCt - avgCt) * 0.75).toFixed(2))));
+
     return {
       id: `s${stObj.stage}_${idx}`,
       no: (stObj.stage - 1) * 10 + idx + 1,
@@ -262,7 +277,7 @@ STAGE_DATA.forEach(stObj => {
       idx,
       name: m.name,
       elem: m.elem || 'none',
-      ct: Number(((Number(m.ct) || 2.0) + 1.0).toFixed(2)),
+      ct: ctVal,
       baseHp: Math.round(100 * hpRatio),
       baseAtk: Math.round(18 * atkRatio),
       baseDef: Math.round(8 * defRatio),
