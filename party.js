@@ -77,8 +77,61 @@ function getTrainingCap() {
   return 3;
 }
 
+function getMonsterTraitIds(mon) {
+  if (!mon) return [];
+  const sp = typeof getSpeciesData === 'function' ? getSpeciesData(mon.name) : null;
+  if (Array.isArray(mon.traits) && mon.traits.length > 0) return mon.traits;
+  if (mon.trait) return [mon.trait];
+  return sp && sp.innateTrait ? [sp.innateTrait] : [];
+}
+
+function getMonsterCtModifiers(mon) {
+  const traitIds = getMonsterTraitIds(mon);
+  let ctMul = 1.0;
+  let startCtPct = 0;
+  let auraSpdBonus = 0;
+  let enemySlowBonus = 0;
+
+  traitIds.forEach(tid => {
+    const tr = typeof getMonsterTrait === 'function' ? getMonsterTrait(tid) : null;
+    if (tr && typeof tr.ctMul === 'number' && tr.ctMul > 0) {
+      ctMul *= tr.ctMul;
+    } else if (tr && typeof tr.ctCut === 'number' && tr.ctCut > 0) {
+      ctMul *= Math.max(0.5, 1 - tr.ctCut);
+    } else if (tr && typeof tr.spdPct === 'number' && tr.spdPct > 0) {
+      ctMul *= 1 / (1 + tr.spdPct / 100);
+    } else if (tid === 'agility') {
+      ctMul *= 0.88;
+    } else if (tid === 'agility_plus') {
+      ctMul *= 0.82;
+    } else if (tid === 'tempo_up') {
+      ctMul *= 0.86;
+    } else if (tid === 'lightning_reflex') {
+      ctMul *= 0.90;
+      startCtPct = Math.max(startCtPct, 0.35);
+    }
+
+    if (tid === 'first_edge') {
+      startCtPct = Math.max(startCtPct, 0.30);
+    } else if (tid === 'first_edge_plus') {
+      startCtPct = Math.max(startCtPct, 0.50);
+    } else if (tid === 'aura_spd') {
+      auraSpdBonus += 0.08;
+    } else if (tid === 'debuff_aura_spd') {
+      enemySlowBonus += 0.08;
+    }
+  });
+
+  return {
+    ctMul: Math.max(0.55, ctMul),
+    startCtPct: Math.min(0.85, startCtPct),
+    auraSpdBonus: Math.min(0.24, auraSpdBonus),
+    enemySlowBonus: Math.min(0.24, enemySlowBonus)
+  };
+}
+
 function getMonsterBattleStats(mon) {
-  if (!mon) return { maxHp: 50, atk: 10, def: 4, ctMax: 2.0 };
+  if (!mon) return { maxHp: 50, atk: 10, def: 4, ctMax: 2.9, startCtPct: 0, auraSpdBonus: 0, enemySlowBonus: 0 };
   const lv = Math.max(1, Number(mon.lv) || 1);
   const plus = getMonsterPlus(mon);
   const sp = typeof getSpeciesData === 'function' ? getSpeciesData(mon.name) : null;
@@ -98,38 +151,62 @@ function getMonsterBattleStats(mon) {
   const maxHp = Math.floor(((baseHp + (lv - 1) * 18) * plusMul + bonusHp) * hpMul);
   const atk = Math.floor(((baseAtk + (lv - 1) * 4.5) * plusMul + bonusAtk) * atkMul);
   const def = Math.floor((baseDef + (lv - 1) * 3.0) * plusMul + bonusDef);
-  const baseCt = Number(sp?.ct) || Number(mon.ct) || 2.0;
-  const ctMax = Math.max(0.85, baseCt - Math.log2(plus + 1) * 0.1);
-  return { maxHp, atk, def, ctMax };
+  const baseCt = Number(sp?.ct) || Number(mon.ct) || 2.9;
+  const ctMod = getMonsterCtModifiers(mon);
+  const ctMax = Math.max(0.85, Number(((baseCt - Math.log2(plus + 1) * 0.1) * ctMod.ctMul).toFixed(2)));
+  return {
+    maxHp,
+    atk,
+    def,
+    ctMax,
+    startCtPct: ctMod.startCtPct,
+    auraSpdBonus: ctMod.auraSpdBonus,
+    enemySlowBonus: ctMod.enemySlowBonus
+  };
 }
 
 function resetBattleAllies() {
   battleAllies = [null, null, null];
+  const entries = [];
+  let partyAuraSpdBonus = 0;
+
   for (let i = 0; i < 3; i++) {
     const val = (party || [])[i];
     if (val !== null && val !== undefined) {
       const m = (typeof val === 'object' && val !== null) ? val : ((captured || []).find(x => x && (x.id === val || captured.indexOf(x) === val)));
       if (m) {
         const st = getMonsterBattleStats(m);
-        const sp = typeof getSpeciesData === 'function' ? getSpeciesData(m.name) : null;
-        const disp = getMonsterVisual(m);
-        battleAllies[i] = {
-          id: m.id,
-          monRef: m,
-          name: m.name,
-          disp: disp,
-          elem: m.elem || sp?.elem || 'none',
-          skillId: (Array.isArray(m.skills) ? m.skills[0] : m.skillId) || sp?.innateSkill || null,
-          hp: st.maxHp,
-          maxHp: st.maxHp,
-          atk: st.atk,
-          def: st.def,
-          ct: 0,
-          ctMax: st.ctMax
-        };
+        partyAuraSpdBonus += Number(st.auraSpdBonus) || 0;
+        entries.push({ i, m, st });
       }
     }
   }
+
+  const auraMul = Math.max(0.76, 1 - Math.min(0.24, partyAuraSpdBonus));
+  entries.forEach(({ i, m, st }) => {
+    const sp = typeof getSpeciesData === 'function' ? getSpeciesData(m.name) : null;
+    const disp = getMonsterVisual(m);
+    const ctMax = Math.max(0.85, Number((st.ctMax * auraMul).toFixed(2)));
+    const startCt = (Number(st.startCtPct) || 0) > 0 ? ctMax * st.startCtPct : 0;
+    battleAllies[i] = {
+      id: m.id,
+      monRef: m,
+      name: m.name,
+      disp: disp,
+      elem: m.elem || sp?.elem || 'none',
+      skillId: (Array.isArray(m.skills) ? m.skills[0] : m.skillId) || sp?.innateSkill || null,
+      hp: st.maxHp,
+      maxHp: st.maxHp,
+      atk: st.atk,
+      def: st.def,
+      ct: startCt,
+      ctMax: ctMax,
+      baseCtMax: ctMax,
+      hasteTimer: 0,
+      hasteMul: 1.0,
+      enemySlowBonus: Number(st.enemySlowBonus) || 0
+    };
+  });
   if (typeof updateUI === 'function') updateUI();
 }
 

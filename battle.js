@@ -724,6 +724,31 @@ function performAllyTurn(slotIdx) {
     return;
   }
 
+  const isCtBuffSkill = Boolean(useSkill && skill && (
+    skill.id === 'haste_wind' ||
+    (skill.type === 'buff' && (skill.haste || skill.ctBuff || skill.ctMul || skill.ctBoost))
+  ));
+  if (isCtBuffSkill) {
+    const hasteMul = Number(skill.hasteMul || skill.ctMul) || 1.30;
+    const duration = Number(skill.duration) || 8.0;
+    const instantPush = Number(skill.ctBoost) || 0.35;
+    updateBattleActionBar('ally', `${unit.name}の${skill.name}！`, true);
+    triggerScreenFlash('rgba(0, 229, 255, 0.38)', false);
+    const buffedNames = [];
+    battleAllies.forEach((a, idx) => {
+      if (a && a.hp > 0) {
+        a.hasteTimer = Math.max(Number(a.hasteTimer) || 0, duration);
+        a.hasteMul = Math.max(Number(a.hasteMul) || 1.0, hasteMul);
+        a.ct = Math.min((a.ctMax || 2.0) * 0.98, (a.ct || 0) + (a.ctMax || 2.0) * instantPush);
+        spawnHealEffect(`ally-slot-${idx}`);
+        spawnDamagePopup(`ally-slot-${idx}`, 'CT加速!', 'crit');
+        buffedNames.push(a.name);
+      }
+    });
+    addBattleLog(`💨 ${unit.name}の${skill.name}！ (${buffedNames.join('・')} 速度+${Math.round((hasteMul - 1) * 100)}%/${duration}s)`, 'skill');
+    return;
+  }
+
   let baseAtk = unit.atk;
   if (skill && skill.type === 'passive') {
     baseAtk = Math.floor(baseAtk * (skill.atkMul || 1.15));
@@ -779,8 +804,24 @@ function performAllyTurn(slotIdx) {
     drainText = ` (HP+${drainHeal}吸収)`;
   }
 
+  let hasteText = '';
+  if (useSkill && skill && (skill.id === 'tailwind_strike' || skill.haste || skill.ctBoost)) {
+    const hasteMul = Number(skill.hasteMul || skill.ctMul) || 1.20;
+    const duration = Number(skill.duration) || 5.0;
+    const instantPush = Number(skill.ctBoost) || 0.15;
+    battleAllies.forEach((a, idx) => {
+      if (a && a.hp > 0) {
+        a.hasteTimer = Math.max(Number(a.hasteTimer) || 0, duration);
+        a.hasteMul = Math.max(Number(a.hasteMul) || 1.0, hasteMul);
+        a.ct = Math.min((a.ctMax || 2.0) * 0.98, (a.ct || 0) + (a.ctMax || 2.0) * instantPush);
+        if (idx !== slotIdx) spawnDamagePopup(`ally-slot-${idx}`, '追い風!', 'crit');
+      }
+    });
+    hasteText = ` (味方CT加速+${Math.round((hasteMul - 1) * 100)}%)`;
+  }
+
   const actionLabel = (useSkill && skill) ? `${unit.name}の${skill.name}！` : `${unit.name}の攻撃！`;
-  addBattleLog(`${actionLabel} ${hitDetails.join(' / ')}${drainText}`, (useSkill && skill) ? 'skill' : 'ally');
+  addBattleLog(`${actionLabel} ${hitDetails.join(' / ')}${drainText}${hasteText}`, (useSkill && skill) ? 'skill' : 'ally');
 }
 
 function performTankTurn() {
@@ -1011,9 +1052,23 @@ function tickBattleLoop() {
   const speedMult = (typeof speed2xUnlocked !== 'undefined' && speed2xUnlocked && speed2xActive) ? 2.0 : 1.0;
   const step = dt * speedMult;
 
+  let enemySlowAura = 0;
+  battleAllies.forEach(a => {
+    if (a && a.hp > 0 && a.enemySlowBonus > 0) {
+      enemySlowAura += a.enemySlowBonus;
+    }
+  });
+  const enemyCtRate = Math.max(0.70, 1 - Math.min(0.30, enemySlowAura));
+
   battleAllies.forEach((a, idx) => {
     if (!a || a.hp <= 0) return;
-    a.ct = (a.ct || 0) + step;
+    let allyStep = step;
+    if (a.hasteTimer && a.hasteTimer > 0) {
+      a.hasteTimer = Math.max(0, a.hasteTimer - step);
+      allyStep = step * (Number(a.hasteMul) || 1.25);
+      if (a.hasteTimer <= 0) a.hasteMul = 1.0;
+    }
+    a.ct = (a.ct || 0) + allyStep;
     if (a.ct >= (a.ctMax || 2.0)) {
       a.ct = 0;
       performAllyTurn(idx);
@@ -1054,7 +1109,7 @@ function tickBattleLoop() {
 
   (state.enemies || []).forEach((e, idx) => {
     if (!e || e.hp <= 0) return;
-    e.ct = (e.ct || 0) + step;
+    e.ct = (e.ct || 0) + step * enemyCtRate;
     if (e.ct >= (e.ctMax || 2.5)) {
       e.ct = 0;
       performEnemyTurn(idx);
