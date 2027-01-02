@@ -177,11 +177,11 @@ function switchTab(tabName, btn) {
   } else if (tabName === 'rank') {
     updateIconPreview(false);
     updateHomeBookCount();
+    const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
     const skillAdminBtn = document.getElementById('home-open-skill-admin-btn');
-    if (skillAdminBtn) {
-      const isAdmin = typeof isAdminUser === 'function' && isAdminUser();
-      skillAdminBtn.style.display = isAdmin ? 'flex' : 'none';
-    }
+    if (skillAdminBtn) skillAdminBtn.style.display = isAdmin ? 'flex' : 'none';
+    const uiAdminBtn = document.getElementById('home-open-ui-admin-btn');
+    if (uiAdminBtn) uiAdminBtn.style.display = isAdmin ? 'flex' : 'none';
     loadRanking();
   }
 }
@@ -891,6 +891,35 @@ function closeSkillAdminModal() {
   if (modal) modal.style.display = 'none';
 }
 window.closeSkillAdminModal = closeSkillAdminModal;
+
+function renderUiAdminPreview() {
+  const box = document.getElementById('ui-admin-start-btn-preview');
+  if (!box) return;
+  const imgUrl = (typeof officialAssets === 'object' && officialAssets) ? officialAssets['ui:start_battle_btn'] : '';
+  if (imgUrl && (String(imgUrl).startsWith('data:image') || String(imgUrl).startsWith('http') || String(imgUrl).startsWith('/'))) {
+    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" style="max-width:156px;max-height:48px;object-fit:contain;">`;
+  } else {
+    box.textContent = '未設定（テキストボタン表示）';
+  }
+}
+window.renderUiAdminPreview = renderUiAdminPreview;
+
+function openUiAdminModal() {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  const modal = document.getElementById('ui-admin-modal');
+  if (!modal) return;
+  const statusEl = document.getElementById('ui-admin-status');
+  if (statusEl) statusEl.textContent = '';
+  renderUiAdminPreview();
+  modal.style.display = 'flex';
+}
+window.openUiAdminModal = openUiAdminModal;
+
+function closeUiAdminModal() {
+  const modal = document.getElementById('ui-admin-modal');
+  if (modal) modal.style.display = 'none';
+}
+window.closeUiAdminModal = closeUiAdminModal;
 
 function switchSkillAdminTab(tab) {
   currentSkillAdminTab = tab === 'trait' ? 'trait' : 'skill';

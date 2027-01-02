@@ -633,6 +633,7 @@ async function loadOfficialAssets() {
           if (typeof updateIconPreview === 'function') updateIconPreview(false);
           if (typeof renderStageBackground === 'function') renderStageBackground();
           if (typeof updateStageBackgroundArt === 'function') updateStageBackgroundArt();
+          if (typeof updateStartBattleBtnArt === 'function') updateStartBattleBtnArt();
           updateUI();
         } else if (officialAssets && typeof officialAssets === 'object') {
           Object.keys(officialAssets).forEach(k => {
@@ -665,10 +666,30 @@ function updateStageBackgroundArt() {
   }
 }
 
+function updateStartBattleBtnArt() {
+  const btn = document.getElementById('start-battle-btn');
+  if (!btn) return;
+  const imgUrl = (typeof officialAssets === 'object' && officialAssets) ? officialAssets['ui:start_battle_btn'] : '';
+  if (imgUrl && (String(imgUrl).startsWith('data:image') || String(imgUrl).startsWith('http') || String(imgUrl).startsWith('/'))) {
+    if (!btn.classList.contains('has-img')) btn.classList.add('has-img');
+    const desiredBg = `url("${String(imgUrl).replace(/"/g, '\\"')}")`;
+    if (btn.style.backgroundImage !== desiredBg) {
+      btn.style.backgroundImage = desiredBg;
+    }
+    if (btn.textContent !== '') btn.textContent = '';
+    btn.setAttribute('aria-label', '戦闘開始');
+  } else {
+    btn.classList.remove('has-img');
+    if (btn.style.backgroundImage) btn.style.backgroundImage = '';
+    if (btn.textContent !== '戦闘開始') btn.textContent = '戦闘開始';
+  }
+}
+
 const _origUpdateUI = updateUI;
 updateUI = function() {
   _origUpdateUI();
   updateStageBackgroundArt();
+  updateStartBattleBtnArt();
   const enemies = Array.isArray(state.enemies) ? state.enemies : [];
   for (let i = 0; i < 3; i++) {
     const slot = document.getElementById(`enemy-slot-${i}`);

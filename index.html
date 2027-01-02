@@ -52,7 +52,8 @@
     .hp-fill { background: #ff7043; height: 100%; width: 100%; transition: width 0.15s; }
     .ally-hp-fill { background: #66bb6a; height: 100%; width: 100%; transition: width 0.15s; }
     .ct-fill { background: #ffea00; height: 100%; width: 0%; box-shadow: 0 0 4px #ffea00; }
-    .start-battle-btn { position: absolute; top: 54%; left: 50%; transform: translate(-50%, -50%); background: #ffffff; color: #546e7a; border: 1px solid #cbd5e1; padding: 6px 20px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.14); z-index: 30; white-space: nowrap; transition: transform 0.1s; }
+    .start-battle-btn { position: absolute; top: 54%; left: 50%; transform: translate(-50%, -50%); background: #ffffff; color: #546e7a; border: 1px solid #cbd5e1; padding: 6px 20px; border-radius: 8px; font-size: 12px; font-weight: 700; letter-spacing: 0.03em; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,0.14); z-index: 30; white-space: nowrap; transition: transform 0.1s; -webkit-tap-highlight-color: transparent; }
+    .start-battle-btn.has-img { width: 156px; height: 48px; padding: 0; background-color: transparent; background-position: center; background-size: contain; background-repeat: no-repeat; border: none; box-shadow: none; color: transparent; }
     .start-battle-btn:active { transform: translate(-50%, -50%) scale(0.96); }
     .retreat-battle-btn { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); background: rgba(38,50,56,0.85); color: #fff; border: 1px solid #cfd8dc; padding: 2px 9px; border-radius: 5px; font-size: 10px; font-weight: 600; cursor: pointer; z-index: 30; display: none; white-space: nowrap; }
     .fx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 20; }
@@ -538,6 +539,13 @@
               <div style="font-size:10px;color:#64748b;">スキル・パッシブ管理</div>
             </div>
           </button>
+          <button id="home-open-ui-admin-btn" onclick="openUiAdminModal()" style="display:none;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1.5px solid #cbd5e1;background:#ffffff;cursor:pointer;text-align:left;box-shadow:0 2px 5px rgba(0,0,0,0.04);">
+            <div style="font-size:24px;">🖼️</div>
+            <div>
+              <div style="font-size:13px;font-weight:bold;color:#334155;">UI画像設定</div>
+              <div style="font-size:10px;color:#64748b;">戦闘開始ボタン変更</div>
+            </div>
+          </button>
         </div>
       </div>
       <div class="card">
@@ -693,6 +701,25 @@
       <input class="inp" id="skill-admin-search" placeholder="番号・名前・説明で絞り込み..." oninput="renderSkillAdminList()" style="margin-bottom:8px;flex-shrink:0;">
       <div style="font-size:10.5px;color:#64748b;margin-bottom:6px;flex-shrink:0;">※保存すると全プレイヤーへ即時反映されます（空欄保存不可・常に上書き）</div>
       <div id="skill-admin-list" style="overflow-y:auto;flex:1;padding-right:2px;"></div>
+    </div>
+  </div>
+
+  <!-- 管理者専用 UI画像設定モーダル -->
+  <div class="modal-overlay" id="ui-admin-modal" onclick="closeUiAdminModal()" style="z-index:1170;">
+    <div class="modal-card" onclick="event.stopPropagation()" style="border-color:#0288d1;">
+      <div style="font-size:15px;font-weight:bold;color:#0277bd;margin-bottom:10px;">【管理者】UI画像設定</div>
+      <div style="background:#f0f9ff;border:1.5px dashed #0288d1;border-radius:10px;padding:10px;margin-bottom:12px;">
+        <div style="font-size:12px;font-weight:bold;color:#0277bd;margin-bottom:6px;">戦闘開始ボタン画像</div>
+        <div id="ui-admin-start-btn-preview" style="height:64px;border-radius:8px;border:1px solid #cbd5e1;background:#e2e8f0;display:flex;align-items:center;justify-content:center;margin-bottom:8px;overflow:hidden;font-size:11px;color:#64748b;">未設定（テキストボタン表示）</div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#334155;margin-bottom:8px;cursor:pointer;">
+          <input type="checkbox" id="admin-start-btn-removebg" checked>
+          <span>白背景を自動透過する</span>
+        </label>
+        <input type="file" id="admin-start-btn-file" accept="image/*" style="display:none;" onchange="handleOfficialStartBtnUpload(event)">
+        <button type="button" class="btn-blue" onclick="document.getElementById('admin-start-btn-file').click()">画像を選択して全プレイヤーに適用</button>
+        <div id="ui-admin-status" style="font-size:11px;color:#e65100;margin-top:6px;text-align:center;"></div>
+      </div>
+      <button class="btn-gray" style="background:#cbd5e1;color:#334155;" onclick="closeUiAdminModal()">閉じる</button>
     </div>
   </div>
 

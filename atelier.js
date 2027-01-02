@@ -1207,6 +1207,53 @@ async function handleOfficialSkinUpload(event) {
     alert('公式デフォルト更新エラー: ' + (e.message || e));
   }
 }
+
+async function handleOfficialStartBtnUpload(event) {
+  if (!isAdminUser()) {
+    if (event && event.target) event.target.value = '';
+    return alert('管理者権限がありません');
+  }
+  const file = event && event.target && event.target.files ? event.target.files[0] : null;
+  if (event && event.target) event.target.value = '';
+  if (!file) return;
+  if (!file.type || !file.type.startsWith('image/')) {
+    return alert('画像ファイルを選択してください');
+  }
+
+  const useRemoveBg = document.getElementById('admin-start-btn-removebg')?.checked ?? true;
+  const statusEl = document.getElementById('ui-admin-status');
+
+  try {
+    if (statusEl) statusEl.textContent = '画像処理中...';
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('画像の読み込みに失敗しました'));
+      reader.readAsDataURL(file);
+    });
+
+    let processed = useRemoveBg ? await removeWhiteBackground(dataUrl) : dataUrl;
+    processed = await optimizeImageAsset(processed, 480, 0.90);
+
+    if (!confirm('【管理者】全プレイヤーの「戦闘開始ボタン」画像をこの画像に更新しますか？')) {
+      if (statusEl) statusEl.textContent = '';
+      return;
+    }
+
+    if (statusEl) statusEl.textContent = 'サーバーへ登録中...';
+    await saveOfficialAsset('ui:start_battle_btn', processed);
+
+    if (typeof updateStartBattleBtnArt === 'function') updateStartBattleBtnArt();
+    if (typeof renderUiAdminPreview === 'function') renderUiAdminPreview();
+    if (statusEl) statusEl.textContent = '登録完了！（全プレイヤーに反映）';
+    showToast('【管理者】戦闘開始ボタン画像を更新しました！');
+  } catch (e) {
+    if (statusEl) statusEl.textContent = 'エラー発生';
+    alert('ボタン画像更新エラー: ' + (e.message || e));
+  }
+}
+window.handleOfficialStartBtnUpload = handleOfficialStartBtnUpload;
+
 async function generateAI(type) {
   const statusEl = document.getElementById('ai-status');
   const kindKey = type === 'monster' ? 'mon' : type;
