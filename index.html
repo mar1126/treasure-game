@@ -710,7 +710,16 @@
       <div style="font-size:15px;font-weight:bold;color:#0277bd;margin-bottom:10px;">【管理者】UI画像設定</div>
       <div style="background:#f0f9ff;border:1.5px dashed #0288d1;border-radius:10px;padding:10px;margin-bottom:12px;">
         <div style="font-size:12px;font-weight:bold;color:#0277bd;margin-bottom:6px;">戦闘開始ボタン画像</div>
-        <div id="ui-admin-start-btn-preview" style="height:64px;border-radius:8px;border:1px solid #cbd5e1;background:#e2e8f0;display:flex;align-items:center;justify-content:center;margin-bottom:8px;overflow:hidden;font-size:11px;color:#64748b;">未設定（テキストボタン表示）</div>
+        <div id="ui-admin-start-btn-preview" style="min-height:76px;max-height:150px;padding:8px;border-radius:8px;border:1px solid #cbd5e1;background:#e2e8f0;display:flex;align-items:center;justify-content:center;margin-bottom:8px;overflow:auto;font-size:11px;color:#64748b;">未設定（テキストボタン表示）</div>
+        <div class="slider-row" style="font-size:11px;color:#334155;margin:4px 0;">
+          <span>横幅: <b id="admin-start-btn-w-val">156</b>px</span>
+          <input type="range" id="admin-start-btn-w" min="60" max="280" step="2" value="156" oninput="onUiAdminSizeInput()">
+        </div>
+        <div class="slider-row" style="font-size:11px;color:#334155;margin:4px 0 8px;">
+          <span>高さ: <b id="admin-start-btn-h-val">48</b>px</span>
+          <input type="range" id="admin-start-btn-h" min="24" max="120" step="2" value="48" oninput="onUiAdminSizeInput()">
+        </div>
+        <button type="button" class="btn-coral" style="margin-bottom:10px;padding:8px 12px;font-size:12px;" onclick="saveUiAdminStartBtnSize(this)">サイズを保存して全プレイヤーに適用</button>
         <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#334155;margin-bottom:8px;cursor:pointer;">
           <input type="checkbox" id="admin-start-btn-removebg" checked>
           <span>白背景を自動透過する</span>

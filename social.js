@@ -892,17 +892,52 @@ function closeSkillAdminModal() {
 }
 window.closeSkillAdminModal = closeSkillAdminModal;
 
-function renderUiAdminPreview() {
+function renderUiAdminPreview(overrideW, overrideH) {
   const box = document.getElementById('ui-admin-start-btn-preview');
   if (!box) return;
+  const cfg = typeof getStartBattleBtnConfig === 'function' ? getStartBattleBtnConfig() : { width: 156, height: 48 };
+  const w = Number(overrideW) || cfg.width;
+  const h = Number(overrideH) || cfg.height;
   const imgUrl = (typeof officialAssets === 'object' && officialAssets) ? officialAssets['ui:start_battle_btn'] : '';
   if (imgUrl && (String(imgUrl).startsWith('data:image') || String(imgUrl).startsWith('http') || String(imgUrl).startsWith('/'))) {
-    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" style="max-width:156px;max-height:48px;object-fit:contain;">`;
+    box.innerHTML = `<img src="${escapeHtml(imgUrl)}" style="width:${w}px;height:${h}px;object-fit:contain;flex-shrink:0;">`;
   } else {
     box.textContent = '未設定（テキストボタン表示）';
   }
 }
 window.renderUiAdminPreview = renderUiAdminPreview;
+
+function onUiAdminSizeInput() {
+  const w = Number(document.getElementById('admin-start-btn-w')?.value) || 156;
+  const h = Number(document.getElementById('admin-start-btn-h')?.value) || 48;
+  const wVal = document.getElementById('admin-start-btn-w-val');
+  const hVal = document.getElementById('admin-start-btn-h-val');
+  if (wVal) wVal.textContent = String(w);
+  if (hVal) hVal.textContent = String(h);
+  renderUiAdminPreview(w, h);
+  if (typeof updateStartBattleBtnArt === 'function') {
+    updateStartBattleBtnArt({ width: w, height: h });
+  }
+}
+window.onUiAdminSizeInput = onUiAdminSizeInput;
+
+async function saveUiAdminStartBtnSize(btnEl) {
+  if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
+  const w = Math.min(280, Math.max(60, Number(document.getElementById('admin-start-btn-w')?.value) || 156));
+  const h = Math.min(120, Math.max(24, Number(document.getElementById('admin-start-btn-h')?.value) || 48));
+  const statusEl = document.getElementById('ui-admin-status');
+  if (statusEl) statusEl.textContent = 'サイズを保存中...';
+  const ok = await persistAdminMetaOverride('meta:ui_start_btn_config', JSON.stringify({ width: w, height: h }), btnEl);
+  if (!ok) {
+    if (statusEl) statusEl.textContent = 'サイズの保存に失敗しました';
+    return;
+  }
+  if (typeof updateStartBattleBtnArt === 'function') updateStartBattleBtnArt();
+  renderUiAdminPreview(w, h);
+  if (statusEl) statusEl.textContent = `サイズ保存完了（${w}×${h}px / 全プレイヤーに反映）`;
+  showToast('【管理者】戦闘開始ボタンのサイズを保存しました！');
+}
+window.saveUiAdminStartBtnSize = saveUiAdminStartBtnSize;
 
 function openUiAdminModal() {
   if (typeof isAdminUser !== 'function' || !isAdminUser()) return;
@@ -910,7 +945,16 @@ function openUiAdminModal() {
   if (!modal) return;
   const statusEl = document.getElementById('ui-admin-status');
   if (statusEl) statusEl.textContent = '';
-  renderUiAdminPreview();
+  const cfg = typeof getStartBattleBtnConfig === 'function' ? getStartBattleBtnConfig() : { width: 156, height: 48 };
+  const wInp = document.getElementById('admin-start-btn-w');
+  const hInp = document.getElementById('admin-start-btn-h');
+  const wVal = document.getElementById('admin-start-btn-w-val');
+  const hVal = document.getElementById('admin-start-btn-h-val');
+  if (wInp) wInp.value = String(cfg.width);
+  if (hInp) hInp.value = String(cfg.height);
+  if (wVal) wVal.textContent = String(cfg.width);
+  if (hVal) hVal.textContent = String(cfg.height);
+  renderUiAdminPreview(cfg.width, cfg.height);
   modal.style.display = 'flex';
 }
 window.openUiAdminModal = openUiAdminModal;
@@ -918,6 +962,7 @@ window.openUiAdminModal = openUiAdminModal;
 function closeUiAdminModal() {
   const modal = document.getElementById('ui-admin-modal');
   if (modal) modal.style.display = 'none';
+  if (typeof updateStartBattleBtnArt === 'function') updateStartBattleBtnArt();
 }
 window.closeUiAdminModal = closeUiAdminModal;
 

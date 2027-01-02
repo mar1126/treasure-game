@@ -666,21 +666,45 @@ function updateStageBackgroundArt() {
   }
 }
 
-function updateStartBattleBtnArt() {
+function getStartBattleBtnConfig() {
+  const def = { width: 156, height: 48 };
+  try {
+    const raw = (typeof officialAssets === 'object' && officialAssets) ? officialAssets['meta:ui_start_btn_config'] : '';
+    if (!raw) return def;
+    const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    const width = Math.min(280, Math.max(60, Number(obj && obj.width) || def.width));
+    const height = Math.min(120, Math.max(24, Number(obj && obj.height) || def.height));
+    return { width, height };
+  } catch (e) {
+    return def;
+  }
+}
+window.getStartBattleBtnConfig = getStartBattleBtnConfig;
+
+function updateStartBattleBtnArt(overrideSize) {
   const btn = document.getElementById('start-battle-btn');
   if (!btn) return;
   const imgUrl = (typeof officialAssets === 'object' && officialAssets) ? officialAssets['ui:start_battle_btn'] : '';
   if (imgUrl && (String(imgUrl).startsWith('data:image') || String(imgUrl).startsWith('http') || String(imgUrl).startsWith('/'))) {
+    const cfg = (overrideSize && typeof overrideSize === 'object') ? overrideSize : getStartBattleBtnConfig();
+    const w = Math.min(280, Math.max(60, Number(cfg.width) || 156));
+    const h = Math.min(120, Math.max(24, Number(cfg.height) || 48));
     if (!btn.classList.contains('has-img')) btn.classList.add('has-img');
     const desiredBg = `url("${String(imgUrl).replace(/"/g, '\\"')}")`;
     if (btn.style.backgroundImage !== desiredBg) {
       btn.style.backgroundImage = desiredBg;
     }
+    const desiredW = `${w}px`;
+    const desiredH = `${h}px`;
+    if (btn.style.width !== desiredW) btn.style.width = desiredW;
+    if (btn.style.height !== desiredH) btn.style.height = desiredH;
     if (btn.textContent !== '') btn.textContent = '';
     btn.setAttribute('aria-label', '戦闘開始');
   } else {
     btn.classList.remove('has-img');
     if (btn.style.backgroundImage) btn.style.backgroundImage = '';
+    if (btn.style.width) btn.style.width = '';
+    if (btn.style.height) btn.style.height = '';
     if (btn.textContent !== '戦闘開始') btn.textContent = '戦闘開始';
   }
 }
